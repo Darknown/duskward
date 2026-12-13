@@ -29,6 +29,7 @@
           <div class="hp-row">
             <img id="hudHeartIcon" class="px-icon hp-heart" alt="" />
             <div class="hp-bar-outer" aria-label="Health">
+              <div id="hpGhost" class="hp-bar-ghost"></div>
               <div id="hpFill" class="hp-bar-fill"></div>
               <div id="hpText" class="hp-text">100 / 100</div>
             </div>
@@ -165,29 +166,53 @@
       <span id="touchInteractLabel">OPEN · 35 ✦</span>
     </button>
 
-    <!-- Full-Screen Atmospheric Title Screen -->
-    <div id="startOverlay" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="titleHeading">
-      <div class="title-shell">
+    <!-- Asymmetric Live-Diorama Title Screen (Left Editorial Rail + Right 60% Live Canvas) -->
+    <div id="startOverlay" class="overlay title-overlay visible" role="dialog" aria-modal="true" aria-labelledby="titleHeading">
+      <div class="title-rail">
         <div class="title-brand">
+          <div id="titleEmblemWrap" class="title-emblem-wrap" aria-hidden="true"></div>
           <h1 id="titleHeading" class="game-title">DUSKWARD</h1>
-          <div class="title-divider"></div>
+          <div id="titleDivider" class="title-filigree" aria-hidden="true"></div>
         </div>
 
-        <div id="stageGrid" class="stage-grid" role="radiogroup" aria-label="Choose stage"></div>
+        <div id="stageGrid" class="chapter-list" role="radiogroup" aria-label="Choose chapter"></div>
 
-        <div class="diff-block">
-          <div id="diffRow" class="diff-row" role="radiogroup" aria-label="Choose difficulty"></div>
-          <div id="diffHint" class="diff-hint">1.3× Foe HP &middot; 1.25× DMG</div>
+        <div class="seal-block">
+          <div id="diffRow" class="seal-row" role="radiogroup" aria-label="Choose difficulty"></div>
+          <div id="diffHint" class="seal-stats"></div>
         </div>
 
         <div class="title-cta-row">
-          <button id="btnPlay" class="play-cta" type="button">PLAY</button>
-          <button id="btnTrophies" class="trophy-cta" type="button">
+          <button id="btnPlay" class="descend-cta" type="button">
+            <svg class="cta-bracket tl" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11V3L3 1H11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <svg class="cta-bracket tr" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1H9L11 3V11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <svg class="cta-bracket bl" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1V9L3 11H11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <svg class="cta-bracket br" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11H9L11 9V1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <span class="cta-label">DESCEND</span>
+          </button>
+          <button id="btnTrophies" class="codex-link" type="button">
             <span>CODEX</span>
             <span id="trophyCountBadge" class="trophy-count">0/11</span>
           </button>
         </div>
-        <div class="footer-hint">WASD Move &middot; Space Dash &middot; E Interact &middot; Tab Map &middot; Esc Pause</div>
+      </div>
+    </div>
+
+    <!-- In-Game 00:00 Starter Armament Draft (Tarot Cards + Free [R] SHUFFLE) -->
+    <div id="armamentOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="armamentHeading">
+      <div class="grimoire-shell">
+        <div class="grimoire-header">
+          <h2 id="armamentHeading" class="grimoire-title">CHOOSE YOUR ARMAMENT</h2>
+          <div id="armamentFiligree" class="header-filigree" aria-hidden="true"></div>
+        </div>
+        <div id="armamentGrid" class="grimoire-grid" role="menu"></div>
+        <div class="shuffle-wrap">
+          <button id="btnArmamentShuffle" class="shuffle-link" type="button">
+            <span class="keycap-mini">R</span>
+            <span id="shuffleIconWrap"></span>
+            <span>SHUFFLE</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -327,7 +352,7 @@
       <div class="gothic-modal">
         <div class="modal-head">
           <h2 id="pauseHeading" class="modal-title">PAUSED</h2>
-          <div id="pauseSub" class="modal-sub">Whisperwood &middot; Normal</div>
+          <div id="pauseSub" class="modal-sub">Whisperwood &middot; Hard</div>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div class="k">Time</div><div id="pauseTime" class="v">00:00</div></div>
@@ -346,6 +371,13 @@
           <div class="build-label">Relics</div>
           <div id="pauseRelics" class="build-grid"></div>
         </div>
+        <div class="pause-controls" aria-label="Controls">
+          <span><kbd class="keycap-mini">WASD</kbd> Move</span>
+          <span><kbd class="keycap-mini">SPACE</kbd> Dash</span>
+          <span><kbd class="keycap-mini">E</kbd> Interact</span>
+          <span><kbd class="keycap-mini">TAB</kbd> Map</span>
+          <span><kbd class="keycap-mini">M</kbd> Mute</span>
+        </div>
         <div class="modal-actions">
           <button id="btnResume" class="gothic-btn primary" type="button">RESUME</button>
           <button id="btnPauseRestart" class="gothic-btn" type="button">RESTART</button>
@@ -359,7 +391,7 @@
       <div class="gothic-modal gameover-modal">
         <div class="modal-head">
           <h2 id="gameOverHeading" class="modal-title crimson">CLAIMED BY THE NIGHT</h2>
-          <div id="gameOverSub" class="modal-sub">Whisperwood &middot; Normal</div>
+          <div id="gameOverSub" class="modal-sub">Whisperwood &middot; Hard</div>
         </div>
         <div class="stats-grid cols-6">
           <div class="stat-tile">

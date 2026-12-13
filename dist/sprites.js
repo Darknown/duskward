@@ -58,12 +58,12 @@ export const GOTHIC_STAGES = Object.freeze({
 });
 
 export const GOTHIC_DIFFICULTIES = Object.freeze({
-  hard: Object.freeze({ id: "hard", name: "Hard", summary: "Intended Duskward challenge · 1.3× HP · 1.25× DMG" }),
-  nightmare: Object.freeze({ id: "nightmare", name: "Nightmare", summary: "Brutal swarm · 1.75× HP · 1.6× Swarm · Faster Escalation" }),
+  hard: Object.freeze({ id: "hard", name: "Hard", hp: "1.3×", dmg: "1.25×", swarm: "1.15×" }),
+  nightmare: Object.freeze({ id: "nightmare", name: "Nightmare", hp: "1.75×", dmg: "1.5×", swarm: "1.6×" }),
 });
 
 export const GOTHIC_WEAPONS = Object.freeze({
-  whip: Object.freeze({ name: "Whip", evolveName: "Crimson Ring", desc: "Lashes horizontally to both sides." }),
+  whip: Object.freeze({ name: "Whip", evolveName: "Dusk Kaleidoscope", desc: "360° snap-lash · sweet-spot crack & tag." }),
   magic_wand: Object.freeze({ name: "Arcane Wand", evolveName: "Seeker Storm", desc: "Fires homing spectral comet bolts." }),
   knife: Object.freeze({ name: "Silver Knife", evolveName: "Blade Fan", desc: "Throws rapid piercing silver daggers." }),
   orbit: Object.freeze({ name: "Rune Orbs", evolveName: "Twin Ring", desc: "Rotating runic blades circle you." }),
@@ -755,81 +755,356 @@ const ILLUSIONIST_F1 = [
 ];
 
 // ---------------------------------------------------------------------------
-// Boss Sprites (32x32 procedural pixel generators)
+// Towering 72x72 Main Bosses (Asymmetric, Menacing Gothic Monstrosities)
+// + Articulated Secondary Parts for Live Multi-Part Rigs in renderer.js
 // ---------------------------------------------------------------------------
 function buildBossSprite(id, frame) {
   const c = document.createElement("canvas");
-  c.width = 32;
-  c.height = 32;
+  c.width = 72;
+  c.height = 72;
   const g = c.getContext("2d");
   g.imageSmoothingEnabled = false;
-  const bob = frame === 1 ? 1 : 0;
+  const bob = frame === 1 ? 2 : 0;
+  const sway = frame === 1 ? 1 : -1;
 
   const px = (x, y, w, h, col) => {
     g.fillStyle = col;
     g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   };
-
-  const mainCol =
-    id === "ice_queen" ? "#264663" :
-    id === "chrono_lich" ? "#1E2B42" :
-    id === "void_lord" ? "#261838" :
-    id === "necromancer" ? "#2A1830" : "#1B1824";
-  const trimCol =
-    id === "ice_queen" ? "#9AE6FF" :
-    id === "chrono_lich" ? "#F5C451" :
-    id === "void_lord" ? "#E03E4F" : "#F2EAD8";
-  const eyeCol = id === "ice_queen" ? "#5EEAD4" : "#E03E4F";
-
-  px(9, 6 + bob, 14, 21, "#090C12");
-  px(7, 13 + bob, 18, 14, "#090C12");
-  px(10, 7 + bob, 12, 19, mainCol);
-  px(8, 14 + bob, 16, 12, mainCol);
-
-  for (let x = 8; x < 24; x += 3) {
-    px(x, 26 + bob + ((x + frame) % 2), 2, 3, mainCol);
-    px(x, 28 + bob, 2, 1, "#090C12");
-  }
+  const diag = (x0, y0, x1, y1, thick, col) => {
+    g.fillStyle = col;
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      g.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), thick, thick);
+    }
+  };
 
   if (id === "reaper") {
-    px(11, 5 + bob, 10, 4, trimCol);
-    px(11, 8 + bob, 10, 6, "#090C12");
-    px(25, 4 + bob, 2, 23, "#9AA7B8");
-    px(17, 2 + bob, 11, 2, "#F2EAD8");
-    px(15, 4 + bob, 5, 2, "#E03E4F");
-    px(23, 4 + bob, 4, 2, "#F2EAD8");
+    // THE REAPER: Towering gaunt hooded Death, jagged bone crown, exposed ivory ribs, billowing tattered shroud
+    // Wide tattered shadow cloak mantle (tapered asymmetric silhouette, NOT a square!)
+    for (let row = 0; row < 44; row++) {
+      const y = 22 + row + bob;
+      const halfW = row < 10 ? 11 + row * 1.15 : row < 28 ? 22 - (row - 10) * 0.25 : 18 + (row - 28) * 0.55;
+      const shift = Math.sin(row * 0.18 + frame * 1.4) * (row > 26 ? 2.5 : 0.7);
+      px(36 - halfW + shift - 1, y, halfW * 2 + 2, 1, "#07090F");
+      px(36 - halfW + shift, y, halfW * 2, 1, row % 4 === 0 ? "#12131E" : "#191926");
+      if (row > 6 && row < 38) {
+        px(36 - halfW + shift + 2, y, 3, 1, "#27293D");
+        px(36 + halfW + shift - 5, y, 2, 1, "#0D0E16");
+      }
+    }
+    // Shredded cloak tendrils whipping at the bottom
+    const tendrils = [14, 21, 28, 35, 42, 49, 55];
+    for (let i = 0; i < tendrils.length; i++) {
+      const tx = tendrils[i] + ((i + frame) % 2 === 0 ? sway : -sway);
+      const len = 5 + ((i * 3) % 6);
+      px(tx, 64 + bob, 3, len, "#07090F");
+      px(tx + 1, 64 + bob, 1, len - 1, "#1F2133");
+    }
+    // Jagged asymmetrical bone pauldrons (spikes jutting outward)
+    diag(14, 24 + bob, 26, 28 + bob, 4, "#07090F");
+    diag(15, 24 + bob, 26, 27 + bob, 2, "#D8CEBC");
+    diag(13, 21 + bob, 19, 25 + bob, 2, "#F2EAD8");
+    diag(56, 23 + bob, 45, 28 + bob, 4, "#07090F");
+    diag(55, 23 + bob, 45, 27 + bob, 2, "#D8CEBC");
+    diag(58, 19 + bob, 51, 24 + bob, 2, "#F2EAD8");
+    // Exposed skeletal sternum & jagged curved ivory ribs inside tattered chest cavity
+    px(28, 31 + bob, 16, 20, "#090B11");
+    px(35, 31 + bob, 2, 20, "#C9BFB0");
+    for (let r = 0; r < 5; r++) {
+      const ry = 33 + r * 3.5 + bob;
+      const rw = 7 - Math.abs(r - 2);
+      px(34 - rw, ry, rw, 2, "#E8DFCE");
+      px(38, ry, rw, 2, "#E8DFCE");
+      px(34 - rw, ry + 1, 2, 1, "#8A7E6E");
+    }
+    // Glowing crimson soul ember deep inside ribcage
+    px(34, 37 + bob, 4, 5, "#8F1D2C");
+    px(35, 38 + bob, 2, 3, "#FF4D6D");
+    // Tall pointed cowl & deep shadow abyss hood
+    for (let h = 0; h < 18; h++) {
+      const hw = h < 5 ? 3 + h * 1.8 : 11 + (h - 5) * 0.35;
+      px(36 - hw - 1, 8 + h + bob, hw * 2 + 2, 1, "#07090F");
+      px(36 - hw, 8 + h + bob, hw * 2, 1, h < 4 ? "#27293D" : "#181926");
+    }
+    px(28, 14 + bob, 16, 12, "#06080D");
+    // Horned bone crown piercing out of the hood
+    diag(24, 5 + bob, 29, 13 + bob, 2, "#F2EAD8");
+    diag(47, 4 + bob, 42, 13 + bob, 2, "#F2EAD8");
+    px(34, 4 + bob, 4, 6, "#D8CEBC");
+    px(35, 2 + bob, 2, 4, "#F2EAD8");
+    // Gaunt skull cheekbones & blazing crimson fire eyes
+    px(30, 21 + bob, 12, 4, "#C9BFB0");
+    px(32, 24 + bob, 8, 3, "#9A8F80");
+    px(31, 17 + bob, 3, 2, "#FF2E4C");
+    px(38, 17 + bob, 3, 2, "#FF2E4C");
+    px(32, 17 + bob, 1, 1, "#FFF2D6");
+    px(39, 17 + bob, 1, 1, "#FFF2D6");
+    // Wisp of crimson eye fire trailing upward
+    px(30 + sway, 15 + bob, 2, 2, "#E03E4F");
+    px(40 + sway, 15 + bob, 2, 2, "#E03E4F");
   } else if (id === "necromancer") {
-    px(9, 2 + bob, 2, 6, "#F2EAD8");
-    px(21, 2 + bob, 2, 6, "#F2EAD8");
-    px(13, 3 + bob, 6, 4, "#F2EAD8");
-    px(4, 5 + bob, 2, 22, "#9E7422");
-    px(3, 3 + bob, 4, 4, "#E03E4F");
+    // THE NECROMANCER: Tall skeletal high-priest, towering twisted antler-crown, crimson-trimmed vestments, open soul-core ribcage
+    // Funnel-shaped ceremonial funerary robes with crimson & gold vestments
+    for (let row = 0; row < 44; row++) {
+      const y = 24 + row + bob;
+      const halfW = row < 12 ? 9 + row * 0.75 : 16 + (row - 12) * 0.28;
+      px(36 - halfW - 1, y, halfW * 2 + 2, 1, "#08060E");
+      px(36 - halfW, y, halfW * 2, 1, "#221329");
+      if (row > 4) {
+        px(36 - halfW + 1, y, 2, 1, "#6E182B");
+        px(36 + halfW - 3, y, 2, 1, "#6E182B");
+      }
+    }
+    // Hanging crimson stole with gold runic embroidery
+    px(32, 44 + bob, 8, 22, "#591224");
+    px(33, 45 + bob, 6, 20, "#8C1D35");
+    for (let r = 0; r < 4; r++) {
+      px(34, 48 + r * 4 + bob, 4, 2, "#F5C451");
+    }
+    // High spiked gothic collar framing the skull
+    diag(21, 16 + bob, 28, 28 + bob, 3, "#4A1121");
+    diag(50, 16 + bob, 43, 28 + bob, 3, "#4A1121");
+    diag(22, 17 + bob, 28, 27 + bob, 1, "#F5C451");
+    diag(49, 17 + bob, 43, 27 + bob, 1, "#F5C451");
+    // Open ribcage glowing with pulsing violet-crimson soul core
+    px(29, 30 + bob, 14, 15, "#0B0712");
+    px(32, 33 + bob, 8, 9, "#7C2AE8");
+    px(33, 34 + bob, 6, 7, "#C056FF");
+    px(34, 35 + bob, 4, 5, frame === 1 ? "#FFF0FF" : "#FF4D6D");
+    for (let r = 0; r < 4; r++) {
+      px(29, 31 + r * 3.5 + bob, 4, 2, "#E8DFCE");
+      px(39, 31 + r * 3.5 + bob, 4, 2, "#E8DFCE");
+    }
+    // Tall skeletal cranium
+    px(30, 14 + bob, 12, 13, "#09070F");
+    px(31, 15 + bob, 10, 11, "#EDE5D5");
+    px(32, 23 + bob, 8, 4, "#C5B9A5");
+    px(33, 25 + bob, 1, 2, "#09070F"); px(35, 25 + bob, 2, 2, "#09070F"); px(38, 25 + bob, 1, 2, "#09070F");
+    // Blazing violet-crimson sockets
+    px(32, 19 + bob, 3, 3, "#09070F"); px(37, 19 + bob, 3, 3, "#09070F");
+    px(33, 20 + bob, 2, 2, "#C056FF"); px(37, 20 + bob, 2, 2, "#C056FF");
+    px(33, 20 + bob, 1, 1, "#FFFFFF"); px(38, 20 + bob, 1, 1, "#FFFFFF");
+    // Towering twisted bone antler-crown
+    diag(31, 15 + bob, 20, 4 + bob, 2, "#EDE5D5");
+    diag(24, 9 + bob, 25, 2 + bob, 2, "#D5C9B4");
+    diag(27, 11 + bob, 18, 10 + bob, 2, "#C5B9A5");
+    diag(41, 15 + bob, 52, 4 + bob, 2, "#EDE5D5");
+    diag(48, 9 + bob, 47, 2 + bob, 2, "#D5C9B4");
+    diag(45, 11 + bob, 54, 10 + bob, 2, "#C5B9A5");
+    px(35, 8 + bob, 2, 7, "#F5C451");
+    px(34, 6 + bob, 4, 3, "#FF4D6D");
   } else if (id === "void_lord") {
-    px(6, 2 + bob, 3, 7, "#E03E4F");
-    px(23, 2 + bob, 3, 7, "#E03E4F");
-    px(12, 4 + bob, 8, 3, trimCol);
-    px(3, 12 - bob, 3, 2, "#E03E4F");
-    px(26, 12 + bob, 3, 2, "#E03E4F");
-  } else if (id === "chrono_lich") {
-    px(10, 1 + bob, 12, 2, "#F5C451");
-    px(8, 3 + bob, 2, 3, "#F5C451");
-    px(22, 3 + bob, 2, 3, "#F5C451");
-    px(12, 16 + bob, 8, 2, "#F5C451");
-    px(13, 19 + bob, 6, 2, "#5EEAD4");
+    // VOID LORD: Eldritch split obsidian monolith armor suspended around a light-warping black-hole Singularity Core!
+    // Outer jagged floating obsidian shell halves (left & right split armor plates — asymmetric eldritch form)
+    for (let i = 0; i < 34; i++) {
+      const y = 16 + i + bob;
+      const spread = 8 + Math.sin((i / 34) * Math.PI) * 7;
+      const wL = 6 + Math.sin((i / 34) * Math.PI) * 6;
+      const wR = 6 + Math.cos((i / 34 - 0.5) * Math.PI) * 6;
+      px(36 - spread - wL - 1, y, wL + 2, 1, "#06040A");
+      px(36 - spread - wL, y, wL, 1, i % 5 === 0 ? "#3A2254" : "#1D132B");
+      px(36 - spread - 2, y, 2, 1, "#8A4FFF");
+      px(36 + spread - 1, y, wR + 2, 1, "#06040A");
+      px(36 + spread, y, wR, 1, i % 5 === 0 ? "#3A2254" : "#1D132B");
+      px(36 + spread, y, 2, 1, "#8A4FFF");
+    }
+    // Floating lower monolith tail spike
+    for (let t = 0; t < 16; t++) {
+      const tw = Math.max(1, 8 - t * 0.5);
+      px(36 - tw, 52 + t + bob, tw * 2, 1, "#181026");
+      px(36 - Math.max(1, tw - 2), 52 + t + bob, Math.max(1, (tw - 2) * 2), 1, "#4C2678");
+    }
+    // Crown of 3 jagged inverted obsidian horns floating above
+    diag(24, 6 + bob, 31, 18 + bob, 3, "#1D132B");
+    diag(47, 5 + bob, 40, 18 + bob, 3, "#1D132B");
+    diag(25, 7 + bob, 31, 17 + bob, 1, "#E03E4F");
+    diag(46, 6 + bob, 40, 17 + bob, 1, "#E03E4F");
+    px(34, 3 + bob, 4, 10, "#09060F");
+    px(35, 4 + bob, 2, 8, "#C056FF");
+    // Central light-warping Black-Hole Singularity Core + burning crimson-violet slit iris!
+    for (let dy = -11; dy <= 11; dy++) {
+      for (let dx = -11; dx <= 11; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d <= 11 && d >= 8.5) px(36 + dx, 33 + dy + bob, 1, 1, frame === 1 ? "#C056FF" : "#E03E4F");
+        else if (d < 8.5) px(36 + dx, 33 + dy + bob, 1, 1, "#040208");
+      }
+    }
+    // Blazing horizontal/vertical eldritch eye slit inside the singularity
+    px(30, 32 + bob, 12, 3, "#E03E4F");
+    px(32, 31 + bob, 8, 5, "#FF4D6D");
+    px(35, 29 + bob, 2, 9, "#FFF2D6");
+    px(34, 32 + bob, 4, 3, "#FFFFFF");
   } else {
-    px(10, 2 + bob, 2, 5, "#9AE6FF");
-    px(15, 1 + bob, 2, 6, "#FFFFFF");
-    px(20, 2 + bob, 2, 5, "#9AE6FF");
-    px(11, 6 + bob, 10, 2, "#5EEAD4");
+    // CHRONO LICH: Regal decaying golden-obsidian skeletal emperor, half-shattered porcelain mask revealing golden flame
+    // Tall imperial mantle with gold astronomical trim & tattered hem
+    for (let row = 0; row < 44; row++) {
+      const y = 24 + row + bob;
+      const halfW = row < 10 ? 12 + row * 0.8 : 19 - Math.sin(row * 0.14) * 3;
+      px(36 - halfW - 1, y, halfW * 2 + 2, 1, "#070A12");
+      px(36 - halfW, y, halfW * 2, 1, "#162033");
+      px(36 - halfW + 1, y, 2, 1, "#C9932B");
+      px(36 + halfW - 3, y, 2, 1, "#C9932B");
+    }
+    // Ornate golden breastplate with glowing cyan-gold time core
+    px(26, 28 + bob, 20, 18, "#0A0E18");
+    px(27, 29 + bob, 18, 16, "#25344E");
+    px(27, 29 + bob, 18, 2, "#F5C451");
+    px(27, 43 + bob, 18, 2, "#F5C451");
+    px(33, 33 + bob, 6, 8, "#5EEAD4");
+    px(34, 34 + bob, 4, 6, "#FFF7D6");
+    // Stepped royal obsidian-gold shoulder spaulders
+    px(14, 24 + bob, 13, 8, "#070A12");
+    px(15, 25 + bob, 11, 6, "#B98324");
+    px(16, 26 + bob, 9, 2, "#F5C451");
+    px(45, 24 + bob, 13, 8, "#070A12");
+    px(46, 25 + bob, 11, 6, "#B98324");
+    px(47, 26 + bob, 9, 2, "#F5C451");
+    // Half-shattered porcelain mask + roaring golden flame pouring from broken right half!
+    px(29, 12 + bob, 14, 14, "#070A12");
+    px(30, 13 + bob, 7, 12, "#F2EAD8"); // intact porcelain left side
+    px(31, 14 + bob, 5, 2, "#FFFFFF");
+    px(32, 18 + bob, 3, 2, "#070A12");
+    px(33, 18 + bob, 1, 1, "#5EEAD4");
+    // Shattered right side ablaze with golden temporal fire
+    px(37, 13 + bob, 5, 12, "#B9621A");
+    px(38, 14 + bob, 4, 9, "#F5C451");
+    px(39, 15 + bob, 2, 5, "#FFFFFF");
+    px(39 + sway, 9 + bob, 3, 5, "#F5C451");
+    px(41, 7 + bob, 2, 4, "#FFF7D6");
+    // Imperial spiked golden crown
+    px(28, 9 + bob, 16, 4, "#C9932B");
+    px(29, 6 + bob, 2, 4, "#F5C451");
+    px(35, 4 + bob, 2, 6, "#FFF7D6");
+    px(41, 6 + bob, 2, 4, "#F5C451");
   }
 
-  px(12, 9 + bob, 8, 6, "#090C12");
-  px(13, 10 + bob, 2, 2, eyeCol);
-  px(17, 10 + bob, 2, 2, eyeCol);
-  px(15, 16 + bob, 2, 9, trimCol);
-  px(11, 14 + bob, 10, 1, trimCol);
-
   return c;
+}
+
+// Pre-baked Articulated Secondary Parts for Live Multi-Part Boss & Mini-Boss Rigs
+function buildBossArticulatedParts() {
+  const mk = (w, h, drawFn) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const px = (x, y, pw, ph, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(pw), Math.round(ph)); };
+    const diag = (x0, y0, x1, y1, thick, col) => {
+      g.fillStyle = col;
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        g.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), thick, thick);
+      }
+    };
+    drawFn(px, diag);
+    return c;
+  };
+
+  return {
+    // Reaper's Colossal Curved Bone & Obsidian Scythe (pivot near base of haft)
+    reaper_scythe: mk(54, 62, (px, diag) => {
+      // Long bone-wrapped obsidian haft
+      diag(26, 60, 34, 8, 3, "#07090F");
+      diag(27, 59, 34, 9, 1, "#5C6878");
+      for (let i = 0; i < 6; i++) px(28 + i, 48 - i * 6, 3, 2, "#C9BFB0");
+      // Jagged crescent scythe blade curving far left with crimson blood edge
+      diag(35, 8, 18, 4, 5, "#07090F");
+      diag(18, 4, 4, 15, 5, "#07090F");
+      diag(4, 15, 2, 26, 3, "#07090F");
+      diag(34, 9, 18, 5, 3, "#D8CEBC");
+      diag(18, 5, 5, 16, 3, "#F2EAD8");
+      diag(5, 16, 3, 24, 2, "#FFFFFF");
+      // Crimson edge & bone spine teeth
+      diag(31, 12, 16, 9, 2, "#E03E4F");
+      diag(16, 9, 7, 19, 2, "#FF4D6D");
+      px(36, 6, 4, 5, "#F2EAD8");
+    }),
+    // Necromancer's Detached Skeletal Claw flaring with violet fire
+    necro_claw: mk(20, 24, (px) => {
+      px(5, 11, 10, 9, "#09070F");
+      px(6, 12, 8, 7, "#EDE5D5");
+      px(3, 5, 3, 8, "#EDE5D5");
+      px(8, 3, 3, 9, "#F2EAD8");
+      px(13, 5, 3, 8, "#EDE5D5");
+      px(7, 1, 5, 5, "#C056FF");
+      px(8, 2, 3, 3, "#FFF0FF");
+    }),
+    // Necromancer's Orbiting Flaming Skull
+    necro_skull: mk(18, 20, (px) => {
+      px(4, 2, 10, 6, "#C056FF");
+      px(6, 0, 6, 5, "#FF4D6D");
+      px(4, 7, 10, 10, "#09070F");
+      px(5, 8, 8, 8, "#EDE5D5");
+      px(6, 11, 2, 2, "#C056FF");
+      px(10, 11, 2, 2, "#C056FF");
+      px(6, 16, 6, 2, "#C5B9A5");
+    }),
+    // Void Lord's Jagged Obsidian Wing-Shard
+    void_wing: mk(28, 34, (px, diag) => {
+      diag(4, 28, 22, 4, 6, "#06040A");
+      diag(6, 26, 21, 6, 4, "#1E132E");
+      diag(10, 22, 20, 7, 2, "#4C2678");
+      diag(14, 18, 22, 5, 1, "#C056FF");
+      px(19, 4, 3, 4, "#E03E4F");
+    }),
+    // Void Lord's Orbiting Fractured Eye-Sigil
+    void_eye: mk(16, 16, (px) => {
+      px(2, 5, 12, 6, "#06040A");
+      px(3, 6, 10, 4, "#C056FF");
+      px(5, 6, 6, 4, "#E03E4F");
+      px(7, 5, 2, 6, "#FFFFFF");
+    }),
+    // Chrono Lich's Hovering Fractured Brass Hourglass
+    chrono_hourglass: mk(18, 24, (px) => {
+      px(3, 2, 12, 3, "#F5C451");
+      px(3, 19, 12, 3, "#F5C451");
+      px(4, 5, 10, 5, "#1A2538");
+      px(6, 6, 6, 3, "#5EEAD4");
+      px(7, 10, 4, 4, "#FFF7D6");
+      px(4, 14, 10, 5, "#1A2538");
+      px(5, 16, 8, 3, "#F5C451");
+    }),
+    // Bone Colossus's Articulated Rusted Executioner Cleaver
+    colossus_cleaver: mk(26, 44, (px) => {
+      px(10, 30, 5, 13, "#090C12");
+      px(11, 31, 3, 11, "#6E4A36");
+      px(6, 4, 15, 27, "#090C12");
+      px(7, 5, 13, 25, "#6E7B8C");
+      px(7, 5, 4, 25, "#E8DFCE");
+      px(15, 9, 4, 18, "#8F3B2B"); // rust streak
+      px(12, 11, 2, 3, "#090C12"); // notch
+    }),
+    // Blood Inquisitor's Swinging Spiked Censer
+    inquisitor_censer: mk(18, 26, (px) => {
+      px(8, 0, 2, 10, "#9AA7B8");
+      px(4, 10, 10, 12, "#090C12");
+      px(5, 11, 8, 10, "#6E182B");
+      px(6, 13, 6, 5, "#FF4D6D");
+      px(7, 14, 4, 3, "#FFF2D6");
+      px(2, 15, 2, 2, "#F5C451");
+      px(14, 15, 2, 2, "#F5C451");
+      px(8, 22, 2, 3, "#F5C451");
+    }),
+    // Cinder Archon's Floating Brimstone Brazier
+    archon_brazier: mk(18, 20, (px) => {
+      px(4, 11, 10, 6, "#090C12");
+      px(5, 12, 8, 4, "#3A232D");
+      px(5, 6, 8, 6, "#FF5A36");
+      px(6, 3, 6, 6, "#F5C451");
+      px(8, 1, 2, 4, "#FFFFFF");
+    }),
+    // Glacial Juggernaut's Orbiting Ice Shard
+    glacial_shard: mk(14, 20, (px) => {
+      px(6, 1, 2, 18, "#09131F");
+      px(4, 5, 6, 10, "#38BDF8");
+      px(5, 3, 4, 14, "#9AE6FF");
+      px(6, 5, 2, 8, "#FFFFFF");
+    }),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -2784,72 +3059,179 @@ function buildStageProps(stageId) {
 }
 
 // ---------------------------------------------------------------------------
-// 32x32 Wave 5 & Wave 8 Mini-Boss Sprites + Chests, Shadow Raven & Peddler Art
+// 56x56 Wave 5 & Wave 8 Mini-Boss Sprites (Asymmetric Menacing Gothic Silhouettes)
 // ---------------------------------------------------------------------------
 function buildMiniBossSprite(id, frame) {
   const c = document.createElement("canvas");
-  c.width = 32;
-  c.height = 32;
+  c.width = 56;
+  c.height = 56;
   const g = c.getContext("2d");
   g.imageSmoothingEnabled = false;
-  const bob = frame === 1 ? 1 : 0;
+  const bob = frame === 1 ? 2 : 0;
+  const step = frame === 1 ? 2 : -1;
   const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const diag = (x0, y0, x1, y1, thick, col) => {
+    g.fillStyle = col;
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      g.fillRect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), thick, thick);
+    }
+  };
 
   if (id === "briar_warden") {
-    // Horned armored treant with teal eyes & thorny antlers
-    px(5, 3 + bob, 3, 7, "#2E3B34"); px(24, 3 + bob, 3, 7, "#2E3B34");
-    px(8, 7 + bob, 16, 20, "#090C12");
-    px(9, 8 + bob, 14, 18, "#22302A");
-    px(11, 10 + bob, 10, 12, "#2F443A");
-    px(12, 11 + bob, 2, 2, "#5EEAD4"); px(18, 11 + bob, 2, 2, "#5EEAD4");
-    px(13, 17 + bob, 6, 4, "#5EEAD4");
-    px(6, 14 + bob, 4, 11, "#1D2824"); px(22, 14 + bob, 4, 11, "#1D2824");
+    // BRIAR WARDEN: Hulking gnarled thorn-antlered treant horror with twisted root limbs & pulsing crimson sap cracks
+    // Twisted asymmetrical antlers
+    diag(21, 14 + bob, 9, 3 + bob, 3, "#1D2822");
+    diag(14, 8 + bob, 16, 2 + bob, 2, "#35493E");
+    diag(35, 14 + bob, 47, 2 + bob, 3, "#1D2822");
+    diag(41, 7 + bob, 39, 1 + bob, 2, "#35493E");
+    diag(43, 8 + bob, 50, 10 + bob, 2, "#293A31");
+    // Hunched gnarled wooden torso
+    for (let r = 0; r < 28; r++) {
+      const w = r < 10 ? 12 + r * 0.9 : 21 - (r - 10) * 0.45;
+      px(28 - w - 1, 14 + r + bob, w * 2 + 2, 1, "#080C0A");
+      px(28 - w, 14 + r + bob, w * 2, 1, r % 4 === 0 ? "#1D2922" : "#283930");
+    }
+    // Pulsing crimson sap cracks & hollow glowing bark eyes
+    diag(23, 24 + bob, 29, 35 + bob, 2, "#E03E4F");
+    diag(33, 26 + bob, 28, 34 + bob, 2, "#FF4D6D");
+    px(22, 18 + bob, 3, 2, "#5EEAD4");
+    px(31, 18 + bob, 3, 2, "#5EEAD4");
+    // Heavy twisted root arms & striding root legs
+    diag(11, 20 + bob, 5, 38 + step, 5, "#19231E");
+    diag(42, 19 + bob, 48, 36 - step, 5, "#19231E");
+    px(17, 41 + bob, 7, 12 + step, "#17211C");
+    px(32, 41 + bob, 7, 12 - step, "#17211C");
+    px(18, 43 + bob, 2, 8, "#384E42");
   } else if (id === "bone_colossus") {
-    // Towering skeletal executioner with bone shield & cleaver
-    px(9, 4 + bob, 14, 22, "#090C12");
-    px(11, 5 + bob, 10, 8, "#F2EAD8");
-    px(13, 8 + bob, 2, 2, "#E03E4F"); px(17, 8 + bob, 2, 2, "#E03E4F");
-    px(10, 14 + bob, 12, 11, "#C9BFB0");
-    px(12, 15 + bob, 8, 2, "#090C12"); px(12, 19 + bob, 8, 2, "#090C12");
-    px(3, 12 + bob, 6, 13, "#F2EAD8"); // bone shield
-    px(23, 6 + bob, 5, 19, "#9AA7B8"); // executioner cleaver
-    px(24, 7 + bob, 3, 14, "#F2EAD8");
+    // BONE COLOSSUS: Towering hunched ossuary juggernaut of fused skulls, jagged bone shoulders & furnace ribcage
+    // Huge hunched bone-plate shoulders
+    px(9, 13 + bob, 38, 13, "#090B10");
+    px(11, 14 + bob, 34, 11, "#C9BFB0");
+    px(12, 15 + bob, 10, 4, "#EDE5D5");
+    px(34, 15 + bob, 10, 4, "#EDE5D5");
+    // Fused skull ornaments on shoulders
+    px(11, 10 + bob, 7, 6, "#EDE5D5"); px(12, 12 + bob, 2, 2, "#090B10"); px(15, 12 + bob, 2, 2, "#090B10");
+    px(38, 10 + bob, 7, 6, "#EDE5D5"); px(39, 12 + bob, 2, 2, "#090B10"); px(42, 12 + bob, 2, 2, "#090B10");
+    // Central sunken executioner skull
+    px(22, 6 + bob, 12, 12, "#090B10");
+    px(23, 7 + bob, 10, 10, "#F2EAD8");
+    px(25, 11 + bob, 2, 2, "#E03E4F"); px(29, 11 + bob, 2, 2, "#E03E4F");
+    // Glowing furnace ribcage
+    px(16, 25 + bob, 24, 18, "#090B10");
+    px(21, 27 + bob, 14, 13, "#8F1E2E");
+    px(24, 29 + bob, 8, 9, "#FF5A36");
+    px(26, 31 + bob, 4, 5, "#F5C451");
+    for (let r = 0; r < 4; r++) {
+      px(17, 26 + r * 4 + bob, 7, 2, "#EDE5D5");
+      px(32, 26 + r * 4 + bob, 7, 2, "#EDE5D5");
+    }
+    // Heavy ossuary legs
+    px(17, 43 + bob, 8, 11 + step, "#B8AE9E");
+    px(31, 43 + bob, 8, 11 - step, "#B8AE9E");
   } else if (id === "rime_stalker") {
-    // Pale frost wolf-matriarch
-    px(5, 11 + bob, 22, 12, "#090C12");
-    px(6, 12 + bob, 20, 10, "#253D56");
-    px(17, 7 + bob, 3, 6, "#9AE6FF"); px(22, 7 + bob, 3, 6, "#9AE6FF");
-    px(16, 10 + bob, 12, 9, "#35587A");
-    px(22, 13 + bob, 2, 2, "#E03E4F"); px(26, 13 + bob, 2, 2, "#E03E4F");
-    px(7, 11 + bob, 10, 3, "#9AE6FF");
-    px(7, 22 + bob, 4, 6, "#1A2C40"); px(20, 22 - bob, 4, 6, "#1A2C40");
+    // RIME STALKER: Predatory 4-legged frost dire-wolf beast with crystalline ice spikes down spine & glowing cyan jaws
+    // Arching muscular wolf body
+    px(9, 23 + bob, 32, 14, "#080E18");
+    px(10, 24 + bob, 30, 12, "#1E3650");
+    px(12, 25 + bob, 26, 5, "#33587D");
+    // Jagged crystalline ice spikes along spine
+    diag(13, 23 + bob, 9, 15 + bob, 2, "#9AE6FF");
+    diag(21, 22 + bob, 17, 13 + bob, 3, "#38BDF8");
+    diag(29, 22 + bob, 26, 12 + bob, 3, "#9AE6FF");
+    diag(28, 16 + bob, 27, 13 + bob, 1, "#FFFFFF");
+    // Predatory snarling wolf head lunging right
+    px(33, 16 + bob, 17, 14, "#080E18");
+    px(34, 17 + bob, 15, 11, "#2A4B6E");
+    px(35, 11 + bob, 4, 7, "#9AE6FF"); // ears
+    px(41, 11 + bob, 4, 7, "#9AE6FF");
+    px(43, 20 + bob, 3, 2, "#E03E4F"); // crimson eyes
+    px(44, 20 + bob, 1, 1, "#FFF2D6");
+    // Open glowing cyan frost jaws & fangs
+    px(42, 25 + bob, 9, 5, "#09131F");
+    px(43, 26 + bob, 7, 3, "#5EEAD4");
+    px(45, 25 + bob, 2, 2, "#FFFFFF"); px(49, 25 + bob, 1, 2, "#FFFFFF");
+    // Whipping frost tail & 4 striding clawed legs
+    diag(9, 26 + bob, 2, 18 - bob, 3, "#38BDF8");
+    px(11, 36 + bob, 5, 15 + step, "#172A40");
+    px(19, 36 + bob, 5, 14 - step, "#233F5E");
+    px(30, 36 + bob, 5, 14 - step, "#172A40");
+    px(36, 36 + bob, 5, 15 + step, "#2A4B6E");
   } else if (id === "blood_inquisitor") {
-    // Cloaked crimson zealot with spiked iron halo
-    px(9, 2 + bob, 14, 3, "#E03E4F");
-    px(15, 0 + bob, 2, 4, "#F5C451");
-    px(8, 6 + bob, 16, 22, "#090C12");
-    px(9, 7 + bob, 14, 20, "#4B1320");
-    px(11, 8 + bob, 10, 6, "#090C12");
-    px(13, 10 + bob, 2, 2, "#FF4D6D"); px(17, 10 + bob, 2, 2, "#FF4D6D");
-    px(14, 15 + bob, 4, 11, "#E03E4F");
-    px(12, 17 + bob, 8, 2, "#F5C451");
+    // BLOOD INQUISITOR: Tall gaunt crimson-veiled executioner-bishop crowned with an iron thorn-halo
+    // Iron thorn-halo behind head
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * Math.PI * 2;
+      px(28 + Math.cos(ang) * 12, 14 + Math.sin(ang) * 12 + bob, 2, 2, a % 2 === 0 ? "#E03E4F" : "#9AA7B8");
+    }
+    // Tall mitered veil & gaunt silhouette
+    for (let row = 0; row < 38; row++) {
+      const y = 14 + row + bob;
+      const hw = row < 12 ? 6 + row * 0.65 : 13 + (row - 12) * 0.25;
+      px(28 - hw - 1, y, hw * 2 + 2, 1, "#09060A");
+      px(28 - hw, y, hw * 2, 1, "#42101D");
+      px(28 - hw + 2, y, 2, 1, "#6E1A30");
+    }
+    // Tall crimson bishop miter
+    px(23, 5 + bob, 10, 12, "#09060A");
+    px(24, 6 + bob, 8, 10, "#8C1D35");
+    px(27, 4 + bob, 2, 12, "#F5C451");
+    // Veiled shadow face with glowing scarlet eyes
+    px(23, 15 + bob, 10, 7, "#09060A");
+    px(25, 17 + bob, 2, 2, "#FF4D6D");
+    px(29, 17 + bob, 2, 2, "#FF4D6D");
+    // Gold inquisitor cross emblem down vestments
+    px(27, 25 + bob, 2, 20, "#F5C451");
+    px(22, 30 + bob, 12, 2, "#F5C451");
   } else if (id === "cinder_archon") {
-    // Floating flame-wreathed lich
-    px(10, 1 + bob, 12, 6, "#FF7A3D");
-    px(12, 2 + bob, 8, 4, "#F5C451");
-    px(8, 7 + bob, 16, 20, "#090C12");
-    px(9, 8 + bob, 14, 18, "#291824");
-    px(12, 10 + bob, 2, 2, "#F5C451"); px(18, 10 + bob, 2, 2, "#F5C451");
-    px(11, 16 + bob, 10, 5, "#FF7A3D");
-    px(13, 17 + bob, 6, 3, "#FFFFFF");
+    // CINDER ARCHON: Levitating charred skeletal pyromancer in magma-veined armor with animated ember crown
+    // Roaring ember crown flames
+    px(20, 4 + bob, 16, 10, "#E03E4F");
+    px(22, 2 + (frame ? 0 : 2), 12, 9, "#FF7A3D");
+    px(25, 1 + bob, 6, 7, "#F5C451");
+    px(27, 3 + bob, 2, 4, "#FFFFFF");
+    // Levitating tapered magma-veined torso
+    for (let r = 0; r < 34; r++) {
+      const y = 14 + r + bob;
+      const hw = r < 14 ? 8 + r * 0.7 : Math.max(2, 18 - (r - 14) * 0.75);
+      px(28 - hw - 1, y, hw * 2 + 2, 1, "#0B070C");
+      px(28 - hw, y, hw * 2, 1, "#241620");
+    }
+    // Glowing magma fissures across chest armor
+    diag(20, 24 + bob, 28, 34 + bob, 2, "#FF5A36");
+    diag(36, 24 + bob, 28, 34 + bob, 2, "#F5C451");
+    px(26, 30 + bob, 4, 6, "#FFF7D6");
+    // Charred skeletal head & blazing gold eyes
+    px(23, 13 + bob, 10, 10, "#120B10");
+    px(24, 14 + bob, 8, 8, "#3D262D");
+    px(25, 17 + bob, 2, 2, "#F5C451"); px(29, 17 + bob, 2, 2, "#F5C451");
+    px(25, 17 + bob, 1, 1, "#FFFFFF"); px(30, 17 + bob, 1, 1, "#FFFFFF");
   } else {
-    // Glacial Juggernaut: massive crystalline frost golem
-    px(5, 5 + bob, 22, 22, "#090C12");
-    px(6, 6 + bob, 20, 20, "#1D3550");
-    px(8, 7 + bob, 16, 4, "#9AE6FF");
-    px(11, 12 + bob, 3, 2, "#38BDF8"); px(18, 12 + bob, 3, 2, "#38BDF8");
-    px(12, 16 + bob, 8, 6, "#38BDF8");
-    px(14, 18 + bob, 4, 2, "#FFFFFF");
+    // GLACIAL JUGGERNAUT: Imposing asymmetrical permafrost titan with towering ice-crystal pauldrons & glowing cyan heart
+    // Massive asymmetrical crystal shoulder spires
+    diag(14, 16 + bob, 5, 4 + bob, 6, "#38BDF8");
+    diag(13, 15 + bob, 6, 5 + bob, 3, "#9AE6FF");
+    diag(40, 15 + bob, 49, 2 + bob, 7, "#38BDF8");
+    diag(41, 14 + bob, 48, 3 + bob, 3, "#E0F7FF");
+    // Hulking glacier torso
+    for (let r = 0; r < 30; r++) {
+      const hw = r < 14 ? 15 + r * 0.45 : 21 - (r - 14) * 0.55;
+      px(28 - hw - 1, 14 + r + bob, hw * 2 + 2, 1, "#07101B");
+      px(28 - hw, 14 + r + bob, hw * 2, 1, r % 5 === 0 ? "#244363" : "#182F47");
+    }
+    // Cracked glacier chest exposing glowing cyan core heart
+    px(22, 23 + bob, 12, 12, "#07101B");
+    px(23, 24 + bob, 10, 10, "#0EA5E9");
+    px(25, 26 + bob, 6, 6, "#9AE6FF");
+    px(26, 27 + bob, 4, 4, "#FFFFFF");
+    // Frosted crown brow & intense ice-blue visor eyes
+    px(21, 11 + bob, 14, 10, "#07101B");
+    px(22, 12 + bob, 12, 8, "#2B5178");
+    px(24, 15 + bob, 3, 2, "#5EEAD4"); px(29, 15 + bob, 3, 2, "#5EEAD4");
+    // Pillar frost legs
+    px(15, 43 + bob, 9, 11 + step, "#162A40");
+    px(32, 43 + bob, 9, 11 - step, "#162A40");
   }
   return c;
 }
@@ -3077,11 +3459,13 @@ export function getSpriteAtlas() {
     illusionist: makeAnimatedPair(ILLUSIONIST_F0, ILLUSIONIST_F1, P),
   };
 
+  const bossSilhouettes = {};
   for (const bossId of Object.keys(GOTHIC_BOSSES)) {
     const f0 = buildBossSprite(bossId, 0);
     const f1 = buildBossSprite(bossId, 1);
     const fl0 = bakeSolidMask(f0, "#FFFFFF");
     const fl1 = bakeSolidMask(f1, "#FFFFFF");
+    bossSilhouettes[bossId] = bakeSolidMask(f0, "#07090F");
     enemies[bossId] = {
       frames: [f0, f1],
       framesL: [bakeFlipX(f0), bakeFlipX(f1)],
@@ -3091,6 +3475,7 @@ export function getSpriteAtlas() {
       h: f0.height,
     };
   }
+  const bossParts = buildBossArticulatedParts();
 
   for (const mbId of ["briar_warden", "bone_colossus", "rime_stalker", "blood_inquisitor", "cinder_archon", "glacial_juggernaut"]) {
     const f0 = buildMiniBossSprite(mbId, 0);
@@ -3355,6 +3740,6 @@ export function getSpriteAtlas() {
     pedestal: buildPedestal(),
   };
 
-  cachedAtlas = { player, enemies, altars, chests, chestUrls, ravens, gems, icons, iconUrls, floorTiles, props, glows, projSprites, interactables };
+  cachedAtlas = { player, enemies, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems, icons, iconUrls, floorTiles, props, glows, projSprites, interactables };
   return cachedAtlas;
 }

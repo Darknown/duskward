@@ -21,6 +21,7 @@ import {
   STAGE_MAIN_BOSS,
   STAGE_MINIBOSSES,
   STAGE_ORDER,
+  STARTER_WEAPON_POOL,
   STYLE_RANKS,
   getNightEscalation,
   getStyleRankIndex,
@@ -679,6 +680,7 @@ export function createSim({
   extRng = Math.random,
   carryOver = null,
   descentLevel = 0,
+  starterDraft = false,
 } = {}) {
   const stageDef = STAGE_DEFS[stage] || STAGE_DEFS.forest;
   const diffDef = DIFFICULTY_DEFS[difficulty] || DIFFICULTY_DEFS.normal;
@@ -836,6 +838,9 @@ export function createSim({
       metronomePhase: 0,
       levelUpRerollsLeft: 0,
       momentumCharge: 0,
+      whipMomentumTimer: 0,
+      whipFlip: 1,
+      starterDraft: null,
       emberIcd: 0,
       procBudgetLeft: 18,
       // Dynamic extended entities
@@ -1346,6 +1351,50 @@ export function createSim({
     }
   }
 
+  // --- In-Game Starter Weapon Draft (extended: true Stage 1 fresh run only) ---
+  function rollStarterChoices() {
+    if (!ext || !ext.starterDraft) return [];
+    const seen = ext.starterDraft.seen;
+    let pool = STARTER_WEAPON_POOL.filter((id) => !seen.has(id) && ALL_WEAPON_BY_ID[id]);
+    if (pool.length < 3) {
+      seen.clear();
+      pool = STARTER_WEAPON_POOL.filter((id) => ALL_WEAPON_BY_ID[id]);
+    }
+    const copy = pool.slice();
+    const out = [];
+    while (out.length < 3 && copy.length) {
+      const idx = Math.floor(extRng() * copy.length);
+      const id = copy.splice(idx, 1)[0];
+      seen.add(id);
+      out.push({ type: "weapon", id, data: ALL_WEAPON_BY_ID[id], maxed: false });
+    }
+    ext.starterDraft.choices = out;
+    return out;
+  }
+
+  function shuffleStarterDraft() {
+    if (!ext || !ext.starterDraft || !ext.starterDraft.active) return { ok: false };
+    const choices = rollStarterChoices();
+    return { ok: true, choices };
+  }
+
+  function pickStarterWeapon(index) {
+    if (!ext || !ext.starterDraft || !ext.starterDraft.active) return { ok: false };
+    const ch = ext.starterDraft.choices[index];
+    if (!ch || !ALL_WEAPON_BY_ID[ch.id]) return { ok: false };
+    player.weapons = [makeWeapon(ALL_WEAPON_BY_ID[ch.id])];
+    player.weapons[0].cooldown = 0.15;
+    ext.starterDraft.active = false;
+    ext.starterDraft.choices = [];
+    return { ok: true, weaponId: ch.id };
+  }
+
+  if (ext && starterDraft && !carryOver) {
+    player.weapons = [];
+    ext.starterDraft = { active: true, choices: [], seen: new Set() };
+    rollStarterChoices();
+  }
+
   function getProcChanceMult() {
     if (!ext) return 1;
     const cnt = player.passives.proc_tome?.count || 0;
@@ -1401,6 +1450,7 @@ export function createSim({
       }
       const atkSpd = getStyleRank().atkSpeedMult || 1;
       if (atkSpd > 1) mult /= atkSpd;
+      if (ext.whipMomentumTimer > 0) mult /= 1.12;
     }
     return Math.max(0.2, mult);
   }
@@ -1613,6 +1663,11 @@ export function createSim({
       blightEvolved: false,
       vulnTimer: 0,
       vulnPct: 0,
+      whipTagTimer: 0,
+      whipTagDmg: 0,
+      whipTagCrit: 0,
+      whipTagEvolved: false,
+      whipTagBurstIcd: 0,
       procIcd: 0,
       champion: false,
       lastExcessDmg: 0,
@@ -1628,7 +1683,16 @@ export function createSim({
 
   function damageEnemy(enemy, damage, weaponId = null, isCrit = false, fromSplash = false, fromEcho = false, chainDepth = 0) {
     let dmg = damage;
+    let effectiveCrit = Boolean(isCrit);
     if (ext) {
+      // Terraria Whip Tag Synergy: flat bonus DMG & bonus Crit Chance from all other weapons/summons/procs!
+      if (enemy.whipTagTimer > 0 && weaponId !== "whip") {
+        dmg += enemy.whipTagDmg || 0;
+        if (!effectiveCrit && enemy.whipTagCrit > 0 && extRng() < enemy.whipTagCrit) {
+          effectiveCrit = true;
+          dmg *= 2;
+        }
+      }
       // Rusted Chakram vulnerability shred
       if (enemy.vulnTimer > 0 && enemy.vulnPct > 0) {
         dmg *= (1 + enemy.vulnPct);
@@ -1655,16 +1719,17 @@ export function createSim({
       }
       // Shatterglass Lens: +35% soft-linear crit bonus
       const shatCnt = relicCount("shatterglass_lens");
-      if (isCrit && shatCnt > 0) {
+      if (effectiveCrit && shatCnt > 0) {
         dmg *= (1 + softLinear(shatCnt, 0.175));
       }
       // Bloodied Metronome: beat window crit/hit surge
       const metCnt = relicCount("bloodied_metronome");
       if (metCnt > 0 && ext.metronomePhase < 1.0) {
-        if (isCrit) dmg *= (1 + softLinear(metCnt, 0.175));
+        if (effectiveCrit) dmg *= (1 + softLinear(metCnt, 0.175));
         else dmg *= (1 + softLinear(metCnt, 0.12));
       }
     }
+    isCrit = effectiveCrit;
     let totalApplied = 0;
     if (enemy.shielded && enemy.shieldHp > 0) {
       const reduction = enemy.type.damageReduction ?? 0.5;
@@ -1762,6 +1827,24 @@ export function createSim({
           }
         }
         emitExt({ type: "shatter_burst", x: enemy.x, y: enemy.y, radius: sr });
+      }
+
+      // Lv.5 Dusk Kaleidoscope Prismatic Tag Burst (70px, 85% dmg, 0.25s per-target ICD)
+      if (enemy.whipTagTimer > 0 && enemy.whipTagEvolved && weaponId !== "whip" && !fromSplash && !fromEcho && chainDepth < 3 && enemy.whipTagBurstIcd <= 0) {
+        enemy.whipTagBurstIcd = 0.25;
+        const br = 70;
+        const br2 = br * br;
+        const burstDmg = totalApplied * 0.85;
+        const cands = spatial.queryRect(enemy.x, enemy.y, br);
+        for (let i = 0; i < cands.length; i++) {
+          const o = cands[i];
+          if (o === enemy) continue;
+          const dx = o.x - enemy.x, dy = o.y - enemy.y;
+          if (dx * dx + dy * dy <= br2) {
+            damageEnemy(o, burstDmg, "whip", false, true, true, chainDepth + 1);
+          }
+        }
+        emitExt({ type: "whip_tag_burst", x: enemy.x, y: enemy.y, radius: br });
       }
 
       // --- RoR2 On-Hit Relic Proc Chain Engine (chainDepth < 3, 40ms per-target micro-ICD, per-frame budget) ---
@@ -2243,6 +2326,11 @@ export function createSim({
     if (e.slowTimer > 0) e.slowTimer -= dt;
     if (ext) {
       if (e.vulnTimer > 0) e.vulnTimer = Math.max(0, e.vulnTimer - dt);
+      if (e.whipTagTimer > 0) {
+        e.whipTagTimer = Math.max(0, e.whipTagTimer - dt);
+        if (e.whipTagTimer <= 0) { e.whipTagDmg = 0; e.whipTagCrit = 0; e.whipTagEvolved = false; }
+      }
+      if (e.whipTagBurstIcd > 0) e.whipTagBurstIcd = Math.max(0, e.whipTagBurstIcd - dt);
       if (e.procIcd > 0) e.procIcd = Math.max(0, e.procIcd - dt);
     }
     if (ext && e.blightTimer > 0) {
@@ -2403,19 +2491,52 @@ export function createSim({
   }
 
   // --- Weapon helpers ---
+  function findPreferredTarget(x, y, maxDist) {
+    if (!ext) return spatial.findNearest(x, y, maxDist);
+    const cands = spatial.queryRect(x, y, maxDist);
+    const max2 = maxDist * maxDist;
+    let bestTagged = null, bestTaggedD2 = max2;
+    let bestAny = null, bestAnyD2 = max2;
+    for (let i = 0; i < cands.length; i++) {
+      const e = cands[i];
+      if (e.hp <= 0) continue;
+      const dx = e.x - x, dy = e.y - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > max2) continue;
+      if (e.whipTagTimer > 0 && d2 < bestTaggedD2) {
+        bestTaggedD2 = d2;
+        bestTagged = e;
+      }
+      if (d2 < bestAnyD2) {
+        bestAnyD2 = d2;
+        bestAny = e;
+      }
+    }
+    return bestTagged || bestAny;
+  }
+
   function getWeaponDamage(w) {
+    if (ext && w.id === "whip") {
+      return 22 * (1 + (w.level - 1) * 0.24) * getDamageMult();
+    }
     let base = w.def.baseDamage * (1 + (w.level - 1) * 0.2) * getDamageMult();
     if (isWeaponEvolved(w) && w.def.evolveDamageMult) base *= w.def.evolveDamageMult;
     return base;
   }
 
   function getWeaponCooldown(w) {
+    if (ext && w.id === "whip") {
+      return 1.05 * Math.pow(0.92, w.level - 1) * getCooldownMult();
+    }
     let cd = w.def.baseCooldown * Math.pow(0.92, w.level - 1) * getCooldownMult();
     if (isWeaponEvolved(w) && w.def.evolveCooldownMult) cd *= w.def.evolveCooldownMult;
     return cd;
   }
 
   function getWeaponRange(w) {
+    if (ext && w.id === "whip") {
+      return 175 * (1 + (w.level - 1) * 0.12) * getAreaMult();
+    }
     return w.def.baseRange * (1 + (w.level - 1) * 0.1) * getAreaMult();
   }
 
@@ -2485,6 +2606,75 @@ export function createSim({
       const baseDmg = getWeaponDamage(w);
       const hit = new Set();
       const evolved = isWeaponEvolved(w);
+      if (ext && w.id === "whip") {
+        // Terraria-Inspired Whip Rework: 360° smart snap-arc, outer 35% sweet-spot crack, Whip Tag & Dusk Kaleidoscope!
+        const reach = evolved ? Math.max(240 * getAreaMult(), range * 1.18) : range;
+        const halfArc = evolved ? 1.135 : 0.665; // ±65° (130° twin prismatic) vs ±38° snap arc
+        const nearest = spatial.findNearest(player.x, player.y, reach * 1.18);
+        const aimAngle = nearest
+          ? Math.atan2(nearest.y - player.y, nearest.x - player.x)
+          : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+        ext.whipFlip = -(ext.whipFlip || 1);
+        const cands = spatial.queryRect(player.x, player.y, reach + 32);
+        let anyHit = false;
+        let anyCrack = false;
+        let crackX = player.x + Math.cos(aimAngle) * reach;
+        let crackY = player.y + Math.sin(aimAngle) * reach;
+        const tagFlat = evolved ? 16 : (6 + w.level * 2);
+        const tagCrit = evolved ? 0.18 : 0.08;
+        for (let i = 0; i < cands.length; i++) {
+          const enemy = cands[i];
+          if (hit.has(enemy)) continue;
+          const dx = enemy.x - player.x;
+          const dy = enemy.y - player.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > reach + (enemy.size || 12) * 0.65) continue;
+          if (dist > 34) {
+            let diff = Math.atan2(dy, dx) - aimAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) > halfArc) continue;
+          }
+          hit.add(enemy);
+          anyHit = true;
+          const isSweetSpot = dist >= reach * 0.65;
+          let dmg = rollWeaponCrit(w, baseDmg * (isSweetSpot ? 1.35 : 1.0));
+          if (isSweetSpot) {
+            anyCrack = true;
+            crackX = enemy.x;
+            crackY = enemy.y;
+            const kb = enemy.boss ? 12 : 28;
+            const nx = dist > 0.01 ? dx / dist : Math.cos(aimAngle);
+            const ny = dist > 0.01 ? dy / dist : Math.sin(aimAngle);
+            enemy.x = Math.max(20, Math.min(SIM_CONFIG.ARENA_WIDTH - 20, enemy.x + nx * kb));
+            enemy.y = Math.max(20, Math.min(SIM_CONFIG.ARENA_HEIGHT - 20, enemy.y + ny * kb));
+            if (ext.walls.length && !enemy.boss && !enemy.type?.ghost && enemy.id !== "bat") {
+              resolveCircleWalls(enemy, (enemy.size || 12) * 0.85, ext.walls);
+            }
+          }
+          damageEnemy(enemy, dmg, "whip", lastRollWasCrit);
+          enemy.whipTagTimer = 4.5;
+          enemy.whipTagDmg = Math.max(enemy.whipTagDmg || 0, tagFlat);
+          enemy.whipTagCrit = Math.max(enemy.whipTagCrit || 0, tagCrit);
+          if (evolved) enemy.whipTagEvolved = true;
+        }
+        if (anyHit) ext.whipMomentumTimer = 2.4;
+        emitExt({
+          type: "weapon_fire",
+          weaponId: "whip",
+          x: player.x,
+          y: player.y,
+          angle: aimAngle,
+          range: reach,
+          arcHalf: halfArc,
+          evolved,
+          crack: anyCrack,
+          crackX,
+          crackY,
+          flip: ext.whipFlip,
+        });
+        return;
+      }
       if (ext) emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, range, evolved });
       const cands = spatial.queryRect(player.x, player.y, Math.max(range, 40));
       for (let i = 0; i < cands.length; i++) {
@@ -2510,7 +2700,9 @@ export function createSim({
       if (isWeaponEvolved(w) && w.id === "knife") count = Math.max(count, 5 + getBonusProjectiles());
       if (isWeaponEvolved(w) && w.id === "magic_wand") count += 2;
       const spreadDeg = count > 1 ? (isWeaponEvolved(w) ? 24 : 14) : 0;
-      const target = spatial.findNearest(player.x, player.y, getWeaponRange(w));
+      const target = (ext && w.id === "magic_wand")
+        ? findPreferredTarget(player.x, player.y, getWeaponRange(w))
+        : spatial.findNearest(player.x, player.y, getWeaponRange(w));
       if (!target) return;
       const base = crAtan2(target.y - player.y, target.x - player.x);
       if (ext) emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: base, count, evolved: isWeaponEvolved(w) });
@@ -3090,7 +3282,7 @@ export function createSim({
       let bestScore = -1e9;
       for (let i = 0; i < cands.length; i++) {
         const e = cands[i];
-        const sc = (e.boss || e.miniboss || e.champion ? 240 : 0) + (1 - e.hp / Math.max(1, e.maxHp)) * 120 - Math.hypot(e.x - player.x, e.y - player.y) * 0.4;
+        const sc = (e.whipTagTimer > 0 ? 320 : 0) + (e.boss || e.miniboss || e.champion ? 240 : 0) + (1 - e.hp / Math.max(1, e.maxHp)) * 120 - Math.hypot(e.x - player.x, e.y - player.y) * 0.4;
         if (sc > bestScore) { bestScore = sc; target = e; }
       }
       const baseAng = target
@@ -3176,7 +3368,7 @@ export function createSim({
         const dPlayer = Math.hypot(e.x - player.x, e.y - player.y);
         if (dPlayer > range) continue;
         const dRav = Math.hypot(e.x - f.x, e.y - f.y);
-        const score = (e.ranged ? 220 : 0) + (1 - e.hp / Math.max(1, e.maxHp)) * 140 - dRav;
+        const score = (e.whipTagTimer > 0 ? 320 : 0) + (e.ranged ? 220 : 0) + (1 - e.hp / Math.max(1, e.maxHp)) * 140 - dRav;
         if (score > bestScore) { bestScore = score; target = e; }
       }
       const spd = evolved ? 430 : 345;
@@ -3601,7 +3793,7 @@ export function createSim({
       const wisp = ext.wisps[i];
       wisp.life -= dt;
       if (wisp.life <= 0) { ext.wisps.splice(i, 1); continue; }
-      const target = spatial.findNearest(wisp.x, wisp.y, 520);
+      const target = findPreferredTarget(wisp.x, wisp.y, 520);
       if (target) {
         const dx = target.x - wisp.x;
         const dy = target.y - wisp.y;
@@ -4296,6 +4488,7 @@ export function createSim({
       if (ext.wispIcd > 0) ext.wispIcd = Math.max(0, ext.wispIcd - dt);
       if (ext.mirrorCloakIcd > 0) ext.mirrorCloakIcd = Math.max(0, ext.mirrorCloakIcd - dt);
       if (ext.emberIcd > 0) ext.emberIcd = Math.max(0, ext.emberIcd - dt);
+      if (ext.whipMomentumTimer > 0) ext.whipMomentumTimer = Math.max(0, ext.whipMomentumTimer - dt);
       if (ext.wallBaitIcd > 0) ext.wallBaitIcd = Math.max(0, ext.wallBaitIcd - dt);
       if (ext.styleDropFlash > 0) ext.styleDropFlash = Math.max(0, ext.styleDropFlash - dt);
       if (ext.alchemistTimer > 0) {
@@ -4624,7 +4817,7 @@ export function createSim({
     for (let i = sim.projectiles.length - 1; i >= 0; i--) {
       const p = sim.projectiles[i];
       if (p.homing && p.hitEnemies.size === 0) {
-        const target = spatial.findNearest(p.x, p.y, 9999);
+        const target = ext ? findPreferredTarget(p.x, p.y, 9999) : spatial.findNearest(p.x, p.y, 9999);
         if (target) {
           const ta = crAtan2(target.y - p.y, target.x - p.x);
           let diff = ta - p.angle;
@@ -5051,7 +5244,7 @@ export function createSim({
     }
 
     if (sim.state !== "playing" && sim.state !== "levelup") return (ext && fast) ? sim : snapshot();
-    if (ext && (ext.pendingChest || ext.inShop)) {
+    if (ext && (ext.pendingChest || ext.inShop || ext.starterDraft?.active)) {
       lastTime = now;
       return fast ? sim : snapshot();
     }
@@ -5341,5 +5534,7 @@ export function createSim({
     exportCarryOver,
     grantRelic,
     openHollowMarket,
+    shuffleStarterDraft,
+    pickStarterWeapon,
   };
 }

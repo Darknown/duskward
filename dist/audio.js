@@ -1005,4 +1005,46 @@ export class GothicAudio {
       });
     }
   }
+
+  playWhipCrack(evolved = false) {
+    if (!this._canPlay("weaponFire")) return;
+    const t = this.ctx.currentTime;
+    // Snappy Terraria whip-crack: crisp supersonic bandpass noise snap + bright high transient
+    this._playFilteredNoise({
+      startTime: t, duration: 0.075, gainPeak: evolved ? 0.3 : 0.24,
+      filterType: "bandpass", freqStart: evolved ? 3400 : 2800, freqEnd: 950, q: 1.8,
+    });
+    this._playTone({
+      startTime: t, duration: 0.06, type: "triangle",
+      freqStart: this._jitter(evolved ? 1480 : 1120), freqEnd: 240, gainPeak: 0.15, lpFreq: 3200,
+    });
+    if (evolved) {
+      this._playTone({ startTime: t + 0.025, duration: 0.12, type: "sine", freqStart: 1318.5, freqEnd: 1760, gainPeak: 0.1 });
+    }
+  }
+
+  playWhipTagBurst() {
+    if (!this._canPlay("enemyHit")) return;
+    const t = this.ctx.currentTime;
+    this._playTone({ startTime: t, duration: 0.14, type: "sine", freqStart: this._jitter(880), freqEnd: 1568, gainPeak: 0.12 });
+    this._playFilteredNoise({ startTime: t, duration: 0.09, gainPeak: 0.12, filterType: "highpass", freqStart: 1800, q: 1.2 });
+  }
+
+  playWeaponDraw() {
+    if (!this._canPlay("coinClink")) return;
+    const t = this.ctx.currentTime;
+    // Crisp metallic unsheathe shimmer + warm low resonance
+    this._playFilteredNoise({ startTime: t, duration: 0.16, gainPeak: 0.14, filterType: "bandpass", freqStart: 1600, freqEnd: 4200, q: 3.2 });
+    this._playTone({ startTime: t + 0.03, duration: 0.24, type: "triangle", freqStart: 293.66, freqEnd: 440, gainPeak: 0.15, lpFreq: 1800 });
+    this._playTone({ startTime: t + 0.08, duration: 0.28, type: "sine", freqStart: 587.33, gainPeak: 0.11 });
+  }
+
+  playUiTick() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const nowMs = performance.now();
+    if (nowMs - (this.lastPlayed.uiTick || 0) < 35) return;
+    this.lastPlayed.uiTick = nowMs;
+    const t = this.ctx.currentTime;
+    this._playTone({ startTime: t, duration: 0.035, type: "triangle", freqStart: this._jitter(760), freqEnd: 520, gainPeak: 0.06, lpFreq: 2000 });
+  }
 }

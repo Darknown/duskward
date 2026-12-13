@@ -3,6 +3,22 @@
 
 export const STAGE_ORDER = Object.freeze(["forest", "crypt", "tundra"]);
 
+// Curated 12-weapon starter-viable pool for the in-game 00:00 "CHOOSE YOUR ARMAMENT" draft
+export const STARTER_WEAPON_POOL = Object.freeze([
+  "whip",
+  "retro_blaster",
+  "crossbow",
+  "sawblade",
+  "tome",
+  "familiar",
+  "knife",
+  "magic_wand",
+  "boomerang",
+  "railgun",
+  "soul_drain",
+  "censer",
+]);
+
 // ---------------------------------------------------------------------------
 // Risk of Rain 2 Anti-Breakage Scaling Helpers
 // ---------------------------------------------------------------------------
@@ -600,7 +616,7 @@ export function getRelicStackSummary(id, count = 1) {
 
 // Concise 4-7 word mechanic hooks & 1-line evolution summaries for base 11 weapons
 export const BASE_WEAPON_UI_META = Object.freeze({
-  whip: Object.freeze({ shortHook: "Lashes horizontally to both sides.", evolveShort: "Full 360° crimson hurricane ring" }),
+  whip: Object.freeze({ shortHook: "360° snap-lash · sweet-spot crack & tag.", evolveShort: "Twin prismatic lash · explosive tag bursts" }),
   magic_wand: Object.freeze({ shortHook: "Fires homing spectral comet bolts.", evolveShort: "Triple golden-teal comet volley" }),
   knife: Object.freeze({ shortHook: "Throws rapid piercing silver daggers.", evolveShort: "5-blade crimson fan · +10% Crit" }),
   orbit: Object.freeze({ shortHook: "Rotating runic blades circle you.", evolveShort: "Counter-rotating twin rings (2× blades)" }),
@@ -628,13 +644,20 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
     const evolveShort = def?.evolveShort || baseUi?.evolveShort || "";
     const evolveName = meta?.evolveName || def?.evolveName || null;
 
-    const dmgAt = (lv) => Math.round(def.baseDamage * (1 + (lv - 1) * 0.2));
+    const isExtWhip = Boolean(sim.ext && def.id === "whip");
+    const dmgAt = (lv) => isExtWhip
+      ? Math.round(22 * (1 + (lv - 1) * 0.24))
+      : Math.round(def.baseDamage * (1 + (lv - 1) * 0.2));
     const cdAt = (lv) => {
-      let c = def.baseCooldown * Math.pow(0.92, lv - 1);
+      const baseCd = isExtWhip ? 1.05 : def.baseCooldown;
+      let c = baseCd * Math.pow(0.92, lv - 1);
       if (lv >= (def.evolveLevel || 99) && def.evolveCooldownMult) c *= def.evolveCooldownMult;
       return c;
     };
-    const rangeAt = (lv) => Math.round(def.baseRange * (1 + (lv - 1) * 0.1));
+    const rangeAt = (lv) => isExtWhip
+      ? Math.round(175 * (1 + (lv - 1) * 0.12))
+      : Math.round(def.baseRange * (1 + (lv - 1) * 0.1));
+    const tagAt = (lv) => 6 + lv * 2;
     const projAt = (lv) => {
       if (def.type === "orbit") {
         let n = def.projectileCount + Math.floor((lv - 1) / 2);
@@ -661,16 +684,20 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
     };
 
     if (curLv === 0) {
-      const statLine = def.type === "orbit"
-        ? `${dmgAt(1)} DMG · ${projAt(1)} Blades`
+      const statItems = def.type === "orbit"
+        ? [{ icon: "sword", text: String(dmgAt(1)) }, { icon: "volley", text: `${projAt(1)}` }]
         : def.type === "familiar"
-        ? `${dmgAt(1)} DMG · Autonomous`
-        : `${dmgAt(1)} DMG · ${cdAt(1).toFixed(2)}s`;
+        ? [{ icon: "sword", text: String(dmgAt(1)) }, { icon: "target", text: `${rangeAt(1)}` }]
+        : isExtWhip
+        ? [{ icon: "sword", text: String(dmgAt(1)) }, { icon: "hourglass", text: `${cdAt(1).toFixed(2)}s` }, { icon: "tag", text: `+${tagAt(1)}` }]
+        : [{ icon: "sword", text: String(dmgAt(1)) }, { icon: "hourglass", text: `${cdAt(1).toFixed(2)}s` }];
+      const statLine = statItems.map((s) => s.text).join(" · ");
       return {
         mode: "new_weapon",
         shortHook,
+        statItems,
         statLine,
-        evolveFooter: evolveName ? `Lv.5 · ${evolveName}` : null,
+        evolveFooter: evolveName || null,
         diffRows: [],
         isEvolve: false,
         evolveName,
@@ -684,6 +711,7 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
       return {
         mode: "evolve_weapon",
         shortHook: "",
+        statItems: [],
         statLine: evolveShort || `Ascends to ${evolveName}`,
         evolveFooter: null,
         diffRows: [],
@@ -698,29 +726,33 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
     const diffRows = [];
     if (!choice.maxed) {
       const d0 = dmgAt(curLv), d1 = dmgAt(nextLv);
-      if (d1 !== d0) diffRows.push({ label: "DMG", value: `${d0} → ${d1}` });
+      if (d1 !== d0) diffRows.push({ icon: "sword", label: "", value: `${d0} → ${d1}` });
       if (def.type !== "orbit" && def.type !== "familiar") {
         const c0 = cdAt(curLv), c1 = cdAt(nextLv);
-        if (Math.abs(c1 - c0) >= 0.01) diffRows.push({ label: "CD", value: `${c0.toFixed(2)}s → ${c1.toFixed(2)}s` });
+        if (Math.abs(c1 - c0) >= 0.01) diffRows.push({ icon: "hourglass", label: "", value: `${c0.toFixed(2)}s → ${c1.toFixed(2)}s` });
       }
-      const p0 = projAt(curLv), p1 = projAt(nextLv);
-      if (p1 > p0) {
-        const noun = def.id === "orbit" ? "Blade" : def.id === "chains" ? "Link" : def.id === "familiar" ? "Raven" : def.id === "mirror" ? "Mirror" : def.id === "totem" ? "Spire" : "Projectile";
-        const delta = p1 - p0;
-        diffRows.push({ label: `+${delta} ${noun}${delta > 1 ? "s" : ""}`, value: "", highlight: true });
-      } else if (def.id === "lightning" && nextLv === 3) {
-        diffRows.push({ label: "+3 Chain Targets", value: "", highlight: true });
+      if (isExtWhip) {
+        diffRows.push({ icon: "tag", label: "", value: `+${tagAt(curLv)} → +${tagAt(nextLv)}`, highlight: true });
       } else {
-        const r0 = rangeAt(curLv), r1 = rangeAt(nextLv);
-        if (r1 !== r0 && diffRows.length < 3) diffRows.push({ label: "RANGE", value: `${r0} → ${r1}` });
+        const p0 = projAt(curLv), p1 = projAt(nextLv);
+        if (p1 > p0) {
+          const delta = p1 - p0;
+          diffRows.push({ icon: "volley", label: "", value: `+${delta}`, highlight: true });
+        } else if (def.id === "lightning" && nextLv === 3) {
+          diffRows.push({ icon: "volley", label: "", value: "+3", highlight: true });
+        } else {
+          const r0 = rangeAt(curLv), r1 = rangeAt(nextLv);
+          if (r1 !== r0 && diffRows.length < 3) diffRows.push({ icon: "target", label: "", value: `${r0} → ${r1}` });
+        }
       }
     }
 
     return {
       mode: "upgrade_weapon",
       shortHook: "",
+      statItems: [],
       statLine: "",
-      evolveFooter: evolveName && nextLv < 5 ? `Lv.5 · ${evolveName}` : null,
+      evolveFooter: evolveName && nextLv < 5 ? evolveName : null,
       diffRows,
       isEvolve: false,
       evolveName,
@@ -730,66 +762,84 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
     };
   }
 
-  // Charm (Passive): ZERO prose sentences — strictly 1 clean bold stat line!
+  // Charm (Passive): Icon-driven crisp stat delta — ZERO prose sentences!
   const def = allPassiveById[choice.id];
   const existing = sim.player.passives[choice.id];
   const curLv = existing ? existing.count : 0;
   const nextLv = curLv + 1;
   const eff = def?.effect || {};
   const parts = [];
+  const charmItems = [];
 
-  const pctPart = (label, step) => {
+  const pctPart = (icon, label, step) => {
     const a = Math.round((Math.pow(1 + step, curLv) - 1) * 100);
     const b = Math.round((Math.pow(1 + step, nextLv) - 1) * 100);
     const fmt = (v) => `${v >= 0 ? "+" : ""}${v}%`;
-    parts.push(curLv === 0 ? `${fmt(b)} ${label}` : `${fmt(a)} → ${fmt(b)} ${label}`);
+    const val = curLv === 0 ? fmt(b) : `${fmt(a)} → ${fmt(b)}`;
+    parts.push(`${val} ${label}`);
+    charmItems.push({ icon, value: val, sub: label });
   };
-  const linPart = (label, step) => {
+  const linPart = (icon, label, step) => {
     const a = Math.round(step * curLv * 100);
     const b = Math.round(step * nextLv * 100);
     const fmt = (v) => `${v >= 0 ? "+" : ""}${v}%`;
-    parts.push(curLv === 0 ? `${fmt(b)} ${label}` : `${fmt(a)} → ${fmt(b)} ${label}`);
+    const val = curLv === 0 ? fmt(b) : `${fmt(a)} → ${fmt(b)}`;
+    parts.push(`${val} ${label}`);
+    charmItems.push({ icon, value: val, sub: label });
   };
 
-  if (eff.maxHpMult) pctPart("Max HP", eff.maxHpMult);
+  if (eff.maxHpMult) pctPart("heart", "HP", eff.maxHpMult);
   if (eff.hpRegen) {
-    parts.push(curLv === 0 ? `+${eff.hpRegen.toFixed(1)} HP/s Regen` : `+${(eff.hpRegen * curLv).toFixed(1)} → +${(eff.hpRegen * nextLv).toFixed(1)} HP/s`);
+    const val = curLv === 0 ? `+${eff.hpRegen.toFixed(1)}/s` : `+${(eff.hpRegen * curLv).toFixed(1)} → +${(eff.hpRegen * nextLv).toFixed(1)}/s`;
+    parts.push(`${val} Regen`);
+    charmItems.push({ icon: "heart", value: val, sub: "Regen" });
   }
   if (eff.armor) {
-    parts.push(curLv === 0 ? `+${eff.armor} Armor` : `+${eff.armor * curLv} → +${eff.armor * nextLv} Armor`);
+    const val = curLv === 0 ? `+${eff.armor}` : `+${eff.armor * curLv} → +${eff.armor * nextLv}`;
+    parts.push(`${val} Armor`);
+    charmItems.push({ icon: "shield", value: val, sub: "Armor" });
   }
-  if (eff.speedMult) pctPart("Move Speed", eff.speedMult);
-  if (eff.damageMult) pctPart("Weapon DMG", eff.damageMult);
-  if (eff.areaMult) pctPart("Weapon Area", eff.areaMult);
-  if (eff.cooldownMult) pctPart("Cooldown", eff.cooldownMult);
-  if (eff.magnetMult) pctPart("Magnet", eff.magnetMult);
-  if (eff.expMult) pctPart("XP Gain", eff.expMult);
-  if (eff.critChance) linPart("Crit Chance", eff.critChance);
-  if (eff.dodgeChance) linPart("Dodge", eff.dodgeChance);
-  if (eff.damageReduction) linPart("Damage Reduction", eff.damageReduction);
-  if (eff.projSpeedMult) linPart("Proj Speed", eff.projSpeedMult);
+  if (eff.speedMult) pctPart("boot", "Speed", eff.speedMult);
+  if (eff.damageMult) pctPart("sword", "Damage", eff.damageMult);
+  if (eff.areaMult) pctPart("target", "Area", eff.areaMult);
+  if (eff.cooldownMult) pctPart("hourglass", "Cooldown", eff.cooldownMult);
+  if (eff.magnetMult) pctPart("target", "Magnet", eff.magnetMult);
+  if (eff.expMult) pctPart("star", "XP", eff.expMult);
+  if (eff.critChance) linPart("star", "Crit", eff.critChance);
+  if (eff.dodgeChance) linPart("dodge", "Dodge", eff.dodgeChance);
+  if (eff.damageReduction) linPart("shield", "Mitigation", eff.damageReduction);
+  if (eff.projSpeedMult) linPart("volley", "Velocity", eff.projSpeedMult);
   if (eff.multishotThresholds) {
     const p0 = curLv >= 4 ? 2 : curLv >= 2 ? 1 : 0;
     const p1 = nextLv >= 4 ? 2 : nextLv >= 2 ? 1 : 0;
-    if (p1 > p0) parts.push(`+1 Projectile`);
-    else if (curLv === 0) parts.push(`+1 Proj at Lv.2 & 4`);
+    if (p1 > p0) {
+      parts.push(`+1 Projectile`);
+      charmItems.push({ icon: "volley", value: "+1", sub: "Volley", highlight: true });
+    } else if (curLv === 0) {
+      parts.push(`+1 at Lv.2 & 4`);
+      charmItems.push({ icon: "volley", value: "Lv.2/4", sub: "+1 Volley" });
+    }
   }
-  if (eff.executeDmg) linPart("Boss & Execute DMG", eff.executeDmg);
-  if (eff.dashCdMult) linPart("Dash CD", eff.dashCdMult);
-  if (eff.soulMult) linPart("Souls", eff.soulMult);
-  if (eff.procChanceMult) linPart("Relic Chance", eff.procChanceMult);
-  if (eff.procDmgMult) linPart("Relic DMG", eff.procDmgMult);
-  if (eff.momentumDmg) linPart("Moving DMG", eff.momentumDmg);
+  if (eff.executeDmg) linPart("skull", "Boss/Low HP", eff.executeDmg);
+  if (eff.dashCdMult) linPart("dodge", "Dash CD", eff.dashCdMult);
+  if (eff.soulMult) linPart("soul", "Souls", eff.soulMult);
+  if (eff.procChanceMult) linPart("star", "Relic Chance", eff.procChanceMult);
+  if (eff.procDmgMult) linPart("sword", "Relic DMG", eff.procDmgMult);
+  if (eff.momentumDmg) linPart("boot", "Moving DMG", eff.momentumDmg);
   if (eff.shopDiscount) {
     const a = Math.round((1 - Math.pow(1 - eff.shopDiscount, curLv)) * 100);
     const b = Math.round((1 - Math.pow(1 - eff.shopDiscount, nextLv)) * 100);
-    parts.push(curLv === 0 ? `-${b}% Prices` : `-${a}% → -${b}% Prices`);
+    const val = curLv === 0 ? `-${b}%` : `-${a}% → -${b}%`;
+    parts.push(`${val} Prices`);
+    charmItems.push({ icon: "soul", value: val, sub: "Prices" });
   }
-  if (eff.overkillPct) linPart("Overkill Blast", eff.overkillPct);
+  if (eff.overkillPct) linPart("flame", "Overkill", eff.overkillPct);
 
   return {
     mode: "charm",
     shortHook: "",
+    statItems: [],
+    charmItems,
     statLine: parts.join(" · "),
     evolveFooter: null,
     diffRows: [],

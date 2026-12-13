@@ -143,6 +143,11 @@ export class GothicRenderer {
     this.playerMoving = false;
     this.heroRecoilTimer = 0;
     this.heroLeanX = 0;
+    this.titleParallaxX = 0;
+    this.titleParallaxY = 0;
+    this.titleTargetPX = 0;
+    this.titleTargetPY = 0;
+    this.titleFadeAlpha = 0;
     this.elapsedSec = 0;
     this.showMinimap = true;
     this.dashTrailAccum = 0;
@@ -200,9 +205,18 @@ export class GothicRenderer {
   }
 
   setStageTheme(stageId) {
+    const prevId = this.stage?.id;
     this.stage = GOTHIC_STAGES[stageId] || GOTHIC_STAGES.forest;
     this.stageSeed = stageId === "crypt" ? 29 : stageId === "tundra" ? 53 : 11;
     this.worldProps = this.worldPropsByStage[this.stage.id] || this.worldPropsByStage.forest;
+    if (prevId && prevId !== this.stage.id) {
+      this.titleFadeAlpha = 0.65;
+    }
+  }
+
+  setTitleParallax(nx, ny) {
+    this.titleTargetPX = Math.max(-1, Math.min(1, nx || 0)) * 12;
+    this.titleTargetPY = Math.max(-1, Math.min(1, ny || 0)) * 12;
   }
 
   toggleMinimap() {
@@ -251,6 +265,11 @@ export class GothicRenderer {
     this.playerMoving = false;
     this.heroRecoilTimer = 0;
     this.heroLeanX = 0;
+    this.titleParallaxX = 0;
+    this.titleParallaxY = 0;
+    this.titleTargetPX = 0;
+    this.titleTargetPY = 0;
+    this.titleFadeAlpha = 0;
     this.dashTrailAccum = 0;
     this._resetScarf(px, py);
   }
@@ -602,46 +621,51 @@ export class GothicRenderer {
     const { weaponId, x, y, range = 90, evolved = false, angle = 0, bolts = null, targets = null, echo = false } = ev;
 
     if (weaponId === "whip") {
-      this.whipFlip = -this.whipFlip;
-      this.heroRecoilTimer = 0.09;
+      this.whipFlip = ev.flip || -this.whipFlip;
+      this.heroRecoilTimer = 0.08;
       this._spawnWeaponFx({
         kind: "whip",
-        x, y, range, evolved,
-        life: evolved ? 0.24 : 0.18,
+        x, y, range, evolved, angle,
+        life: evolved ? 0.26 : 0.23,
         seed: this.whipFlip,
+        extra: {
+          arcHalf: ev.arcHalf || (evolved ? 1.135 : 0.665),
+          crack: Boolean(ev.crack),
+          crackX: ev.crackX ?? (x + Math.cos(angle) * range),
+          crackY: ev.crackY ?? (y + Math.sin(angle) * range),
+        },
       });
-      this._spawnLight(x, y, range * 1.15, 0.16, "rgba(224, 62, 79, 0.28)");
-      // 8-12 crimson sparks & slash air-streaks along the crack line
-      const sparkCount = evolved ? 18 : 10;
+      const tipX = x + Math.cos(angle) * range;
+      const tipY = y + Math.sin(angle) * range;
+      this._spawnLight(tipX, tipY, range * 0.85, 0.16, evolved ? "rgba(245, 196, 81, 0.34)" : "rgba(224, 62, 79, 0.28)");
+      const sparkCount = evolved ? 14 : 8;
       for (let i = 0; i < sparkCount; i++) {
-        if (evolved) {
-          const a = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.3;
-          const r = range * (0.7 + Math.random() * 0.32);
+        const frac = 0.35 + (i / sparkCount) * 0.65;
+        const sa = angle + (Math.random() - 0.5) * (evolved ? 1.6 : 0.9);
+        const sx = x + Math.cos(sa) * range * frac;
+        const sy = y + Math.sin(sa) * range * frac;
+        this._spawnParticle({
+          x: sx, y: sy,
+          vx: Math.cos(sa) * (90 + Math.random() * 120),
+          vy: Math.sin(sa) * (90 + Math.random() * 120),
+          size: i % 3 === 0 ? 3 : 2,
+          life: 0.2 + Math.random() * 0.1,
+          color: evolved ? (i % 3 === 0 ? "#FFFFFF" : i % 2 === 0 ? "#F5C451" : "#C056FF") : (i % 4 === 0 ? "#FFFFFF" : "#FF4D6D"),
+          drag: 0.1,
+          kind: "streak",
+        });
+      }
+      if (ev.crack) {
+        const cx = ev.crackX ?? tipX;
+        const cy = ev.crackY ?? tipY;
+        this._spawnLight(cx, cy, 120, 0.18, "rgba(255, 240, 190, 0.48)");
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + Math.random() * 0.3;
+          const spd = 110 + Math.random() * 110;
           this._spawnParticle({
-            x: x + Math.cos(a) * r,
-            y: y + Math.sin(a) * r,
-            vx: -Math.sin(a) * 140 + Math.cos(a) * 40,
-            vy: Math.cos(a) * 140 + Math.sin(a) * 40,
-            size: i % 3 === 0 ? 3 : 2,
-            life: 0.24,
-            color: i % 3 === 0 ? "#FFFFFF" : i % 2 === 0 ? "#FF4D6D" : "#F5C451",
-            drag: 0.1,
-            kind: "streak",
-          });
-        } else {
-          const dir = i % 2 === 0 ? 1 : -1;
-          const frac = 0.25 + Math.random() * 0.78;
-          const sx = x + dir * range * frac;
-          const sy = y + (Math.random() - 0.5) * 26;
-          this._spawnParticle({
-            x: sx, y: sy,
-            vx: dir * (110 + Math.random() * 140),
-            vy: (Math.random() - 0.5) * 60,
-            size: i % 3 === 0 ? 3 : 2,
-            life: 0.2 + Math.random() * 0.1,
-            color: i % 4 === 0 ? "#FFFFFF" : "#FF4D6D",
-            drag: 0.1,
-            kind: "streak",
+            x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+            size: i % 2 === 0 ? 3 : 2, life: 0.22,
+            color: i % 2 === 0 ? "#FFFFFF" : "#F5C451", drag: 0.08, kind: "streak",
           });
         }
       }
@@ -1058,6 +1082,9 @@ export class GothicRenderer {
     if (this.coldFlashAlpha > 0) this.coldFlashAlpha = Math.max(0, this.coldFlashAlpha - 1.4 * dt);
     if (this.skyFlashAlpha > 0) this.skyFlashAlpha = Math.max(0, this.skyFlashAlpha - 1.8 * dt);
     if (this.dodgeFlashAlpha > 0) this.dodgeFlashAlpha = Math.max(0, this.dodgeFlashAlpha - 3.2 * dt);
+    if (this.titleFadeAlpha > 0) this.titleFadeAlpha = Math.max(0, this.titleFadeAlpha - 2.4 * dt);
+    this.titleParallaxX += (this.titleTargetPX - this.titleParallaxX) * Math.min(1, 5 * dt);
+    this.titleParallaxY += (this.titleTargetPY - this.titleParallaxY) * Math.min(1, 5 * dt);
 
     // Decay enemy visual recoil
     for (const [uid, rec] of this.enemyRecoil) {
@@ -1180,12 +1207,18 @@ export class GothicRenderer {
     ctx.fillRect(0, 0, W, H);
 
     const baseScale = Math.max(W / SIM_CONFIG.CANVAS_WIDTH, H / SIM_CONFIG.CANVAS_HEIGHT);
-    const scale = baseScale * zoom;
+    const effectiveZoom = isTitle ? 2.2 : zoom;
+    const scale = baseScale * effectiveZoom;
     const viewW = W / scale;
     const viewH = H / scale;
 
-    const focusX = cameraFocus ? cameraFocus.x : sim.player.x;
-    const focusY = cameraFocus ? cameraFocus.y : sim.player.y;
+    // On Title Screen, shift camera left so the Witch-Hunter + Brazier + Distant Boss frame the right 60% of the screen!
+    const focusX = isTitle
+      ? (sim.player.x - viewW * 0.17 + this.titleParallaxX * 0.8)
+      : (cameraFocus ? cameraFocus.x : sim.player.x);
+    const focusY = isTitle
+      ? (sim.player.y - viewH * 0.04 + this.titleParallaxY * 0.8)
+      : (cameraFocus ? cameraFocus.y : sim.player.y);
     let camX = focusX - viewW / 2;
     let camY = focusY - viewH / 2;
     camX = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_WIDTH - viewW), camX));
@@ -1285,8 +1318,12 @@ export class GothicRenderer {
       if (ext && ext.familiars.length) this._drawFamiliars(ctx, ext.familiars);
     }
 
-    // 13. Shadowstep Dash Spectral Afterimages
-    if (!isTitle) this._drawAfterimages(ctx);
+    // 13. Shadowstep Dash Spectral Afterimages (or Live Title Screen Diorama Props & Lurking Boss Silhouette)
+    if (isTitle) {
+      this._drawTitleDiorama(ctx, sim.player);
+    } else {
+      this._drawAfterimages(ctx);
+    }
 
     // 14. 28x28 Animated Witch-Hunter + 7-Segment Physics Crimson Scarf + Diegetic Dash Arc + Relics
     this._drawPlayer(ctx, sim.player, ext, isTitle, lanternFactor, deathCinematic);
@@ -1359,6 +1396,10 @@ export class GothicRenderer {
 
     // 21. Ambient Drifting Ash / Embers / Snow Motes (thinned under high-intensity LOD)
     this._drawMotes(ctx, lanternFactor);
+    if (isTitle && this.titleFadeAlpha > 0.005) {
+      ctx.fillStyle = `rgba(9, 12, 18, ${this.titleFadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // 22. Screen-space Combat & Environmental Flashes (zero per-frame radial gradient allocations!)
     if (this.skyFlashAlpha > 0) {
@@ -2840,6 +2881,16 @@ export class GothicRenderer {
       ctx.stroke();
       ctx.restore();
     }
+    if (!isTitle && ext && ext.whipMomentumTimer > 0) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.strokeStyle = "rgba(245, 196, 81, 0.58)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 + Math.sin(this.elapsedSec * 14) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (!isTitle && hasBlood) {
       ctx.save();
       for (let k = 0; k < 4; k++) {
@@ -2917,16 +2968,311 @@ export class GothicRenderer {
     ctx.restore();
   }
 
+  onWhipTagBurst(x, y, radius = 70) {
+    this._spawnWeaponFx({ kind: "ring", x, y, range: radius, life: 0.24, color: "#F5C451" });
+    this._spawnLight(x, y, radius * 1.5, 0.2, "rgba(245, 196, 81, 0.42)");
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.2;
+      const spd = 95 + Math.random() * 90;
+      this._spawnParticle({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: i % 2 === 0 ? 3 : 2, life: 0.26,
+        color: i % 3 === 0 ? "#FFFFFF" : i % 2 === 0 ? "#F5C451" : "#C056FF", drag: 0.08, kind: "streak",
+      });
+    }
+  }
+
+  _drawTitleDiorama(ctx, player) {
+    const px = player.x;
+    const py = player.y;
+    const stageId = this.stage.id;
+    const bossId = stageId === "crypt" ? "necromancer" : stageId === "tundra" ? "void_lord" : "reaper";
+    const t = this.elapsedSec;
+
+    // 1. Weathered stage ruin & flickering iron brazier right beside the hunter
+    const brazierX = px + 62;
+    const brazierY = py + 14;
+    ctx.save();
+    // Weathered stone slab / broken ruin archway behind brazier
+    ctx.fillStyle = "rgba(6, 9, 14, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(brazierX + 12, brazierY + 26, 44, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = stageId === "tundra" ? "#1A2C40" : stageId === "crypt" ? "#231B2E" : "#1C252E";
+    ctx.fillRect(brazierX + 26, brazierY - 46, 22, 66);
+    ctx.fillStyle = stageId === "tundra" ? "#3A5F85" : "#354154";
+    ctx.fillRect(brazierX + 26, brazierY - 46, 22, 3);
+    ctx.fillRect(brazierX + 22, brazierY + 16, 30, 6);
+
+    // Ancient flickering iron brazier (blood altar sprite rendered crisp)
+    const brazierSpr = stageId === "tundra" ? this.atlas.altars.storm : this.atlas.altars.blood;
+    ctx.drawImage(brazierSpr, Math.round(brazierX - 24), Math.round(brazierY - 28), 48, 48);
+
+    // Rising brazier embers
+    for (let i = 0; i < 6; i++) {
+      const cyc = (t * 0.75 + i * 0.17) % 1;
+      const ex = brazierX + Math.sin(t * 3 + i * 2.1) * 7;
+      const ey = brazierY - 12 - cyc * 38;
+      ctx.globalAlpha = (1 - cyc) * 0.85;
+      ctx.fillStyle = stageId === "tundra" ? "#9AE6FF" : (i % 2 === 0 ? "#F5C451" : "#FF4D6D");
+      ctx.fillRect(Math.round(ex), Math.round(ey), 2, 2);
+    }
+
+    // 2. Distant Menacing Main Boss Silhouette looming dimly in the fog behind the ruin!
+    const sil = this.atlas.bossSilhouettes?.[bossId];
+    if (sil) {
+      const bx = px + 114 + this.titleParallaxX * 0.45;
+      const by = py - 58 + Math.sin(t * 1.4) * 3 + this.titleParallaxY * 0.3;
+      const bw = 152;
+      const bh = 152;
+      ctx.globalAlpha = 0.56;
+      ctx.drawImage(sil, Math.round(bx - bw * 0.5), Math.round(by - bh * 0.5), bw, bh);
+      // Faint silhouetted articulated weapon / wings
+      const parts = this.atlas.bossParts;
+      if (parts && bossId === "reaper") {
+        ctx.save();
+        ctx.translate(bx + 28, by - 4);
+        ctx.rotate(-0.18 + Math.sin(t * 1.3) * 0.08);
+        ctx.globalAlpha = 0.34;
+        ctx.drawImage(parts.reaper_scythe, -42, -78, 88, 102);
+        ctx.restore();
+      } else if (parts && bossId === "void_lord") {
+        ctx.globalAlpha = 0.36;
+        for (let w = 0; w < 2; w++) {
+          const side = w === 0 ? -1 : 1;
+          ctx.save();
+          ctx.translate(bx + side * 52, by - 12 + Math.sin(t * 2 + w) * 4);
+          ctx.scale(side, 1);
+          ctx.drawImage(parts.void_wing, -14, -22, 44, 52);
+          ctx.restore();
+        }
+      }
+      // Dimly glowing menacing eyes piercing the mist
+      const eyeGlow = 0.52 + Math.sin(t * 2.8) * 0.25;
+      ctx.globalAlpha = eyeGlow;
+      ctx.fillStyle = bossId === "necromancer" ? "#C056FF" : "#FF3355";
+      if (bossId === "void_lord") {
+        ctx.fillRect(Math.round(bx - 7), Math.round(by - 8), 14, 4);
+        ctx.fillStyle = "#FFF0C2";
+        ctx.fillRect(Math.round(bx - 1), Math.round(by - 12), 2, 12);
+      } else {
+        ctx.fillRect(Math.round(bx - 9), Math.round(by - 32), 4, 3);
+        ctx.fillRect(Math.round(bx + 5), Math.round(by - 32), 4, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawWhipTagReticle(ctx, x, y, evolved) {
+    const t = this.elapsedSec;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(t * (evolved ? 4.4 : 2.6));
+    const col = evolved ? (Math.sin(t * 14) > 0 ? "#F5C451" : "#C056FF") : "#FF4D6D";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -7); ctx.lineTo(7, 0); ctx.lineTo(0, 7); ctx.lineTo(-7, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = evolved ? "#FFFFFF" : "#F5C451";
+    ctx.fillRect(-1.5, -1.5, 3, 3);
+    ctx.restore();
+  }
+
+  _drawBossRigBack(ctx, e, p2, faceDir) {
+    const t = this.elapsedSec;
+    const speed = p2 ? 2.2 : 1.0;
+    const parts = this.atlas.bossParts;
+    if (!parts) return;
+
+    if (e.boss && e.id === "necromancer") {
+      // Massive slowly rotating crimson-bone ritual rune wheel behind torso
+      const r = p2 ? 72 : 62;
+      ctx.save();
+      ctx.rotate(t * 0.55 * speed);
+      ctx.strokeStyle = p2 ? "#F5C451" : "#8C1D35";
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, -6, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#C056FF";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a1 = (i / 6) * Math.PI * 2;
+        const a2 = ((i + 2) / 6) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a1) * r, -6 + Math.sin(a1) * r);
+        ctx.lineTo(Math.cos(a2) * r, -6 + Math.sin(a2) * r);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else if (e.boss && e.id === "void_lord") {
+      // 4 independently floating jagged obsidian wing-shards that splay wide during beams/Phase II
+      const splay = (e.telegraphTimer > 0 || p2) ? 1.28 : 1.0;
+      for (let i = 0; i < 4; i++) {
+        const side = i < 2 ? -1 : 1;
+        const row = i % 2;
+        const bx = side * (44 + row * 12) * splay;
+        const by = (-26 + row * 34) + Math.sin(t * (2.6 * speed) + i * 1.4) * 6;
+        const ang = side * (0.25 + row * 0.32 + Math.sin(t * 2.2 * speed + i) * 0.14);
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.scale(side, 1);
+        ctx.rotate(ang);
+        ctx.drawImage(parts.void_wing, -24, -30, 52, 62);
+        ctx.restore();
+      }
+    } else if (e.boss && e.id === "chrono_lich") {
+      // Towering fractured astronomical brass clockwork halo with live independently ticking hands!
+      const r = p2 ? 70 : 62;
+      ctx.save();
+      ctx.translate(0, -12);
+      ctx.strokeStyle = "#F5C451";
+      ctx.globalAlpha = 0.78;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + t * 0.12 * speed;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r - 8), Math.sin(a) * (r - 8));
+        ctx.lineTo(Math.cos(a) * (r + 3), Math.sin(a) * (r + 3));
+        ctx.stroke();
+      }
+      // Live ticking minute & hour hands (spin wildly before Pendulum Volley!)
+      const wild = e.telegraphTimer > 0 ? 11.0 : speed;
+      ctx.strokeStyle = "#FFF7D6";
+      ctx.lineWidth = 2.8;
+      const minAng = t * 1.6 * wild - Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(minAng) * (r - 12), Math.sin(minAng) * (r - 12)); ctx.stroke();
+      ctx.strokeStyle = "#5EEAD4";
+      ctx.lineWidth = 3.4;
+      const hrAng = t * 0.35 * wild - Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(hrAng) * (r * 0.56), Math.sin(hrAng) * (r * 0.56)); ctx.stroke();
+      ctx.restore();
+    } else if (e.boss && e.id === "reaper") {
+      // Orbiting bone crown shards behind hood
+      ctx.save();
+      ctx.fillStyle = p2 ? "#F5C451" : "#D8CEBC";
+      for (let i = 0; i < 5; i++) {
+        const a = t * 1.8 * speed + (i / 5) * Math.PI * 2;
+        const sx = Math.cos(a) * 52;
+        const sy = -30 + Math.sin(a) * 14;
+        ctx.fillRect(Math.round(sx - 3), Math.round(sy - 5), 6, 10);
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawBossRigFront(ctx, e, p2, faceDir) {
+    const t = this.elapsedSec;
+    const speed = p2 ? 2.1 : 1.0;
+    const parts = this.atlas.bossParts;
+    if (!parts) return;
+
+    if (e.boss && e.id === "reaper") {
+      // Separately animated Colossal Curved Bone & Obsidian Scythe (winds up on telegraph & cleaves wide!)
+      const windup = e.telegraphTimer > 0 ? -0.95 : Math.sin(t * 2.5 * speed) * 0.22;
+      ctx.save();
+      ctx.scale(faceDir, 1);
+      ctx.translate(22, 6);
+      ctx.rotate(windup);
+      ctx.drawImage(parts.reaper_scythe, -54, -92, 98, 112);
+      ctx.restore();
+    } else if (e.boss && e.id === "necromancer") {
+      // Two detached hovering skeletal claws + 3 orbiting flaming skulls
+      const flare = e.telegraphTimer > 0 ? 12 : 0;
+      for (const side of [-1, 1]) {
+        const cx = side * (46 + flare);
+        const cy = -4 + Math.sin(t * 3.4 * speed + side) * 8 - flare * 0.5;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(side, 1);
+        ctx.drawImage(parts.necro_claw, -18, -22, 36, 44);
+        ctx.restore();
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = t * 2.2 * speed + (i / 3) * Math.PI * 2;
+        const sx = Math.cos(a) * 62;
+        const sy = Math.sin(a) * 26 - 8;
+        ctx.drawImage(parts.necro_skull, Math.round(sx - 14), Math.round(sy - 16), 28, 32);
+      }
+    } else if (e.boss && e.id === "void_lord") {
+      // 3 orbiting fractured eye-sigils
+      for (let i = 0; i < 3; i++) {
+        const a = -t * 2.4 * speed + (i / 3) * Math.PI * 2;
+        const sx = Math.cos(a) * 60;
+        const sy = Math.sin(a) * 28;
+        ctx.drawImage(parts.void_eye, Math.round(sx - 14), Math.round(sy - 14), 28, 28);
+      }
+    } else if (e.boss && e.id === "chrono_lich") {
+      // Two hovering fractured brass hourglasses
+      for (const side of [-1, 1]) {
+        const hx = side * 54;
+        const hy = -6 + Math.sin(t * 2.8 * speed + side) * 7;
+        ctx.drawImage(parts.chrono_hourglass, Math.round(hx - 15), Math.round(hy - 20), 30, 40);
+      }
+    } else if (e.miniboss) {
+      if (e.id === "bone_colossus") {
+        ctx.save();
+        ctx.scale(faceDir, 1);
+        ctx.translate(28, 6);
+        ctx.rotate((e.telegraphTimer > 0 ? -0.85 : Math.sin(t * 3.2) * 0.18));
+        ctx.drawImage(parts.colossus_cleaver, -14, -64, 42, 72);
+        ctx.restore();
+      } else if (e.id === "blood_inquisitor") {
+        ctx.save();
+        ctx.scale(faceDir, 1);
+        ctx.translate(26, 2);
+        ctx.rotate(Math.sin(t * 4.5) * 0.45);
+        ctx.drawImage(parts.inquisitor_censer, -14, 0, 28, 40);
+        ctx.restore();
+      } else if (e.id === "cinder_archon") {
+        for (const side of [-1, 1]) {
+          const bx = side * 38;
+          const by = -8 + Math.sin(t * 4 + side) * 6;
+          ctx.drawImage(parts.archon_brazier, Math.round(bx - 14), Math.round(by - 16), 28, 32);
+        }
+      } else if (e.id === "glacial_juggernaut") {
+        for (let i = 0; i < 4; i++) {
+          const a = t * 2.8 + (i / 4) * Math.PI * 2;
+          const sx = Math.cos(a) * 44;
+          const sy = Math.sin(a) * 20;
+          ctx.drawImage(parts.glacial_shard, Math.round(sx - 10), Math.round(sy - 14), 20, 28);
+        }
+      }
+    }
+
+    // Phase II (<50% HP) Crimson-Gold Ember Storm swirling around Main Bosses
+    if (e.boss && p2) {
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const a = t * 4.8 + (i / 6) * Math.PI * 2;
+        const r = 46 + (i % 2) * 18;
+        ctx.fillStyle = i % 2 === 0 ? "#F5C451" : "#FF4D6D";
+        ctx.fillRect(Math.round(Math.cos(a) * r - 2), Math.round(Math.sin(a) * r * 0.7 - 2), 4, 4);
+      }
+      ctx.restore();
+    }
+  }
+
   _drawEnemy(ctx, e, player) {
     const sprite = this.atlas.enemies[e.id] || this.atlas.enemies.bat;
     const frameIdx = Math.floor(this.elapsedSec * (e.boss ? 3.2 : 5.8) + e.uid * 0.7) % 2;
     const flashLeft = this.hitFlashFrames.get(e.uid) || 0;
     const faceRight = player.x >= e.x;
-    const img = flashLeft > 0
+    const isLargeArt = Boolean(e.boss || e.miniboss);
+    const img = isLargeArt
+      ? (flashLeft > 0 ? sprite.flash[frameIdx] : sprite.frames[frameIdx])
+      : flashLeft > 0
       ? (faceRight ? sprite.flash[frameIdx] : (sprite.flashL?.[frameIdx] || sprite.flash[frameIdx]))
       : (faceRight ? sprite.frames[frameIdx] : (sprite.framesL?.[frameIdx] || sprite.frames[frameIdx]));
 
-    const pxScale = e.boss ? (e.size >= 60 ? 4 : 3) : e.miniboss ? 3 : e.size >= 24 ? 3 : 2.5;
+    const pxScale = e.boss ? 2 : e.miniboss ? 2 : e.size >= 24 ? 3 : 2.5;
     const dw = Math.round(sprite.w * pxScale);
     const dh = Math.round(sprite.h * pxScale);
     const rec = this.enemyRecoil.get(e.uid);
@@ -2959,6 +3305,9 @@ export class GothicRenderer {
         ctx.beginPath();
         ctx.arc(ex, ey, e.size + 2, 0, Math.PI * 2);
         ctx.stroke();
+      }
+      if (e.whipTagTimer > 0) {
+        this._drawWhipTagReticle(ctx, ex, ey - (dh >> 1) - 16, Boolean(e.whipTagEvolved));
       }
       if (e.hp < e.maxHp) {
         const pct = Math.max(0, e.hp / e.maxHp);
@@ -3079,13 +3428,19 @@ export class GothicRenderer {
       ctx.restore();
     }
 
-    // Ground shadow
-    ctx.fillStyle = "rgba(6, 9, 14, 0.48)";
+    // Ground shadow + dark dread-aura beneath Bosses
+    ctx.fillStyle = e.boss ? "rgba(6, 4, 12, 0.65)" : "rgba(6, 9, 14, 0.48)";
     ctx.beginPath();
-    ctx.ellipse(0, dh * 0.38, Math.max(10, e.size * 0.85), Math.max(4, e.size * 0.34), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, dh * 0.4, Math.max(10, e.boss ? 54 : e.miniboss ? 36 : e.size * 0.85), Math.max(4, e.boss ? 18 : e.miniboss ? 12 : e.size * 0.34), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sprite with squash-stretch pop on hit
+    // Articulated Multi-Part Boss Back Rig (rune wheels, obsidian wings, clockwork halo, orbiting crown shards)
+    const faceDir = faceRight ? 1 : -1;
+    if (e.boss) {
+      this._drawBossRigBack(ctx, e, e.phase === 2, faceDir);
+    }
+
+    // Sprite with squash-stretch pop on hit (avoid double-flip on standard sprites!)
     ctx.save();
     if (e.id === "ghost") ctx.globalAlpha = 0.72;
     if (e.isBossEcho) {
@@ -3095,10 +3450,20 @@ export class GothicRenderer {
       ctx.globalAlpha = 0.5 + Math.sin(this.elapsedSec * 24 + e.uid) * 0.22;
       ctx.translate(Math.sin(this.elapsedSec * 32 + e.uid) * 2.2, 0);
     }
-    ctx.scale((faceRight ? 1 : -1) * (1 + sq), 1 - sq * 0.7);
+    ctx.scale((isLargeArt ? faceDir : 1) * (1 + sq), 1 - sq * 0.7);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, Math.round(-dw / 2), Math.round(-dh / 2), dw, dh);
     ctx.restore();
+
+    // Articulated Front Rig (Reaper scythe, Necro claws/skulls, Void eyes, Chrono hourglasses, Mini-Boss weapons)
+    if (e.boss || e.miniboss) {
+      this._drawBossRigFront(ctx, e, e.phase === 2, faceDir);
+    }
+
+    // Terraria Whip Tag brand reticle above tagged foes
+    if (e.whipTagTimer > 0) {
+      this._drawWhipTagReticle(ctx, 0, -Math.round(dh * 0.5) - 16, Boolean(e.whipTagEvolved));
+    }
 
     // Subtle emerald Blight aura on infected enemies
     if (e.blightTimer > 0 && flashLeft <= 0) {
@@ -3341,104 +3706,106 @@ export class GothicRenderer {
       ctx.save();
 
       if (fx.kind === "whip") {
-        // ZERO symmetrical ovals! Handcrafted calligraphic Bezier whip lash (180ms)
-        if (fx.evolved) {
-          // Lv.5 CRIMSON RING: 360° twin-layered serrated crimson hurricane slash ring
-          const r = fx.range;
-          const spin = p * 2.8;
+        // Terraria-Inspired 12-Segment Animated Bezier Whip (back-curl windup -> blistering snap arc -> sweet-spot crack!)
+        const ex = fx.extra || {};
+        const flip = fx.seed >= 0 ? 1 : -1;
+        const lashes = fx.evolved ? [-1, 1] : [flip];
+        const drawTerrariaLash = (dirSign, isPrismSecond) => {
+          ctx.save();
           ctx.translate(fx.x, fx.y);
-          // Outer dark-blood spiraling shockwave arcs
-          for (let k = 0; k < 3; k++) {
-            const sa = spin + (k / 3) * Math.PI * 2;
-            ctx.strokeStyle = "#A4133C";
-            ctx.globalAlpha = a * 0.85;
-            ctx.lineWidth = (14 * a + 3);
-            ctx.lineCap = "round";
-            ctx.beginPath();
-            ctx.arc(0, 0, r * (0.86 + p * 0.14), sa, sa + 1.55);
-            ctx.stroke();
+          ctx.rotate(fx.angle + (fx.evolved ? dirSign * 0.26 : 0));
 
-            ctx.strokeStyle = "#FF4D6D";
-            ctx.globalAlpha = a;
-            ctx.lineWidth = (7 * a + 2);
-            ctx.beginPath();
-            ctx.arc(0, 0, r * (0.9 + p * 0.1), sa + 0.1, sa + 1.4);
-            ctx.stroke();
+          // Phase timing: 0..0.16 windup curl, 0.16..0.55 explosive extension, 0.55..1.0 whip-snap retract
+          const extFrac = p < 0.16
+            ? 0.22 + (p / 0.16) * 0.18
+            : p < 0.52
+            ? 0.4 + Math.min(1, (p - 0.16) / 0.32) * 0.6
+            : Math.max(0.18, 1 - ((p - 0.52) / 0.48) * 0.78);
+          const len = fx.range * extFrac;
+          const sweepProg = Math.min(1, Math.max(0, (p - 0.12) / 0.42));
+          const bend = (1 - sweepProg * 1.45) * dirSign * fx.range * (fx.evolved ? 0.52 : 0.42);
+          const tipSnap = Math.sin(Math.min(1, p * 1.75) * Math.PI) * dirSign * 26;
 
-            // Bright white shock-edge flash on early frames
-            if (p < 0.45) {
-              ctx.strokeStyle = "#FFFFFF";
-              ctx.globalAlpha = (1 - p / 0.45) * 0.95;
-              ctx.lineWidth = 3;
-              ctx.beginPath();
-              ctx.arc(0, 0, r * 0.96, sa + 0.25, sa + 1.25);
-              ctx.stroke();
-            }
+          // Compute 12 articulated whip segments along quadratic/cubic Bezier curve
+          const SEGS = 12;
+          const pts = [];
+          for (let s = 0; s <= SEGS; s++) {
+            const u = s / SEGS;
+            const omt = 1 - u;
+            const c1x = len * 0.32, c1y = bend * 0.95;
+            const c2x = len * 0.72, c2y = bend * 0.35 - tipSnap * 0.4;
+            const exX = len, exY = -tipSnap;
+            const px = 3 * omt * omt * u * c1x + 3 * omt * u * u * c2x + u * u * u * exX;
+            const py = 3 * omt * omt * u * c1y + 3 * omt * u * u * c2y + u * u * u * exY;
+            pts.push({ x: px, y: py });
           }
-          // Inner serrated counter-ring
-          ctx.strokeStyle = "#F5C451";
-          ctx.globalAlpha = a * 0.82;
-          ctx.lineWidth = 2.5;
+
+          // Glowing sweep afterimage ribbon
+          ctx.strokeStyle = fx.evolved ? (isPrismSecond ? "#C056FF" : "#F5C451") : "#A4133C";
+          ctx.globalAlpha = a * 0.62;
+          ctx.lineWidth = (fx.evolved ? 13 : 9) * a + 2;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
           ctx.beginPath();
-          for (let s = 0; s <= 36; s++) {
-            const ang = -spin * 1.4 + (s / 36) * Math.PI * 2;
-            const jag = s % 2 === 0 ? r * 0.72 : r * 0.62;
-            const px = Math.cos(ang) * jag;
-            const py = Math.sin(ang) * jag;
-            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let s = 1; s <= SEGS; s++) ctx.lineTo(pts[s].x, pts[s].y);
           ctx.stroke();
-        } else {
-          // Base Whip: blistering tapered calligraphic whip-crack to both sides with curve variance
-          const curveFlip = fx.seed >= 0 ? 1 : -1;
-          const reach = Math.min(1, p * 3.8); // shoots outward rapidly in frames 1-3!
-          for (const dir of [-1, 1]) {
-            ctx.save();
-            ctx.translate(fx.x, fx.y);
-            ctx.scale(dir, dir === 1 ? curveFlip : -curveFlip);
 
-            const len = fx.range * reach;
-            const tipSnap = Math.sin(p * Math.PI) * 18;
-            // Tapered Bezier ribbon (thick mid-sweep snapping to razor tip)
-            const drawRibbon = (col, widthScale, alpha) => {
-              ctx.fillStyle = col;
-              ctx.globalAlpha = alpha;
-              ctx.beginPath();
-              ctx.moveTo(10, -2);
-              ctx.bezierCurveTo(len * 0.34, -26 * widthScale, len * 0.72, -16 * widthScale - tipSnap * 0.3, len + 4, -tipSnap);
-              ctx.bezierCurveTo(len * 0.74, -4 * widthScale - tipSnap * 0.2, len * 0.34, -10 * widthScale, 10, 3);
-              ctx.closePath();
-              ctx.fill();
-            };
+          // Braided dark-leather & crimson core lash
+          ctx.strokeStyle = fx.evolved ? (isPrismSecond ? "#FF4D6D" : "#FFF2BE") : "#FF4D6D";
+          ctx.globalAlpha = a * 0.96;
+          ctx.lineWidth = Math.max(2, (fx.evolved ? 5.5 : 4.2) * a);
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let s = 1; s <= SEGS; s++) ctx.lineTo(pts[s].x, pts[s].y);
+          ctx.stroke();
 
-            // Layer 1: Dark-blood outer afterimage
-            drawRibbon("#A4133C", 1.25 * a + 0.25, a * 0.78);
-            // Layer 2: Blazing crimson lash
-            drawRibbon("#FF4D6D", 0.9 * a + 0.15, a * 0.95);
-            // Layer 3: Blinding bone-white kinetic core whip-crack (strongest in frames 1-4)
-            if (p < 0.65) {
-              const coreA = Math.min(1, (1 - p / 0.65) * 1.4);
-              ctx.strokeStyle = "#FFFFFF";
-              ctx.globalAlpha = coreA;
-              ctx.lineWidth = Math.max(1.5, 4.2 * coreA);
-              ctx.lineCap = "round";
-              ctx.beginPath();
-              ctx.moveTo(12, 0);
-              ctx.bezierCurveTo(len * 0.35, -17, len * 0.72, -10 - tipSnap * 0.25, len + 5, -tipSnap);
-              ctx.stroke();
-            }
-            // Faint counter-whip slash streak
-            ctx.strokeStyle = "#FF4D6D";
-            ctx.globalAlpha = a * 0.45;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(22, 10);
-            ctx.quadraticCurveTo(len * 0.58, 20, len * 0.92, 4);
-            ctx.stroke();
-
-            ctx.restore();
+          // Visible metallic bone barbs along the 12 articulated joints!
+          ctx.fillStyle = fx.evolved ? "#FFF7D6" : "#F2EAD8";
+          ctx.globalAlpha = a * 0.95;
+          for (let s = 2; s < SEGS; s += 2) {
+            const pt = pts[s];
+            const prev = pts[s - 1];
+            const ang = Math.atan2(pt.y - prev.y, pt.x - prev.x) + Math.PI * 0.5 * dirSign;
+            ctx.fillRect(Math.round(pt.x + Math.cos(ang) * 4 - 1.5), Math.round(pt.y + Math.sin(ang) * 4 - 1.5), 3, 3);
           }
+
+          // Blinding white-gold kinetic core on peak snap frames
+          if (p > 0.14 && p < 0.68) {
+            const ca = Math.sin(((p - 0.14) / 0.54) * Math.PI);
+            ctx.strokeStyle = "#FFFFFF";
+            ctx.globalAlpha = ca * 0.95;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(pts[2].x, pts[2].y);
+            for (let s = 3; s <= SEGS; s++) ctx.lineTo(pts[s].x, pts[s].y);
+            ctx.stroke();
+          }
+
+          // Apex tip starburst crack (intensified on outer 35% sweet-spot crack!)
+          if (p > 0.24 && p < 0.72) {
+            const tip = pts[SEGS];
+            const ba = Math.sin(((p - 0.24) / 0.48) * Math.PI);
+            const rStar = (ex.crack ? 22 : 12) * ba;
+            ctx.translate(tip.x, tip.y);
+            ctx.strokeStyle = ex.crack || fx.evolved ? "#FFF7D6" : "#FF4D6D";
+            ctx.globalAlpha = ba;
+            ctx.lineWidth = ex.crack ? 2.6 : 1.8;
+            ctx.beginPath();
+            ctx.moveTo(-rStar, 0); ctx.lineTo(rStar, 0);
+            ctx.moveTo(0, -rStar); ctx.lineTo(0, rStar);
+            ctx.moveTo(-rStar * 0.65, -rStar * 0.65); ctx.lineTo(rStar * 0.65, rStar * 0.65);
+            ctx.moveTo(rStar * 0.65, -rStar * 0.65); ctx.lineTo(-rStar * 0.65, rStar * 0.65);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+
+        for (let l = 0; l < lashes.length; l++) {
+          drawTerrariaLash(lashes[l], l === 1);
         }
+        ctx.restore();
+        continue;
       } else if (fx.kind === "lightning" && Array.isArray(fx.extra)) {
         // Multi-segment jagged recursive forked lightning bolts from sky -> targets -> chains
         const drawBolt = (x0, y0, x1, y1, depth, seed, widthMul) => {
@@ -3927,7 +4294,12 @@ export class GothicRenderer {
     const glCnt = ext?.relicCounts?.gilded_lantern || (ext?.relicSet?.has("gilded_lantern") ? 1 : 0);
     const relicMult = glCnt > 0 ? (1 + 0.2 * Math.sqrt(glCnt)) : 1;
     if (lanternFactor > 0.02) {
-      punch(lanternWX, lanternWY, (isTitle ? 310 : 350) * relicMult * lanternFactor * flicker, 0.96 * lanternFactor);
+      punch(lanternWX, lanternWY, (isTitle ? 260 : 350) * relicMult * lanternFactor * flicker, 0.96 * lanternFactor);
+    }
+    if (isTitle) {
+      // Title Diorama flickering brazier light + eerie dim glow behind distant boss silhouette
+      punch(sim.player.x + 62, sim.player.y + 4, 185 * flicker, 0.88);
+      punch(sim.player.x + 114, sim.player.y - 54, 145, 0.42);
     }
 
     // 2. Environmental Glowing Props
@@ -3958,7 +4330,7 @@ export class GothicRenderer {
       }
       for (let i = 0; i < sim.enemies.length; i++) {
         const e = sim.enemies[i];
-        if (e.boss) punch(e.x, e.y, 165, 0.72);
+        if (e.boss) punch(e.x, e.y, e.phase === 2 ? 215 : 165, e.phase === 2 ? 0.86 : 0.72);
       }
       // Cap dynamic combat lights to 32 closest/brightest
       const picked = this._lightPickBuf;
@@ -4123,14 +4495,21 @@ export class GothicRenderer {
     ctx.save();
     ctx.translate(mx, my);
 
-    // Chamfered dark-slate backdrop + double bone-white/slate border
-    ctx.fillStyle = "rgba(13, 17, 24, 0.84)";
-    ctx.fillRect(0, 0, mw, mh);
-    ctx.strokeStyle = "rgba(242, 234, 216, 0.55)";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(0.5, 0.5, mw - 1, mh - 1);
-    ctx.strokeStyle = "rgba(40, 51, 69, 0.9)";
-    ctx.strokeRect(3.5, 3.5, mw - 7, mh - 7);
+    // Chamfered dark-slate octagonal backdrop + single forged-iron border + top N notch
+    const ch = 8;
+    const drawOct = () => {
+      ctx.beginPath();
+      ctx.moveTo(ch, 0); ctx.lineTo(mw - ch, 0); ctx.lineTo(mw, ch);
+      ctx.lineTo(mw, mh - ch); ctx.lineTo(mw - ch, mh); ctx.lineTo(ch, mh);
+      ctx.lineTo(0, mh - ch); ctx.lineTo(0, ch);
+      ctx.closePath();
+    };
+    drawOct();
+    ctx.fillStyle = "rgba(11, 15, 22, 0.84)";
+    ctx.fill();
+    ctx.save();
+    drawOct();
+    ctx.clip();
 
     // Procedural tactical walls geometry in muted slate-bone
     if (ext && ext.walls && ext.walls.length) {
@@ -4242,13 +4621,21 @@ export class GothicRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Subtle [TAB] hint
-    if (!compact) {
-      ctx.font = '700 8px "Silkscreen", monospace';
-      ctx.fillStyle = "rgba(154, 167, 184, 0.65)";
-      ctx.textAlign = "right";
-      ctx.fillText("MAP [TAB]", mw - 5, mh - 4);
-    }
+    ctx.restore(); // close chamfered clip
+
+    // Crisp forged-iron octagonal border + subtle top-center North diamond notch (NO 'MAP [TAB]' text!)
+    drawOct();
+    ctx.strokeStyle = "rgba(242, 234, 216, 0.34)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(245, 196, 81, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(mw * 0.5, -3);
+    ctx.lineTo(mw * 0.5 + 3, 0.5);
+    ctx.lineTo(mw * 0.5, 3.5);
+    ctx.lineTo(mw * 0.5 - 3, 0.5);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
   }

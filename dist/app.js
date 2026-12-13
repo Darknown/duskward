@@ -33,6 +33,7 @@ import {
 } from "./sprites.js";
 import { GothicRenderer } from "./renderer.js";
 import { GothicAudio } from "./audio.js";
+import { filigreeDivider, statIcon, titleEmblemSvg } from "./icons.js";
 
 const JOYSTICK_MAX_R = 44;
 const JOYSTICK_DEADZONE = 0.14;
@@ -64,6 +65,7 @@ const xpFillEl = document.getElementById("xpFill");
 const levelPillEl = document.getElementById("levelPill");
 const hudHeartIconEl = document.getElementById("hudHeartIcon");
 const hudSkullIconEl = document.getElementById("hudSkullIcon");
+const hpGhostEl = document.getElementById("hpGhost");
 const hpFillEl = document.getElementById("hpFill");
 const hpTextEl = document.getElementById("hpText");
 const frostWrapEl = document.getElementById("frostWrap");
@@ -114,12 +116,20 @@ const deathBannerEl = document.getElementById("deathBanner");
 const deathSubEl = document.getElementById("deathSub");
 
 const startOverlay = document.getElementById("startOverlay");
+const titleEmblemWrapEl = document.getElementById("titleEmblemWrap");
+const titleDividerEl = document.getElementById("titleDivider");
 const stageGridEl = document.getElementById("stageGrid");
 const diffRowEl = document.getElementById("diffRow");
 const diffHintEl = document.getElementById("diffHint");
 const btnPlay = document.getElementById("btnPlay");
 const btnTrophies = document.getElementById("btnTrophies");
 const trophyCountBadgeEl = document.getElementById("trophyCountBadge");
+
+const armamentOverlay = document.getElementById("armamentOverlay");
+const armamentFiligreeEl = document.getElementById("armamentFiligree");
+const armamentGridEl = document.getElementById("armamentGrid");
+const btnArmamentShuffle = document.getElementById("btnArmamentShuffle");
+const shuffleIconWrapEl = document.getElementById("shuffleIconWrap");
 
 const trophiesOverlay = document.getElementById("trophiesOverlay");
 const trophiesSubEl = document.getElementById("trophiesSub");
@@ -247,6 +257,10 @@ const hudCache = {
 const atlas = getSpriteAtlas();
 hudHeartIconEl.src = atlas.iconUrls.ui_heart;
 hudSkullIconEl.src = atlas.iconUrls.ui_skull;
+if (titleEmblemWrapEl) titleEmblemWrapEl.innerHTML = titleEmblemSvg();
+if (titleDividerEl) titleDividerEl.innerHTML = filigreeDivider(210);
+if (armamentFiligreeEl) armamentFiligreeEl.innerHTML = filigreeDivider(220);
+if (shuffleIconWrapEl) shuffleIconWrapEl.innerHTML = statIcon("shuffle", { size: 13 });
 
 function loadDifficultyPref() {
   try {
@@ -302,6 +316,9 @@ let shopElapsedSec = 0;
 let ribbonTimer = 0;
 let xpPulseTimer = 0;
 let soulPulseTimer = 0;
+let hpGhostFrac = 1;
+let hpGhostDelay = 0;
+let lastHpFrac = 1;
 const trophyQueue = [];
 let trophyToastTimer = 0;
 let cutscene = null;
@@ -460,62 +477,76 @@ function openTrophiesModal() {
   trophiesOverlay.classList.add("visible");
 }
 
+const CHAPTER_NUMS = Object.freeze({ forest: "I.", crypt: "II.", tundra: "III." });
+
 function buildTitleSelectors() {
   stageGridEl.innerHTML = "";
   for (const st of Object.values(GOTHIC_STAGES)) {
     const rec = stageRecords[st.id];
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = st.id === selectedStage ? "stage-card active" : "stage-card";
-    card.dataset.stage = st.id;
-    const swatchCol = st.id === "crypt" ? "#E03E4F" : st.id === "tundra" ? "#9AE6FF" : "#5EEAD4";
-    const recordHtml = rec && (rec.bestTime > 0 || rec.bestKills > 0)
-      ? `<div class="stage-record"><span>BEST ${formatTime(rec.bestTime || 0)}</span><span>${rec.bestKills || 0} KILLS</span></div>`
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = st.id === selectedStage ? "chapter-item active" : "chapter-item";
+    btn.dataset.stage = st.id;
+    const hasRec = rec && (rec.bestTime > 0 || rec.bestKills > 0);
+    const recordHtml = hasRec
+      ? `<div class="chapter-record"><span class="rec-pair">${statIcon("clock", { size: 11 })}${formatTime(rec.bestTime || 0)}</span><span class="rec-pair">${statIcon("skull", { size: 11 })}${rec.bestKills || 0}</span></div>`
       : "";
-    card.innerHTML = `
-      <div class="stage-card-head">
-        <span class="stage-name">${st.name}</span>
-        <span class="stage-swatch" style="background:${swatchCol}"></span>
-      </div>
-      <div class="stage-desc">${st.subtitle}</div>
-      ${recordHtml}
+    btn.innerHTML = `
+      <span class="chapter-pointer" aria-hidden="true"></span>
+      <span class="chapter-row">
+        <span class="chapter-num">${CHAPTER_NUMS[st.id] || "I."}</span>
+        <span class="chapter-name">${st.name}</span>
+      </span>
+      <span class="chapter-meta">
+        <span class="chapter-sub">${st.subtitle}</span>
+        ${recordHtml}
+      </span>
     `;
-    card.addEventListener("click", () => {
+    btn.addEventListener("mouseenter", () => audio.playUiTick());
+    btn.addEventListener("click", () => {
       audio.unlock();
+      audio.playUiTick();
       selectedStage = st.id;
       renderer.setStageTheme(selectedStage);
       syncTitleSelectors();
     });
-    stageGridEl.appendChild(card);
+    stageGridEl.appendChild(btn);
   }
 
   diffRowEl.innerHTML = "";
   for (const df of Object.values(GOTHIC_DIFFICULTIES)) {
-    const pill = document.createElement("button");
-    pill.type = "button";
-    pill.className = df.id === selectedDifficulty ? "diff-pill active" : "diff-pill";
-    pill.dataset.diff = df.id;
-    pill.textContent = df.name;
-    pill.addEventListener("click", () => {
+    const seal = document.createElement("button");
+    seal.type = "button";
+    seal.className = df.id === selectedDifficulty ? "seal-btn active" : "seal-btn";
+    seal.dataset.diff = df.id;
+    const ico = df.id === "nightmare" ? statIcon("flame", { size: 13 }) : statIcon("skull", { size: 13 });
+    seal.innerHTML = `${ico}<span>${df.name}</span>`;
+    seal.addEventListener("mouseenter", () => audio.playUiTick());
+    seal.addEventListener("click", () => {
       audio.unlock();
+      audio.playUiTick();
       selectedDifficulty = df.id;
       saveDifficultyPref(selectedDifficulty);
       syncTitleSelectors();
     });
-    diffRowEl.appendChild(pill);
+    diffRowEl.appendChild(seal);
   }
   syncTrophyBadge();
 }
 
 function syncTitleSelectors() {
-  stageGridEl.querySelectorAll(".stage-card").forEach((el) => {
+  stageGridEl.querySelectorAll(".chapter-item").forEach((el) => {
     el.classList.toggle("active", el.dataset.stage === selectedStage);
   });
-  diffRowEl.querySelectorAll(".diff-pill").forEach((el) => {
+  diffRowEl.querySelectorAll(".seal-btn").forEach((el) => {
     el.classList.toggle("active", el.dataset.diff === selectedDifficulty);
   });
   const df = GOTHIC_DIFFICULTIES[selectedDifficulty] || GOTHIC_DIFFICULTIES.hard;
-  diffHintEl.textContent = df.summary;
+  diffHintEl.innerHTML = `
+    <span class="stat-pair">${statIcon("heart", { size: 12 })}<span>${df.hp}</span></span>
+    <span class="stat-pair">${statIcon("sword", { size: 12 })}<span>${df.dmg}</span></span>
+    <span class="stat-pair">${statIcon("skull", { size: 12 })}<span>${df.swarm}</span></span>
+  `;
 }
 
 function snapshotEnemyMap(sim) {
@@ -589,6 +620,9 @@ function finishCutscene() {
   setMode("active");
   lastFrameMs = performance.now();
   updateHud(core.snapshot());
+  if (core.sim.ext?.starterDraft?.active) {
+    renderArmamentDraft();
+  }
 }
 
 function easeOutCubic(x) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3); }
@@ -1130,6 +1164,7 @@ function returnToTitle() {
   resetTouchJoystick();
   pauseOverlay.classList.remove("visible");
   levelUpOverlay.classList.remove("visible");
+  armamentOverlay.classList.remove("visible");
   chestOverlay.classList.remove("visible");
   chestCardEl.classList.remove("revealed");
   shopOverlay.classList.remove("visible");
@@ -1157,9 +1192,14 @@ function startRun({ skipIntro = false } = {}) {
     extended: true,
     extRng: Math.random,
     descentLevel: 0,
+    starterDraft: true,
   });
 
   lastFrameMs = now;
+  hpGhostFrac = 1;
+  hpGhostDelay = 0;
+  lastHpFrac = 1;
+  if (hpGhostEl) hpGhostEl.style.transform = "scaleX(1)";
   pendingPick = null;
   pendingDash = false;
   renderedChoicesKey = "";
@@ -1198,6 +1238,7 @@ function startRun({ skipIntro = false } = {}) {
   trophiesOverlay.classList.remove("visible");
   pauseOverlay.classList.remove("visible");
   levelUpOverlay.classList.remove("visible");
+  armamentOverlay.classList.remove("visible");
   chestOverlay.classList.remove("visible");
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
@@ -1205,6 +1246,9 @@ function startRun({ skipIntro = false } = {}) {
   if (skipIntro) {
     setMode("active");
     updateHud(prevSnap);
+    if (core.sim.ext?.starterDraft?.active) {
+      renderArmamentDraft();
+    }
   } else {
     startWorldEntryCutscene(selectedStage, 0);
   }
@@ -1439,7 +1483,7 @@ function renderPauseModal() {
 }
 
 function pauseRun() {
-  if (mode !== "active" || core.sim.state !== "playing" || core.sim.ext?.pendingChest) return;
+  if (mode !== "active" || core.sim.state !== "playing" || core.sim.ext?.pendingChest || core.sim.ext?.starterDraft?.active) return;
   setMode("paused");
   pressed.clear();
   resetTouchJoystick();
@@ -1478,6 +1522,135 @@ function doLevelUpReroll() {
   }
 }
 
+function attachTarotTilt(card) {
+  card.addEventListener("mouseenter", () => audio.playUiTick());
+  card.addEventListener("pointermove", (e) => {
+    const r = card.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+    card.style.setProperty("--tilt-y", `${(nx * 3.5).toFixed(2)}deg`);
+    card.style.setProperty("--tilt-x", `${(-ny * 3.5).toFixed(2)}deg`);
+  });
+  card.addEventListener("pointerleave", () => {
+    card.style.setProperty("--tilt-x", "0deg");
+    card.style.setProperty("--tilt-y", "0deg");
+  });
+}
+
+function buildTarotCard(choice, idx, onPick, { isStarter = false } = {}) {
+  const isWeapon = choice.type === "weapon";
+  const meta = isWeapon ? GOTHIC_WEAPONS[choice.id] : GOTHIC_PASSIVES[choice.id];
+  const pv = getUpgradePreview(core.sim, choice, ALL_WEAPON_BY_ID, ALL_PASSIVE_BY_ID, GOTHIC_WEAPONS);
+
+  let kindText = isStarter ? "ARMAMENT" : isWeapon ? "WEAPON" : "CHARM";
+  let kindClass = isWeapon ? "weapon" : "charm";
+  if (choice.maxed) {
+    kindText = "MAXED";
+    kindClass = "upgrade";
+  } else if (pv.isEvolve) {
+    kindText = `${statIcon("crown", { size: 11 })} EVOLVES`;
+    kindClass = "evolve";
+  } else if (pv.curLv > 0) {
+    kindText = `LV. ${pv.curLv} → ${pv.nextLv}`;
+    kindClass = "upgrade";
+  }
+
+  const haloClass = pv.isEvolve ? "halo-evolve" : isWeapon ? "halo-weapon" : "halo-charm";
+  const displayName = pv.isEvolve && pv.evolveName ? pv.evolveName : (meta ? meta.name : choice.id);
+
+  let bodyHtml = "";
+  if (pv.mode === "new_weapon") {
+    const statRow = (pv.statItems || [])
+      .map((s) => `<span class="stat-pair">${statIcon(s.icon, { size: 12 })}<span>${s.text}</span></span>`)
+      .join("");
+    bodyHtml = `
+      <div class="card-hook">${pv.shortHook}</div>
+      <div class="card-stat-row">${statRow}</div>
+    `;
+  } else if (pv.mode === "upgrade_weapon") {
+    const rows = (pv.diffRows || []).map((r) => {
+      const ico = statIcon(r.icon || "sword", { size: 12 });
+      if (r.highlight) {
+        return `<div class="card-diff-row highlight">${ico}<span>${r.value || r.label}</span></div>`;
+      }
+      return `<div class="card-diff-row pos">${ico}<span class="card-diff-val">${r.value}</span></div>`;
+    }).join("");
+    bodyHtml = `<div class="card-diff-rows">${rows}</div>`;
+  } else if (pv.mode === "evolve_weapon") {
+    bodyHtml = `<div class="card-stat-line evolve">${pv.statLine}</div>`;
+  } else {
+    const items = pv.charmItems && pv.charmItems.length
+      ? pv.charmItems.map((it) => `
+          <div class="charm-hero-stat ${it.highlight ? "highlight" : ""}">${statIcon(it.icon, { size: 15 })}<span>${it.value}</span></div>
+          <div class="charm-sub-label">${it.sub}</div>
+        `).join("")
+      : `<div class="card-stat-line charm">${pv.statLine}</div>`;
+    bodyHtml = items;
+  }
+
+  const footerHtml = pv.evolveFooter
+    ? `<div class="evolve-footer">${statIcon("crown", { size: 11 })}<span>${pv.evolveFooter}</span></div>`
+    : "";
+
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = pv.isEvolve ? "grimoire-card evolve-card" : "grimoire-card";
+  card.style.setProperty("--card-idx", String(idx));
+  card.setAttribute("role", "menuitem");
+  card.innerHTML = `
+    <span class="card-key-num">${idx + 1}</span>
+    <div class="card-filigree" aria-hidden="true">${filigreeDivider(120)}</div>
+    <div class="icon-halo ${haloClass}">
+      <img class="px-icon" src="${atlas.iconUrls[choice.id] || ""}" alt="" />
+    </div>
+    <span class="card-kind-label ${kindClass}">${kindText}</span>
+    <div class="card-name">${displayName}</div>
+    ${bodyHtml}
+    ${footerHtml}
+  `;
+  attachTarotTilt(card);
+  card.addEventListener("click", () => onPick(idx));
+  return card;
+}
+
+function renderArmamentDraft() {
+  const draft = core.sim.ext?.starterDraft;
+  if (!draft || !draft.active) return;
+  hideTooltip();
+  pressed.clear();
+  resetTouchJoystick();
+  armamentGridEl.innerHTML = "";
+  draft.choices.forEach((choice, idx) => {
+    armamentGridEl.appendChild(buildTarotCard(choice, idx, selectStarterArmament, { isStarter: true }));
+  });
+  armamentOverlay.classList.add("visible");
+}
+
+function selectStarterArmament(index) {
+  if (!core.sim.ext?.starterDraft?.active) return;
+  audio.unlock();
+  const res = core.pickStarterWeapon(index);
+  if (!res?.ok) return;
+  audio.playWeaponDraw();
+  armamentOverlay.classList.remove("visible");
+  prevWeaponLvMap.clear();
+  for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
+  renderedLoadoutKey = "";
+  lastFrameMs = performance.now();
+  updateHud(core.snapshot());
+}
+
+function shuffleStarterArmament() {
+  if (!core.sim.ext?.starterDraft?.active) return;
+  audio.unlock();
+  const res = core.shuffleStarterDraft();
+  if (res?.ok) {
+    audio.playUiTick();
+    renderArmamentDraft();
+  }
+}
+
 function renderLevelUpModal(snap) {
   const choices = snap.levelUpChoices || [];
   const rerollsLeft = core.sim.ext?.levelUpRerollsLeft || 0;
@@ -1490,65 +1663,7 @@ function renderLevelUpModal(snap) {
   grimoireGridEl.innerHTML = "";
 
   choices.forEach((choice, idx) => {
-    const isWeapon = choice.type === "weapon";
-    const meta = isWeapon ? GOTHIC_WEAPONS[choice.id] : GOTHIC_PASSIVES[choice.id];
-    const pv = getUpgradePreview(core.sim, choice, ALL_WEAPON_BY_ID, ALL_PASSIVE_BY_ID, GOTHIC_WEAPONS);
-
-    let kindText = isWeapon ? "WEAPON" : "CHARM";
-    let kindClass = isWeapon ? "weapon" : "charm";
-    if (choice.maxed) {
-      kindText = "MAXED";
-      kindClass = "upgrade";
-    } else if (pv.isEvolve) {
-      kindText = "★ EVOLVES";
-      kindClass = "evolve";
-    } else if (pv.curLv > 0) {
-      kindText = `${isWeapon ? "WEAPON" : "CHARM"} · LV. ${pv.curLv} → ${pv.nextLv}`;
-      kindClass = "upgrade";
-    }
-
-    const haloClass = pv.isEvolve ? "halo-evolve" : isWeapon ? "halo-weapon" : "halo-charm";
-    const displayName = pv.isEvolve && pv.evolveName ? pv.evolveName : (meta ? meta.name : choice.id);
-
-    let bodyHtml = "";
-    if (pv.mode === "new_weapon") {
-      bodyHtml = `
-        <div class="card-hook">${pv.shortHook}</div>
-        <div class="card-stat-line">${pv.statLine}</div>
-      `;
-    } else if (pv.mode === "upgrade_weapon") {
-      const rows = (pv.diffRows || []).map((r) => {
-        if (r.highlight) {
-          return `<div class="card-diff-row highlight"><span>${r.label}</span></div>`;
-        }
-        return `<div class="card-diff-row pos"><span class="card-diff-label">${r.label}</span><span class="card-diff-val">${r.value}</span></div>`;
-      }).join("");
-      bodyHtml = `<div class="card-diff-rows">${rows}</div>`;
-    } else if (pv.mode === "evolve_weapon") {
-      bodyHtml = `<div class="card-stat-line evolve">${pv.statLine}</div>`;
-    } else {
-      bodyHtml = `<div class="card-stat-line charm">${pv.statLine}</div>`;
-    }
-
-    const footerHtml = pv.evolveFooter ? `<div class="evolve-footer">${pv.evolveFooter}</div>` : "";
-
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = pv.isEvolve ? "grimoire-card evolve-card" : "grimoire-card";
-    card.style.setProperty("--card-idx", String(idx));
-    card.setAttribute("role", "menuitem");
-    card.innerHTML = `
-      <span class="card-key-num">${idx + 1}</span>
-      <div class="icon-halo ${haloClass}">
-        <img class="px-icon" src="${atlas.iconUrls[choice.id] || ""}" alt="" />
-      </div>
-      <span class="card-kind-label ${kindClass}">${kindText}</span>
-      <div class="card-name">${displayName}</div>
-      ${bodyHtml}
-      ${footerHtml}
-    `;
-    card.addEventListener("click", () => selectUpgrade(idx));
-    grimoireGridEl.appendChild(card);
+    grimoireGridEl.appendChild(buildTarotCard(choice, idx, selectUpgrade));
   });
 
   grimoireRerollWrapEl.classList.toggle("visible", rerollsLeft > 0);
@@ -1647,10 +1762,17 @@ function updateHud(snap) {
     }
   }
 
-  // Top-left GPU-composited crimson HP bar (0 / maxHp on gameover/dead)
+  // Top-left GPU-composited crimson HP bar + Souls-style trailing gold damage drain bar
   const isDead = snap.state === "gameover" || p.dead || p.hp <= 0;
   const dispHp = isDead ? 0 : Math.ceil(p.hp);
   const hpFrac = isDead ? 0 : (p.maxHp > 0 ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0);
+  if (hpFrac < lastHpFrac - 0.002) {
+    hpGhostFrac = Math.max(hpGhostFrac, lastHpFrac);
+    hpGhostDelay = 0.35;
+  } else if (hpFrac > hpGhostFrac) {
+    hpGhostFrac = hpFrac;
+  }
+  lastHpFrac = hpFrac;
   const hpScaleStr = `scaleX(${hpFrac.toFixed(4)})`;
   if (hudCache.hpScale !== hpScaleStr) {
     hudCache.hpScale = hpScaleStr;
@@ -1917,9 +2039,13 @@ function processStateDiff(prev, curr) {
       const ev = ext.events[i];
       if (ev.type === "weapon_fire") {
         renderer.onWeaponFire(ev);
-        if (ev.weaponId === "sawblade") audio.playSawblade();
+        if (ev.weaponId === "whip" && ev.crack) audio.playWhipCrack(ev.evolved);
+        else if (ev.weaponId === "sawblade") audio.playSawblade();
         else if (ev.weaponId === "tome") audio.playTome();
         else if (ev.weaponId !== "garlic") audio.playWeaponFire(ev.weaponId, ev.evolved);
+      } else if (ev.type === "whip_tag_burst") {
+        renderer.onWhipTagBurst(ev.x, ev.y, ev.radius);
+        audio.playWhipTagBurst();
       } else if (ev.type === "enemy_hit") {
         renderer.onEnemyHit(ev.uid, ev.x, ev.y, ev.damage, ev.crit, ev.fromX, ev.fromY);
         anyHit = true;
@@ -2156,6 +2282,15 @@ function frame(now) {
     soulPulseTimer -= clampedSec;
     if (soulPulseTimer <= 0) soulReadoutEl.classList.remove("pulse");
   }
+  // Souls / Hades-style trailing gold HP ghost drain (0.35s hold -> smooth drain)
+  if (hpGhostEl) {
+    if (hpGhostDelay > 0) {
+      hpGhostDelay = Math.max(0, hpGhostDelay - clampedSec);
+    } else if (hpGhostFrac > lastHpFrac) {
+      hpGhostFrac = Math.max(lastHpFrac, hpGhostFrac - clampedSec * 0.85);
+    }
+    hpGhostEl.style.transform = `scaleX(${hpGhostFrac.toFixed(4)})`;
+  }
   if (trophyToastTimer > 0) {
     trophyToastTimer -= clampedSec;
     if (trophyToastTimer <= 0) trophyToastEl.classList.remove("visible");
@@ -2299,6 +2434,20 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  if (armamentOverlay.classList.contains("visible") && core.sim.ext?.starterDraft?.active) {
+    if (k === "1" || k === "2" || k === "3") {
+      e.preventDefault();
+      selectStarterArmament(Number(k) - 1);
+      return;
+    }
+    if (k === "r" && !e.repeat) {
+      e.preventDefault();
+      shuffleStarterArmament();
+      return;
+    }
+    return;
+  }
+
   if (mode === "active" && core.sim.state === "levelup") {
     if (k === "1" || k === "2" || k === "3") {
       e.preventDefault();
@@ -2360,6 +2509,11 @@ window.addEventListener("pointerdown", (e) => {
 });
 
 window.addEventListener("pointermove", (e) => {
+  if (mode === "title" && e.pointerType !== "touch") {
+    const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+    renderer.setTitleParallax(nx, ny);
+  }
   if (!touchJoy.active || e.pointerId !== touchJoy.pointerId) return;
   updateTouchJoystick(e.clientX, e.clientY);
 });
@@ -2389,6 +2543,9 @@ tabRelics.addEventListener("click", () => renderCodexModal("relics"));
 btnTrophiesClose.addEventListener("click", () => trophiesOverlay.classList.remove("visible"));
 btnClaimChest.addEventListener("click", claimChest);
 btnLevelReroll.addEventListener("click", doLevelUpReroll);
+btnArmamentShuffle.addEventListener("click", shuffleStarterArmament);
+btnPlay.addEventListener("mouseenter", () => audio.playUiTick());
+btnTrophies.addEventListener("mouseenter", () => audio.playUiTick());
 
 btnShopHeal.addEventListener("click", () => {
   const r = core.shopBuyHeal();
@@ -2459,6 +2616,9 @@ window.__DUSKWARD_QA__ = {
   triggerDeathSequence: () => { core.sim.player.hp = 0; core.sim.player.dead = true; core.sim.state = "gameover"; startDeathSequence(); },
   finishDeathSequence: () => finishDeathSequence(),
   renderLevelUpNow: () => renderLevelUpModal(core.snapshot()),
+  renderArmamentDraft: () => renderArmamentDraft(),
+  selectStarterArmament: (idx) => selectStarterArmament(idx),
+  shuffleStarterArmament: () => shuffleStarterArmament(),
   descendToNextStage: () => descendToNextStage(),
   interactNow: () => { const r = core.interact(); updateHud(core.snapshot()); return r; },
   spawnBulletHellStress: ({ enemyCount = 250, playerProj = 95, enemyProj = 95 } = {}) => {
