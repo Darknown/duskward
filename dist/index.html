@@ -293,99 +293,134 @@
       </div>
     </div>
 
-    <!-- High-Octane Casino / Roulette Chest Reveal Modal -->
-    <div id="chestOverlay" class="overlay chest-cinema-overlay" role="dialog" aria-modal="true" aria-labelledby="chestHeading">
-      <div class="casino-stage">
-        <div id="casinoChestWrap" class="casino-chest-wrap">
-          <div id="casinoPressureRing" class="casino-pressure-ring"></div>
-          <img id="casinoChestImg" class="px-icon casino-chest-img" alt="" />
-        </div>
-
-        <div id="casinoReelWrap" class="casino-reel-wrap">
-          <div class="casino-reel-label" id="casinoReelLabel">UNSEALING RELIQUARY...</div>
-          <div class="casino-reel-window">
-            <div class="casino-reel-needle" aria-hidden="true"></div>
-            <div id="casinoReelTrack" class="casino-reel-track"></div>
+    <!-- Atmospheric Reliquary Chest Cinematic & Borderless Floating Relic Reveal -->
+    <div id="chestOverlay" class="overlay chest-cinema-overlay" role="dialog" aria-modal="true" aria-labelledby="chestRelicName">
+      <div class="reliquary-stage">
+        <div id="casinoReelWrap" class="reliquary-reel-wrap">
+          <div class="reliquary-reel-label" id="casinoReelLabel">UNSEALING RELIQUARY</div>
+          <div class="reliquary-reel-window">
+            <svg class="reel-diamond top" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" fill="#F5C451" stroke="#090C12" stroke-width="1"/></svg>
+            <div class="reliquary-reel-needle" aria-hidden="true"></div>
+            <svg class="reel-diamond bot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" fill="#F5C451" stroke="#090C12" stroke-width="1"/></svg>
+            <div id="casinoReelTrack" class="reliquary-reel-track"></div>
           </div>
         </div>
 
-        <div id="chestCard" class="gothic-modal chest-modal">
-          <div id="chestJackpotBanner" class="jackpot-banner">★ DOUBLE BLESSING JACKPOT! ★</div>
-          <div class="modal-head">
-            <div id="chestRarityPill" class="rarity-pill common">COMMON RELIC</div>
-            <h2 id="chestHeading" class="modal-title">RELIC UNSEALED</h2>
-            <div id="chestSoulsSub" class="chest-souls">+22 ✦ Souls</div>
+        <div id="casinoChestWrap" class="reliquary-chest-wrap">
+          <div id="casinoPressureRing" class="reliquary-pressure-ring"></div>
+          <img id="casinoChestImg" class="px-icon reliquary-chest-img" alt="" />
+        </div>
+
+        <div id="chestReveal" class="chest-reveal">
+          <div id="chestEyebrow" class="chest-eyebrow">COMMON RELIC</div>
+          <div id="chestSubRarity" class="chest-sub-rarity"></div>
+
+          <div id="chestIconHalo" class="chest-icon-halo common">
+            <svg class="chest-diamond-ring" width="124" height="124" viewBox="0 0 124 124" aria-hidden="true">
+              <polygon points="62,6 118,62 62,118 6,62" fill="none" stroke="currentColor" stroke-width="1" stroke-opacity="0.42"/>
+              <polygon points="62,16 108,62 62,108 16,62" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.22"/>
+              <polygon points="62,2 66,6 62,10 58,6" fill="currentColor" fill-opacity="0.85"/>
+              <polygon points="62,114 66,118 62,122 58,118" fill="currentColor" fill-opacity="0.85"/>
+              <polygon points="2,62 6,58 10,62 6,66" fill="currentColor" fill-opacity="0.65"/>
+              <polygon points="114,62 118,58 122,62 118,66" fill="currentColor" fill-opacity="0.65"/>
+            </svg>
+            <img id="chestRelicIcon" class="px-icon chest-relic-sprite" alt="" />
           </div>
-          <div class="chest-relic-showcase">
-            <div id="chestIconFrame" class="chest-icon-frame">
-              <img id="chestRelicIcon" class="px-icon" alt="" />
-            </div>
-            <div id="chestRelicName" class="chest-relic-name">Obsidian Buckler</div>
-            <div id="chestRelicHook" class="chest-relic-hook">Negates 1 hit every 22s</div>
-            <div id="chestRelicDesc" class="chest-relic-desc"></div>
-            <div id="chestJackpotDetail" class="jackpot-detail"></div>
-          </div>
-          <div class="modal-actions cols-1">
-            <button id="btnClaimChest" class="gothic-btn primary claim-pulse" type="button">CLAIM RELIC [SPACE]</button>
+
+          <h2 id="chestRelicName" class="chest-relic-name">GARGOYLE HEART</h2>
+          <div id="chestFiligree" class="header-filigree" aria-hidden="true"></div>
+          <div id="chestRelicStat" class="chest-relic-stat"></div>
+          <div id="chestRelicNext" class="chest-relic-next"></div>
+          <div id="chestPayoutStrip" class="chest-payout-strip"></div>
+
+          <div class="chest-claim-wrap">
+            <button id="btnClaimChest" class="descend-cta chest-claim-cta" type="button">
+              <svg class="cta-bracket tl" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11V3L3 1H11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              <svg class="cta-bracket tr" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1H9L11 3V11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              <svg class="cta-bracket bl" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1V9L3 11H11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              <svg class="cta-bracket br" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11H9L11 9V1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+              <span class="cta-label">CLAIM</span>
+              <span class="cta-key">SPACE</span>
+            </button>
           </div>
         </div>
       </div>
       <div id="casinoSkipHint" class="cinema-skip">SKIP [SPACE]</div>
     </div>
 
-    <!-- The Hollow Market (End-of-Level Shopkeeper) -->
-    <div id="shopOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="shopHeading">
-      <div class="gothic-modal shop-modal">
-        <div class="peddler-banner-wrap">
-          <canvas id="peddlerCanvas" width="580" height="104"></canvas>
-          <div class="peddler-banner-overlay">
-            <h2 id="shopHeading" class="shop-title">THE HOLLOW MARKET</h2>
-            <p id="peddlerQuip" class="peddler-quip">"Souls weigh heavy in the dark... lighten your pockets, hunter."</p>
+    <!-- The Hollow Market (Full-Screen Atmospheric Sanctuary — Zero Boxed Modal Grid) -->
+    <div id="shopOverlay" class="overlay scrim-overlay shop-screen" role="dialog" aria-modal="true" aria-labelledby="shopHeading">
+      <div class="market-shell">
+        <header class="market-header">
+          <div class="market-intro">
+            <div class="market-kicker" id="shopLoopBadge">STAGE I CLEARED</div>
+            <h2 id="shopHeading" class="market-title">THE HOLLOW MARKET</h2>
+            <div id="shopFiligree" class="title-filigree" aria-hidden="true"></div>
+            <p id="peddlerQuip" class="market-quip">"Souls weigh heavy in the dark... lighten your pockets, hunter."</p>
+            <div id="shopTelemetry" class="market-telemetry"></div>
           </div>
-        </div>
-        <div class="shop-status-bar">
-          <div class="shop-wallet"><span class="soul-glyph">✦</span> <span id="shopSouls">0</span> SOULS</div>
-          <div id="shopHpStat" class="shop-mini-stat">HP 100 / 100</div>
-          <div id="shopRelicStat" class="shop-mini-stat">RELICS 0</div>
-          <div id="shopLoopBadge" class="shop-loop-badge">STAGE 1 CLEARED</div>
-        </div>
 
-        <div class="shop-pedestals-row">
-          <div class="shop-standard-col">
-            <div class="build-label">Curated Relics</div>
-            <div id="shopRelicGrid" class="shop-relic-grid"></div>
+          <div class="market-diorama" aria-hidden="true">
+            <canvas id="peddlerCanvas" width="360" height="156"></canvas>
           </div>
-          <div class="shop-cursed-col">
-            <div class="build-label cursed-label">Cursed Offering</div>
-            <div id="shopCursedSlot" class="shop-cursed-slot"></div>
+        </header>
+
+        <section class="market-pedestals" aria-label="Relic offerings">
+          <div class="market-standard-group">
+            <div class="market-sec-label">CURATED RELICS</div>
+            <div id="shopRelicGrid" class="market-relic-row"></div>
           </div>
-        </div>
 
-        <div class="build-label" style="margin-top:14px">Sanctum Services</div>
-        <div class="shop-services-grid">
-          <button id="btnShopHeal" class="shop-service-btn" type="button">
-            <div class="svc-title">Crimson Draught</div>
-            <div class="svc-desc">Restore +50% Max HP</div>
-            <div id="shopHealPrice" class="svc-price">65 ✦</div>
-          </button>
-          <button id="btnShopWhetstone" class="shop-service-btn" type="button">
-            <div class="svc-title">Whetstone Blessing</div>
-            <div id="shopWhetstoneDesc" class="svc-desc">Upgrade 1 random weapon +1 Lv</div>
-            <div id="shopWhetstonePrice" class="svc-price">145 ✦</div>
-          </button>
-          <button id="btnShopReroll" class="shop-service-btn" type="button">
-            <div class="svc-title">Restock Lantern</div>
-            <div class="svc-desc">Refresh Relic Pedestals</div>
-            <div id="shopRerollPrice" class="svc-price">50 ✦</div>
-          </button>
-        </div>
+          <div class="market-cursed-sep" aria-hidden="true"></div>
 
-        <div id="shopFeedback" class="shop-feedback"></div>
+          <div class="market-cursed-group">
+            <div class="market-sec-label cursed-sec-label">CURSED OFFERING</div>
+            <div id="shopCursedSlot" class="market-cursed-slot"></div>
+          </div>
+        </section>
 
-        <div class="modal-actions cols-2">
-          <button id="btnShopDescend" class="gothic-btn primary" type="button">DESCEND TO BONE CRYPT</button>
-          <button id="btnShopRetire" class="gothic-btn" type="button">RETIRE &amp; RECORD RUN</button>
-        </div>
+        <section class="market-services-bar" aria-label="Sanctum services">
+          <button id="btnShopHeal" class="market-svc-btn" type="button">
+            <span class="market-svc-ico" id="shopHealIco" aria-hidden="true"></span>
+            <span class="market-svc-name">Draught</span>
+            <span class="market-svc-meta">+50% HP</span>
+            <span class="market-svc-dot">&middot;</span>
+            <span id="shopHealPrice" class="market-svc-price">85 ✦</span>
+          </button>
+
+          <span class="market-svc-sep" aria-hidden="true"></span>
+
+          <button id="btnShopWhetstone" class="market-svc-btn" type="button">
+            <span class="market-svc-ico" id="shopWhetstoneIco" aria-hidden="true"></span>
+            <span class="market-svc-name">Whetstone</span>
+            <span id="shopWhetstoneDesc" class="market-svc-meta">+1 Lv</span>
+            <span class="market-svc-dot">&middot;</span>
+            <span id="shopWhetstonePrice" class="market-svc-price">175 ✦</span>
+          </button>
+
+          <span class="market-svc-sep" aria-hidden="true"></span>
+
+          <button id="btnShopReroll" class="market-svc-btn" type="button">
+            <span class="market-svc-ico" id="shopRerollIco" aria-hidden="true"></span>
+            <span class="market-svc-name">Restock</span>
+            <span class="market-svc-meta">Refresh wares</span>
+            <span class="market-svc-dot">&middot;</span>
+            <span id="shopRerollPrice" class="market-svc-price">65 ✦</span>
+          </button>
+        </section>
+
+        <div id="shopFeedback" class="market-feedback" aria-live="polite"></div>
+
+        <footer class="market-footer">
+          <button id="btnShopDescend" class="descend-cta market-descend-cta" type="button">
+            <svg class="cta-bracket tl" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11V3L3 1H11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <svg class="cta-bracket tr" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1H9L11 3V11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <svg class="cta-bracket bl" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1V9L3 11H11" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <svg class="cta-bracket br" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11H9L11 9V1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            <span id="shopDescendLabel" class="cta-label">DESCEND TO BONE CRYPT</span>
+          </button>
+          <button id="btnShopRetire" class="codex-link market-retire-link" type="button">Retire &amp; Record Run</button>
+        </footer>
       </div>
     </div>
 

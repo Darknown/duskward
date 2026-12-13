@@ -2094,89 +2094,190 @@ export class GothicRenderer {
     }
   }
 
-  // --- Casino Chest Volumetric God-Rays & Spinning Gold Coin Fountain ---
+  // --- Atmospheric Cathedral Reliquary Light Shaft, Embers, Shockwave Rings & Soul Coins ---
   _drawChestCinematicBackdrop(ctx, cc) {
     const W = this.width;
     const H = this.height;
     const cx = W * 0.5;
-    const cy = H * 0.46;
+    const cy = cc.revealed ? H * 0.43 : (cc.stage >= 3 ? H * 0.57 : H * 0.48);
     const t = cc.elapsed || 0;
     const rarity = cc.rarity || "common";
     const isJackpot = Boolean(cc.jackpot);
-    const rayCol = rarity === "mythic"
-      ? "rgba(255, 51, 85, 0.26)"
+
+    // Rarity atmospheric palette (warm bone-gold, spectral violet, lunar crimson, molten mythic)
+    const pal = rarity === "mythic"
+      ? { primary: "255, 77, 109", core: "255, 214, 120", emberA: "#FFD166", emberB: "#FF4D6D" }
       : rarity === "rare"
-      ? "rgba(192, 86, 255, 0.24)"
+      ? { primary: "168, 85, 247", core: "233, 213, 255", emberA: "#E9D5FF", emberB: "#C084FC" }
+      : rarity === "cursed"
+      ? { primary: "147, 197, 253", core: "244, 114, 140", emberA: "#93C5FD", emberB: "#E03E4F" }
       : isJackpot
-      ? "rgba(255, 209, 102, 0.28)"
-      : "rgba(245, 196, 81, 0.2)";
-    const coreCol = rarity === "mythic"
-      ? "rgba(255, 209, 102, 0.36)"
-      : rarity === "rare"
-      ? "rgba(192, 86, 255, 0.34)"
-      : "rgba(245, 196, 81, 0.28)";
+      ? { primary: "245, 196, 81", core: "255, 242, 194", emberA: "#FFD166", emberB: "#F2EAD8" }
+      : { primary: "245, 196, 81", core: "242, 234, 216", emberA: "#F5C451", emberB: "#F2EAD8" };
 
     ctx.save();
-    // Rich dark velvet vignette dim
-    const vig = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.hypot(W, H) * 0.62);
-    vig.addColorStop(0, "rgba(8, 10, 16, 0.45)");
-    vig.addColorStop(1, "rgba(4, 6, 11, 0.88)");
-    ctx.fillStyle = vig;
+
+    // 1. Deep full-viewport obsidian veil (completely silences noisy battlefield & HUD behind it)
+    const fadeIn = Math.min(1, t / 0.22);
+    const veil = ctx.createRadialGradient(cx, cy, 30, cx, cy, Math.hypot(W, H) * 0.62);
+    veil.addColorStop(0, `rgba(9, 12, 19, ${(0.84 * fadeIn).toFixed(3)})`);
+    veil.addColorStop(0.65, `rgba(6, 8, 14, ${(0.92 * fadeIn).toFixed(3)})`);
+    veil.addColorStop(1, `rgba(4, 5, 9, ${(0.96 * fadeIn).toFixed(3)})`);
+    ctx.fillStyle = veil;
     ctx.fillRect(0, 0, W, H);
 
-    // Stage 2+: Rotating Volumetric Cathedral God-Rays!
-    if (t >= 0.72) {
-      const openAlpha = Math.min(1, (t - 0.72) / 0.35);
+    // Subtle pre-open anticipation glow beneath closed chest
+    if (t < 0.62) {
+      const pre = Math.min(1, t / 0.6);
+      const preGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 120 + pre * 40);
+      preGrad.addColorStop(0, `rgba(${pal.core}, ${(0.14 * pre).toFixed(3)})`);
+      preGrad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = preGrad;
+      ctx.fillRect(cx - 170, cy - 170, 340, 340);
+    }
+
+    // 2. Stage 2+: Tall Softly Feathered Vertical Cathedral Light Shaft (ZERO cartoon pie rays!)
+    if (t >= 0.58) {
+      const openAlpha = Math.min(1, (t - 0.58) / 0.34);
+      const breath = 0.9 + Math.sin(t * 2.1) * 0.1;
+      const shaftBottom = Math.min(H, cy + 165);
+
       ctx.save();
-      ctx.translate(cx, cy);
       ctx.globalCompositeOperation = "lighter";
-      const rayCount = rarity === "mythic" ? 16 : 12;
-      const maxR = Math.hypot(W, H) * 0.7;
-      for (let i = 0; i < rayCount; i++) {
-        const a = (i / rayCount) * Math.PI * 2 + t * (rarity === "mythic" ? 0.55 : 0.32);
-        const spread = rarity === "mythic" ? 0.11 : 0.085;
-        const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, maxR);
-        grad.addColorStop(0, coreCol);
-        grad.addColorStop(0.5, rayCol);
-        grad.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.globalAlpha = openAlpha * (0.65 + 0.35 * Math.sin(t * 5 + i));
-        ctx.fillStyle = grad;
+
+      // Three concentric softly feathered vertical cathedral shafts (pure additive ellipses, zero rect seams!)
+      const shaftH = cy + 165;
+      const bands = [
+        { rx: Math.min(W * 0.22, 220), ry: shaftH * 1.05, col: pal.primary, a: 0.14 * openAlpha * breath },
+        { rx: Math.min(W * 0.11, 112), ry: shaftH * 0.96, col: pal.primary, a: 0.17 * openAlpha * breath },
+        { rx: Math.min(W * 0.045, 44), ry: shaftH * 0.90, col: pal.core, a: 0.20 * openAlpha * breath },
+      ];
+      for (let b = 0; b < bands.length; b++) {
+        const band = bands[b];
+        ctx.save();
+        ctx.translate(cx, 0);
+        ctx.scale(band.rx / band.ry, 1);
+        const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, band.ry);
+        rg.addColorStop(0, `rgba(${band.col}, ${band.a.toFixed(3)})`);
+        rg.addColorStop(0.55, `rgba(${band.col}, ${(band.a * 0.52).toFixed(3)})`);
+        rg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = rg;
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, maxR, a - spread, a + spread);
-        ctx.closePath();
+        ctx.arc(0, 0, band.ry, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
+
+      // Soft sanctuary halo pooling behind the open chest / floating Relic
+      const haloR = cc.revealed ? 195 : 155;
+      const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, haloR);
+      halo.addColorStop(0, `rgba(${pal.core}, ${(0.24 * openAlpha * breath).toFixed(3)})`);
+      halo.addColorStop(0.45, `rgba(${pal.primary}, ${(0.12 * openAlpha * breath).toFixed(3)})`);
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Fine rising golden-crimson embers & slow floating dust motes inside the shaft
+      const shaftSpan = Math.min(W * 0.36, 360);
+      for (let i = 0; i < 34; i++) {
+        const seed = i * 19.73;
+        const speed = 26 + (i % 6) * 9;
+        const life = ((t * speed + seed * 11) % (H * 0.82)) / (H * 0.82);
+        const ex = cx + Math.sin(seed * 3.1) * shaftSpan * 0.48 + Math.sin(t * 1.4 + seed) * 14;
+        const ey = (cy + 145) - life * (cy + 165);
+        const alpha = Math.sin(life * Math.PI) * openAlpha * (i % 3 === 0 ? 0.72 : 0.42);
+        if (alpha <= 0.02) continue;
+        const sz = i % 5 === 0 ? 3 : 2;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = i % 4 === 0 ? pal.emberB : pal.emberA;
+        ctx.fillRect(Math.round(ex), Math.round(ey), sz, sz);
+      }
+      // Subtle airborne dust motes drifting across the beam
+      for (let i = 0; i < 20; i++) {
+        const seed = i * 41.3;
+        const mx = cx + Math.sin(seed + t * 0.25) * shaftSpan * 0.62;
+        const my = ((seed * 17 + t * 7) % (H * 0.78)) + H * 0.06;
+        const alpha = (0.14 + 0.12 * Math.sin(t * 2.3 + seed)) * openAlpha;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#F2EAD8";
+        ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+      }
+      ctx.globalAlpha = 1;
+
+      // 4. Crisp expanding thin shockwave ring on lid pop (0.60s -> 1.25s)
+      if (t >= 0.60 && t < 1.28) {
+        const p = (t - 0.60) / 0.68;
+        const eased = 1 - Math.pow(1 - p, 3);
+        const r = 24 + eased * 255;
+        const ringAlpha = (1 - p) * 0.72;
+        ctx.strokeStyle = `rgba(${pal.core}, ${ringAlpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.8, 2.2 * (1 - p));
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Delicate secondary inner ring
+        ctx.strokeStyle = `rgba(${pal.primary}, ${(ringAlpha * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.76, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 5. Crisp expanding thin shockwave ring on roulette lock-in / reveal
+      if (cc.lockTime && t >= cc.lockTime && t < cc.lockTime + 0.62) {
+        const p = (t - cc.lockTime) / 0.62;
+        const eased = 1 - Math.pow(1 - p, 3);
+        const lockY = cc.revealed ? H * 0.43 : H * 0.40;
+        const r = 20 + eased * 210;
+        ctx.strokeStyle = `rgba(${pal.core}, ${((1 - p) * 0.78).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.8, 2 * (1 - p));
+        ctx.beginPath();
+        ctx.arc(cx, lockY, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.restore();
 
-      // Lid explosion blinding flash (0.72s -> 1.05s)
-      if (t < 1.08) {
-        const fA = Math.max(0, 1 - (t - 0.72) / 0.36);
-        ctx.fillStyle = rarity === "mythic" ? `rgba(255, 224, 150, ${(fA * 0.52).toFixed(3)})` : `rgba(255, 248, 220, ${(fA * 0.42).toFixed(3)})`;
+      // Subtle brief atmospheric lid-pop flash (0.60s -> 0.86s)
+      if (t < 0.86) {
+        const fA = Math.max(0, 1 - (t - 0.60) / 0.26);
+        ctx.fillStyle = `rgba(${pal.core}, ${(fA * 0.22).toFixed(3)})`;
         ctx.fillRect(0, 0, W, H);
       }
 
-      // Fountain of Spinning Golden Soul Coins arcing to the top-center Soul Counter!
+      // 6. Crisp Golden Soul Coins arcing smoothly out of the open chest with bright spark trails
       const coins = cc.coins || [];
       for (let i = 0; i < coins.length; i++) {
         const cn = coins[i];
-        if (cn.progress < 0 || cn.progress > 1) continue;
+        if (cn.progress < 0 || cn.progress >= 1) continue;
         const p = cn.progress;
         const inv = 1 - p;
-        // Quadratic Bezier arc from chest -> high fan -> top-center HUD Soul pill
         const x = inv * inv * cn.sx + 2 * inv * p * cn.cx + p * p * cn.tx;
         const y = inv * inv * cn.sy + 2 * inv * p * cn.cy + p * p * cn.ty;
-        const spinW = Math.max(2, Math.abs(Math.cos(t * 18 + i * 1.4)) * 9);
-        ctx.fillStyle = "rgba(245, 196, 81, 0.35)";
-        ctx.beginPath();
-        ctx.arc(x, y, 11, 0, Math.PI * 2);
-        ctx.fill();
+        const fade = p > 0.78 ? Math.max(0, (1 - p) / 0.22) : 1;
+
+        // 3-step spark wake behind each coin
+        for (let k = 1; k <= 3; k++) {
+          const tp = Math.max(0, p - k * 0.045);
+          const tinv = 1 - tp;
+          const txp = tinv * tinv * cn.sx + 2 * tinv * tp * cn.cx + tp * tp * cn.tx;
+          const typ = tinv * tinv * cn.sy + 2 * tinv * tp * cn.cy + tp * tp * cn.ty;
+          ctx.fillStyle = `rgba(245, 196, 81, ${((0.36 - k * 0.09) * fade).toFixed(3)})`;
+          ctx.fillRect(Math.round(txp - 1), Math.round(typ - 1), 2, 2);
+        }
+
+        const spinW = Math.max(2, Math.abs(Math.cos(t * 17 + i * 1.4)) * 8);
+        ctx.globalAlpha = fade;
         ctx.fillStyle = "#090C12";
-        ctx.fillRect(Math.round(x - spinW * 0.5 - 1), Math.round(y - 6), Math.round(spinW + 2), 12);
+        ctx.fillRect(Math.round(x - spinW * 0.5 - 1), Math.round(y - 5), Math.round(spinW + 2), 10);
         ctx.fillStyle = "#F5C451";
-        ctx.fillRect(Math.round(x - spinW * 0.5), Math.round(y - 5), Math.round(spinW), 10);
+        ctx.fillRect(Math.round(x - spinW * 0.5), Math.round(y - 4), Math.round(spinW), 8);
         ctx.fillStyle = "#FFF8DC";
-        ctx.fillRect(Math.round(x - spinW * 0.25), Math.round(y - 3), Math.max(1, Math.round(spinW * 0.5)), 4);
+        ctx.fillRect(Math.round(x - spinW * 0.25), Math.round(y - 3), Math.max(1, Math.round(spinW * 0.5)), 3);
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();

@@ -3355,7 +3355,7 @@ function buildRavenSprite(evolved, frame) {
   return c;
 }
 
-// Animated Pixel-Art Hollow Peddler & Flickering Merchant Cart Banner for The Hollow Market
+// Handcrafted Animated Pixel-Art Hollow Peddler & Reliquary Wagon Diorama (360x156 @ 2x integer pixel scale)
 export function drawPeddlerBanner(canvas, elapsedSec = 0) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -3363,76 +3363,236 @@ export function drawPeddlerBanner(canvas, elapsedSec = 0) {
   const H = canvas.height;
   ctx.imageSmoothingEnabled = false;
 
-  // Deep twilight sky + distant gothic spire silhouette
-  ctx.fillStyle = "#0B0F17";
+  const S = 2; // crisp 2x integer pixel scale (logical 180 x 78)
+  const lw = Math.floor(W / S);
+  const lh = Math.floor(H / S);
+  const p = (x, y, w, h, col) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x) * S, Math.round(y) * S, Math.round(w) * S, Math.round(h) * S);
+  };
+
+  // 1. Transparent background so pixel diorama floats seamlessly inside the Hollow Market scrim
+  ctx.clearRect(0, 0, W, H);
+  // Distant misty spire silhouettes (very low contrast so foreground pops)
+  p(14, 24, 10, 40, "#0E131F");
+  p(16, 16, 6, 8, "#0E131F");
+  p(18, 10, 2, 6, "#0E131F");
+  p(146, 20, 14, 44, "#0E131F");
+  p(150, 12, 6, 8, "#0E131F");
+  p(152, 7, 2, 5, "#0E131F");
+  // Pale crescent moon (upper-left sky)
+  p(12, 9, 4, 6, "#C9D4E3");
+  p(14, 10, 3, 4, "#080B12");
+  p(11, 11, 1, 2, "#E8DFCE");
+
+  // 2. Warm flickering layered lantern light pools (drawn before foreground silhouettes)
+  const flickerA = 0.88 + Math.sin(elapsedSec * 8.4) * 0.08 + Math.sin(elapsedSec * 17.7) * 0.04;
+  const flickerB = 0.90 + Math.sin(elapsedSec * 6.8 + 1.4) * 0.07 + Math.sin(elapsedSec * 14.2) * 0.03;
+  const sway = Math.round(Math.sin(elapsedSec * 2.1) * 1.4);
+
+  const l1x = (111 + sway) * S;
+  const l1y = 38 * S;
+  const g1 = ctx.createRadialGradient(l1x, l1y, 4, l1x, l1y, 128 * flickerA);
+  g1.addColorStop(0, "rgba(245, 196, 81, 0.34)");
+  g1.addColorStop(0.42, "rgba(224, 96, 62, 0.12)");
+  g1.addColorStop(1, "rgba(8, 11, 18, 0)");
+  ctx.fillStyle = g1;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#121824";
-  ctx.fillRect(0, H - 22, W, 22);
-  ctx.fillStyle = "#1B2434";
-  ctx.fillRect(0, H - 22, W, 2);
 
-  // Flickering warm lantern glow behind cart
-  const flicker = 0.85 + Math.sin(elapsedSec * 9.5) * 0.1 + Math.sin(elapsedSec * 19.3) * 0.05;
-  const lx = Math.round(W * 0.42);
-  const ly = Math.round(H * 0.46);
-  const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, 115 * flicker);
-  grad.addColorStop(0, "rgba(245, 196, 81, 0.34)");
-  grad.addColorStop(0.55, "rgba(224, 62, 79, 0.10)");
-  grad.addColorStop(1, "rgba(11, 15, 23, 0)");
-  ctx.fillStyle = grad;
+  const l2x = 124 * S;
+  const l2y = 53 * S;
+  const g2 = ctx.createRadialGradient(l2x, l2y, 2, l2x, l2y, 74 * flickerB);
+  g2.addColorStop(0, "rgba(255, 214, 120, 0.28)");
+  g2.addColorStop(0.55, "rgba(94, 234, 212, 0.06)");
+  g2.addColorStop(1, "rgba(8, 11, 18, 0)");
+  ctx.fillStyle = g2;
   ctx.fillRect(0, 0, W, H);
 
-  const px = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-  const cx = Math.round(W * 0.5);
-  const groundY = H - 22;
-
-  // Gothic Merchant Cart (wooden canopy, iron wheels, hanging lantern)
-  px(cx - 88, groundY - 46, 118, 34, "#090C12");
-  px(cx - 84, groundY - 42, 110, 26, "#211C28");
-  px(cx - 84, groundY - 42, 110, 4, "#3A2F45");
-  // Arched tattered awning
-  px(cx - 94, groundY - 64, 130, 16, "#090C12");
-  px(cx - 90, groundY - 60, 122, 10, "#4E1724");
-  for (let i = 0; i < 8; i++) {
-    px(cx - 90 + i * 16, groundY - 50, 10, 4, i % 2 === 0 ? "#E03E4F" : "#7A1F2D");
+  // 3. Cobblestone sanctuary floor + warm reflected highlights
+  const gY = 64;
+  p(0, gY, lw, lh - gY, "#0F1420");
+  p(0, gY, lw, 1, "#1D2638");
+  const stones = [
+    [10, 66, 12, 3, "#151D2C"], [26, 68, 14, 3, "#141B29"], [44, 66, 16, 3, "#192233"],
+    [64, 69, 13, 3, "#151D2C"], [82, 66, 15, 3, "#1C2434"], [101, 68, 18, 3, "#262834"],
+    [122, 66, 16, 3, "#2A2B36"], [142, 69, 14, 3, "#182030"], [160, 66, 12, 3, "#141B29"],
+    [32, 72, 18, 3, "#131926"], [74, 73, 20, 3, "#171E2C"], [108, 72, 22, 3, "#21222E"],
+  ];
+  for (let i = 0; i < stones.length; i++) {
+    const [sx, sy, sw, sh, sc] = stones[i];
+    p(sx, sy, sw, sh, sc);
   }
-  // Wooden posts & iron wheels
-  px(cx - 86, groundY - 52, 4, 34, "#4A3A32");
-  px(cx + 22, groundY - 52, 4, 34, "#4A3A32");
-  for (const wx of [cx - 66, cx + 4]) {
-    px(wx - 10, groundY - 18, 20, 20, "#090C12");
-    px(wx - 7, groundY - 15, 14, 14, "#384457");
-    px(wx - 3, groundY - 11, 6, 6, "#090C12");
-  }
-  // Hanging swaying brass lantern on cart pole
-  const sway = Math.round(Math.sin(elapsedSec * 2.6) * 2);
-  px(cx - 44 + sway, groundY - 50, 2, 10, "#9E7422");
-  px(cx - 48 + sway, groundY - 40, 10, 12, "#090C12");
-  px(cx - 46 + sway, groundY - 38, 6, 8, "#F5C451");
-  px(cx - 45 + sway, groundY - 36, 4, 4, "#FFFFFF");
+  // Warm amber cobble reflections under lanterns
+  p(103, 65, 16, 1, "rgba(245, 196, 81, 0.28)");
+  p(116, 67, 14, 1, "rgba(245, 196, 81, 0.22)");
 
-  // Hunched Lantern-Draped Hollow Peddler beside cart
-  const bob = Math.round(Math.sin(elapsedSec * 2.4) * 1);
-  const hx = cx + 48;
-  px(hx - 14, groundY - 36 + bob, 28, 36 - bob, "#090C12");
-  px(hx - 11, groundY - 33 + bob, 22, 31 - bob, "#1B2331");
-  px(hx - 13, groundY - 44 + bob, 26, 12, "#090C12");
-  px(hx - 10, groundY - 42 + bob, 20, 8, "#283548"); // wide hood
-  px(hx - 6, groundY - 36 + bob, 12, 6, "#090C12");
-  // Glowing golden merchant eyes
-  px(hx - 4, groundY - 34 + bob, 3, 2, "#F5C451");
-  px(hx + 2, groundY - 34 + bob, 3, 2, "#F5C451");
-  // Bone staff
-  px(hx + 16, groundY - 46, 3, 46, "#C9BFB0");
-  px(hx + 14, groundY - 50, 7, 6, "#5EEAD4");
+  // Ground drop shadow under wagon & Peddler
+  p(22, gY, 88, 3, "#06080E");
+  p(122, gY, 34, 3, "#06080E");
 
-  // Drifting embers / ash motes across the banner
-  for (let i = 0; i < 16; i++) {
-    const mx = ((i * 53 + elapsedSec * (14 + (i % 4) * 5)) % (W + 16)) - 8;
-    const my = H - ((i * 29 + elapsedSec * (11 + (i % 3) * 4)) % (H + 8));
-    ctx.fillStyle = i % 3 === 0 ? "rgba(245, 196, 81, 0.55)" : "rgba(242, 234, 216, 0.28)";
-    ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+  // 4. Reliquary Caravan / Wagon (x: 20..108)
+  // Iron stovepipe chimney on rear roof
+  p(30, 14, 6, 14, "#07090F");
+  p(31, 15, 4, 12, "#2B3444");
+  p(32, 15, 1, 12, "#475569");
+  p(29, 13, 8, 2, "#07090F");
+  p(30, 14, 6, 1, "#52627A");
+
+  // Chimney smoke / rising ember puffs
+  for (let i = 0; i < 6; i++) {
+    const prog = ((elapsedSec * 0.55 + i * 0.17) % 1);
+    const sx = 32 + Math.sin(prog * 5 + i) * 3 + prog * 6;
+    const sy = 12 - prog * 11;
+    const alpha = Math.sin(prog * Math.PI) * 0.42;
+    ctx.fillStyle = i % 2 === 0 ? `rgba(170, 182, 202, ${alpha.toFixed(3)})` : `rgba(245, 196, 81, ${(alpha * 0.9).toFixed(3)})`;
+    ctx.fillRect(Math.round(sx) * S, Math.round(sy) * S, (prog > 0.5 ? 2 : 1) * S, (prog > 0.5 ? 2 : 1) * S);
   }
+
+  // Wagon outer silhouette & dark timber hull
+  p(22, 27, 84, 32, "#07090F");
+  p(24, 29, 80, 28, "#1A1622");
+  // Plank grooves & brass studs
+  p(24, 48, 80, 9, "#251E2E");
+  p(24, 48, 80, 1, "#44364F");
+  p(24, 52, 80, 1, "#14101A");
+  p(24, 55, 80, 1, "#14101A");
+  for (let bx = 28; bx <= 100; bx += 14) {
+    p(bx, 50, 1, 1, "#C99A3B");
+    p(bx, 54, 1, 1, "#C99A3B");
+  }
+
+  // Open glowing interior shelf window inside the wagon
+  p(30, 34, 68, 13, "#0B0D15");
+  p(31, 41, 66, 1, "#35293D"); // wooden mid shelf
+  // Glowing wares on shelves: teal vials, gold chalice, crimson candles, bone skulls
+  // Top shelf
+  p(35, 36, 3, 5, "#5EEAD4"); p(36, 35, 1, 1, "#D8FFF8"); // elixir vial 1
+  p(40, 37, 2, 4, "#38BDF8"); // elixir vial 2
+  p(49, 36, 4, 5, "#E8DFCE"); p(50, 38, 1, 1, "#0B0D15"); p(52, 38, 1, 1, "#0B0D15"); // miniature skull
+  p(61, 36, 5, 3, "#F5C451"); p(63, 39, 1, 2, "#C99A3B"); p(62, 40, 3, 1, "#F5C451"); // golden chalice
+  p(74, 37, 2, 4, "#F2EAD8"); p(74, 35, 2, 2, "#F5C451"); // flickering candle
+  p(82, 36, 4, 5, "#A855F7"); p(83, 37, 2, 2, "#E9D5FF"); // cursed relic orb
+  p(91, 37, 3, 4, "#E03E4F"); // crimson phial
+  // Bottom counter shelf
+  p(34, 43, 8, 4, "#3F2F28"); p(37, 44, 2, 1, "#F5C451"); // mini coffer
+  p(48, 43, 3, 4, "#E03E4F"); p(52, 44, 3, 3, "#5EEAD4"); // jars
+  p(64, 43, 10, 4, "#2B2235"); p(66, 42, 6, 1, "#F5C451"); // grimoire stack
+  p(84, 43, 5, 4, "#E8DFCE"); p(85, 44, 1, 1, "#E03E4F"); p(87, 44, 1, 1, "#E03E4F"); // crimson-eyed skull
+
+  // Vertical timber posts flanking the bay
+  p(26, 32, 4, 25, "#3A2C2A");
+  p(27, 32, 1, 25, "#59433E");
+  p(98, 32, 4, 25, "#3A2C2A");
+  p(99, 32, 1, 25, "#59433E");
+
+  // Arched gothic roof & crimson-burgundy tattered awning with scalloped drape
+  p(20, 21, 88, 11, "#07090F");
+  p(24, 19, 80, 4, "#07090F");
+  p(25, 20, 78, 3, "#2B2236");
+  p(22, 22, 84, 9, "#5E1624");
+  p(23, 23, 82, 3, "#8C2034");
+  // Gold awning stripe & scalloped tassels
+  for (let ax = 22; ax <= 98; ax += 10) {
+    p(ax, 23, 5, 7, "#7A1B2C");
+    p(ax + 1, 23, 3, 2, "#B82B42");
+    p(ax, 31, 6, 3, "#07090F");
+    p(ax + 1, 31, 4, 2, (ax / 10) % 2 === 0 ? "#E03E4F" : "#8F2032");
+    p(ax + 2, 33, 2, 1, "#D4A43C");
+  }
+  p(22, 29, 84, 1, "#C99A3B"); // gold trim band
+
+  // Dangling charm trinkets under awning
+  p(55, 33, 1, 4, "#94A3B8"); p(54, 37, 3, 2, "#F5C451");
+  p(79, 33, 1, 5, "#94A3B8"); p(78, 38, 3, 2, "#5EEAD4");
+
+  // Spoked iron-rimmed wagon wheels
+  for (const wx of [35, 92]) {
+    p(wx - 7, gY - 12, 14, 14, "#07090F");
+    p(wx - 6, gY - 11, 12, 12, "#2E3748");
+    p(wx - 4, gY - 9, 8, 8, "#0A0E16");
+    // Cross spokes + brass hub
+    p(wx - 1, gY - 10, 2, 10, "#4B5970");
+    p(wx - 5, gY - 6, 10, 2, "#4B5970");
+    p(wx - 1, gY - 6, 2, 2, "#F5C451");
+  }
+
+  // Wrought-iron lantern crook & swaying brass lantern #1 (front corner of wagon)
+  p(104, 26, 8, 2, "#07090F");
+  p(105, 27, 7, 1, "#52627A");
+  p(111, 27, 1, 3, "#52627A");
+  const lx = 111 + sway;
+  p(lx, 30, 1, 4, "#B8892D"); // chain
+  p(lx - 3, 34, 7, 9, "#07090F");
+  p(lx - 2, 34, 5, 1, "#C99A3B");
+  p(lx - 2, 42, 5, 1, "#C99A3B");
+  p(lx - 2, 35, 5, 7, "#F5C451");
+  p(lx - 1, 36, 3, 4, "#FFF9E2");
+
+  // 5. Timber Counter Crate + Brass Scale & Counter Lantern #2 (between wagon & Peddler)
+  p(114, 53, 19, 12, "#07090F");
+  p(115, 54, 17, 10, "#2A2029");
+  p(115, 54, 17, 2, "#4A3844");
+  p(115, 58, 17, 1, "#19131A");
+  // Counter Lantern #2
+  p(122, 48, 5, 6, "#07090F");
+  p(123, 49, 3, 4, "#F5C451");
+  p(124, 50, 1, 2, "#FFFFFF");
+  // Tiny brass scale on counter
+  p(118, 49, 1, 5, "#C99A3B");
+  p(116, 49, 5, 1, "#F5C451");
+  p(116, 51, 2, 1, "#D4A43C");
+  p(119, 51, 2, 1, "#D4A43C");
+
+  // 6. Hunched Hooded Hollow Peddler (x: 130..158)
+  const bob = Math.round(Math.sin(elapsedSec * 2.2) * 1);
+  const blink = (elapsedSec % 4.6) > 4.45;
+  const px0 = 139;
+  // Flowing tattered cloak & shoulder mantle
+  p(px0 - 11, 38 + bob, 22, 27 - bob, "#07090F");
+  p(px0 - 9, 40 + bob, 18, 24 - bob, "#171F2E");
+  p(px0 - 8, 40 + bob, 6, 22 - bob, "#232F44"); // lantern-lit left fold
+  p(px0 - 10, 42 + bob, 20, 7, "#28344B"); // shoulder mantle
+  p(px0 - 10, 48 + bob, 20, 1, "#6E1928"); // crimson mantle trim
+  p(px0 - 7, 63, 14, 2, "#0F1521"); // tattered hem
+
+  // Deep pointed gothic cowl / hood
+  p(px0 - 10, 29 + bob, 19, 13, "#07090F");
+  p(px0 - 7, 26 + bob, 13, 5, "#07090F");
+  p(px0 - 5, 24 + bob, 8, 3, "#07090F");
+  p(px0 - 8, 30 + bob, 15, 10, "#1E293B");
+  p(px0 - 6, 27 + bob, 11, 4, "#2B3A52");
+  p(px0 - 4, 25 + bob, 6, 2, "#394B66");
+  // Dark shadowed face alcove inside hood
+  p(px0 - 7, 33 + bob, 10, 7, "#07090F");
+  // Pale glowing merchant eyes peering toward the counter
+  if (!blink) {
+    p(px0 - 6, 35 + bob, 2, 2, "#F5C451");
+    p(px0 - 6, 35 + bob, 1, 1, "#FFF9E2");
+    p(px0 - 2, 35 + bob, 2, 2, "#F5C451");
+    p(px0 - 2, 35 + bob, 1, 1, "#FFF9E2");
+  }
+  // Pale bony hands resting forward on the counter edge
+  p(px0 - 12, 51 + bob, 4, 3, "#07090F");
+  p(px0 - 11, 52 + bob, 3, 2, "#D9CEBC");
+  p(px0 - 8, 52 + bob, 3, 2, "#C2B6A4");
+
+  // Bone-tipped walking staff leaning beside Peddler with glowing teal finial
+  p(px0 + 11, 28, 3, 37, "#07090F");
+  p(px0 + 12, 29, 1, 35, "#D9CEBC");
+  p(px0 + 10, 24, 5, 5, "#07090F");
+  p(px0 + 11, 25, 3, 3, "#5EEAD4");
+  p(px0 + 12, 25, 1, 1, "#FFFFFF");
+  p(px0 + 13, 31, 2, 5, "#B82B42"); // crimson cloth strip
+
+  // 7. Drifting embers & subtle lantern motes
+  for (let i = 0; i < 18; i++) {
+    const mx = ((i * 23 + elapsedSec * (5 + (i % 4) * 2.5)) % (lw + 8)) - 4;
+    const my = lh - ((i * 17 + elapsedSec * (6 + (i % 3) * 2)) % (lh + 6));
+    ctx.fillStyle = i % 3 === 0 ? "rgba(245, 196, 81, 0.58)" : "rgba(242, 234, 216, 0.25)";
+    ctx.fillRect(Math.round(mx) * S, Math.round(my) * S, S, S);
+  }
+
+  // 8. Smooth feathered edge dissolution is handled via CSS radial mask on .market-diorama
 }
 
 // ---------------------------------------------------------------------------

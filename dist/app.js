@@ -161,7 +161,7 @@ const grimoireRerollWrapEl = document.getElementById("grimoireRerollWrap");
 const btnLevelReroll = document.getElementById("btnLevelReroll");
 const rerollCountEl = document.getElementById("rerollCount");
 
-// Casino / Roulette Chest Reveal Modal
+// Atmospheric Reliquary Chest Cinematic & Borderless Floating Reveal
 const chestOverlay = document.getElementById("chestOverlay");
 const casinoChestWrapEl = document.getElementById("casinoChestWrap");
 const casinoChestImgEl = document.getElementById("casinoChestImg");
@@ -169,39 +169,47 @@ const casinoReelWrapEl = document.getElementById("casinoReelWrap");
 const casinoReelLabelEl = document.getElementById("casinoReelLabel");
 const casinoReelTrackEl = document.getElementById("casinoReelTrack");
 const casinoSkipHintEl = document.getElementById("casinoSkipHint");
-const chestCardEl = document.getElementById("chestCard");
-const chestJackpotBannerEl = document.getElementById("chestJackpotBanner");
-const chestRarityPillEl = document.getElementById("chestRarityPill");
-const chestHeadingEl = document.getElementById("chestHeading");
-const chestSoulsSubEl = document.getElementById("chestSoulsSub");
-const chestIconFrameEl = document.getElementById("chestIconFrame");
+const chestRevealEl = document.getElementById("chestReveal");
+const chestEyebrowEl = document.getElementById("chestEyebrow");
+const chestSubRarityEl = document.getElementById("chestSubRarity");
+const chestIconHaloEl = document.getElementById("chestIconHalo");
 const chestRelicIconEl = document.getElementById("chestRelicIcon");
 const chestRelicNameEl = document.getElementById("chestRelicName");
-const chestRelicHookEl = document.getElementById("chestRelicHook");
-const chestRelicDescEl = document.getElementById("chestRelicDesc");
-const chestJackpotDetailEl = document.getElementById("chestJackpotDetail");
+const chestFiligreeEl = document.getElementById("chestFiligree");
+const chestRelicStatEl = document.getElementById("chestRelicStat");
+const chestRelicNextEl = document.getElementById("chestRelicNext");
+const chestPayoutStripEl = document.getElementById("chestPayoutStrip");
 const btnClaimChest = document.getElementById("btnClaimChest");
 
-// Hollow Market Shopkeeper Modal
+// Hollow Market Full-Screen Sanctuary
 const shopOverlay = document.getElementById("shopOverlay");
 const peddlerCanvas = document.getElementById("peddlerCanvas");
 const peddlerQuipEl = document.getElementById("peddlerQuip");
-const shopSoulsEl = document.getElementById("shopSouls");
-const shopHpStatEl = document.getElementById("shopHpStat");
-const shopRelicStatEl = document.getElementById("shopRelicStat");
+const shopFiligreeEl = document.getElementById("shopFiligree");
+const shopTelemetryEl = document.getElementById("shopTelemetry");
 const shopLoopBadgeEl = document.getElementById("shopLoopBadge");
 const shopRelicGridEl = document.getElementById("shopRelicGrid");
 const shopCursedSlotEl = document.getElementById("shopCursedSlot");
 const btnShopHeal = document.getElementById("btnShopHeal");
+const shopHealIcoEl = document.getElementById("shopHealIco");
 const shopHealPriceEl = document.getElementById("shopHealPrice");
 const btnShopWhetstone = document.getElementById("btnShopWhetstone");
+const shopWhetstoneIcoEl = document.getElementById("shopWhetstoneIco");
 const shopWhetstoneDescEl = document.getElementById("shopWhetstoneDesc");
 const shopWhetstonePriceEl = document.getElementById("shopWhetstonePrice");
 const btnShopReroll = document.getElementById("btnShopReroll");
+const shopRerollIcoEl = document.getElementById("shopRerollIco");
 const shopRerollPriceEl = document.getElementById("shopRerollPrice");
 const shopFeedbackEl = document.getElementById("shopFeedback");
 const btnShopDescend = document.getElementById("btnShopDescend");
+const shopDescendLabelEl = document.getElementById("shopDescendLabel");
 const btnShopRetire = document.getElementById("btnShopRetire");
+
+if (chestFiligreeEl) chestFiligreeEl.innerHTML = filigreeDivider(180);
+if (shopFiligreeEl) shopFiligreeEl.innerHTML = filigreeDivider(200);
+if (shopHealIcoEl) shopHealIcoEl.innerHTML = statIcon("heart", { size: 13 });
+if (shopWhetstoneIcoEl) shopWhetstoneIcoEl.innerHTML = statIcon("sword", { size: 13 });
+if (shopRerollIcoEl) shopRerollIcoEl.innerHTML = statIcon("shuffle", { size: 13 });
 
 const pauseOverlay = document.getElementById("pauseOverlay");
 const pauseFiligreeEl = document.getElementById("pauseFiligree");
@@ -861,7 +869,38 @@ function triggerDenyShake(el, msg = "") {
   if (msg) shopFeedbackEl.textContent = msg;
 }
 
-// --- High-Octane Casino / Roulette Chest Reveal Cinematic (~3.4s, skippable after 0.6s) ---
+// Enhance concise relic stat strings with crisp inline SVG stat icons (single-pass, zero double-icons)
+function formatRelicStatHtml(text, iconSize = 12) {
+  if (!text) return "";
+  const escaped = String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return escaped.replace(
+    /\b(Armor|Area|Crit DMG|Crit|Max HP|HP|Weapon DMG|DMG|Haste|Dash CD|Souls)\b|✦/g,
+    (match) => {
+      switch (match) {
+        case "Armor": return statIcon("shield", { size: iconSize });
+        case "Area": return statIcon("target", { size: iconSize });
+        case "Crit DMG": return `${statIcon("star", { size: iconSize })} Crit DMG`;
+        case "Crit": return `${statIcon("star", { size: iconSize })} Crit`;
+        case "Max HP": return `${statIcon("heart", { size: iconSize })} Max HP`;
+        case "HP": return `${statIcon("heart", { size: iconSize })} HP`;
+        case "Weapon DMG": return `${statIcon("sword", { size: iconSize })} DMG`;
+        case "DMG": return `${statIcon("sword", { size: iconSize })} DMG`;
+        case "Haste": return `${statIcon("hourglass", { size: iconSize })} Haste`;
+        case "Dash CD": return `${statIcon("dodge", { size: iconSize })} Dash CD`;
+        case "Souls": return `${statIcon("soul", { size: iconSize })} Souls`;
+        case "✦": return statIcon("soul", { size: iconSize });
+        default: return match;
+      }
+    }
+  );
+}
+
+let lastShopPurchasedKey = "";
+
+// --- Atmospheric Reliquary Chest Cinematic (~2.4s, skippable via Space/Click) ---
 function openChestModal(pc) {
   hideTooltip();
   const relic = pc.relic;
@@ -869,7 +908,7 @@ function openChestModal(pc) {
   const tier = pc.tier || "standard";
   const chestSet = atlas.chestUrls[tier] || atlas.chestUrls.standard;
 
-  // Build 22-slot horizontal roulette strip with winner cleanly placed at slot 18!
+  // Build 23-slot borderless horizontal roulette strip with winner placed at slot 18
   const nonMythic = RELIC_DEFS.filter((r) => r.rarity !== "mythic");
   const reelPool = rarity === "mythic" ? RELIC_DEFS : nonMythic;
   const slots = [];
@@ -885,64 +924,76 @@ function openChestModal(pc) {
 
   casinoReelTrackEl.innerHTML = slots.map((s) => `
     <div class="reel-slot ${s.rarity} ${s.isWinner ? "winner-slot" : ""}">
-      <img class="px-icon" src="${atlas.iconUrls[s.id] || atlas.iconUrls.ui_chest}" alt="" />
+      <div class="reel-icon-glow">
+        <img class="px-icon" src="${atlas.iconUrls[s.id] || atlas.iconUrls.ui_chest}" alt="" />
+      </div>
       <span>${s.name}</span>
     </div>
   `).join("");
   casinoReelTrackEl.style.transform = "translateX(0px)";
 
-  // Populate Prize Showcase Card (revealed at Stage 4 or on skip — zero filler tags, exact stack math!)
+  // Populate Borderless Floating Relic Reveal (zero boxed modal, zero duplicate "DOUBLE BLESSING")
   const nextCount = pc.nextCount || (relic ? ((core.sim.ext?.relicCounts?.[relic.id] || 0) + 1) : 1);
   const stackInfo = relic ? getRelicStackSummary(relic.id, nextCount) : null;
-  chestCardEl.className = `gothic-modal chest-modal ${rarity}`;
-  chestJackpotBannerEl.classList.toggle("visible", Boolean(pc.jackpot));
-  chestRarityPillEl.className = `rarity-pill ${rarity}`;
-  chestRarityPillEl.textContent = relic
-    ? (rarity === "mythic" ? "✦ BOSS MYTHIC RELIC ✦" : rarity === "cursed" ? "☽ CURSED RELIC ☾" : rarity === "rare" ? "★ RARE RELIC ★" : "COMMON RELIC")
+  const rarityLabel = relic
+    ? (rarity === "mythic" ? "BOSS MYTHIC" : rarity === "cursed" ? "CURSED RELIC" : rarity === "rare" ? "RARE RELIC" : "COMMON RELIC")
     : "SOUL TREASURY";
-  chestHeadingEl.textContent = relic
-    ? (rarity === "mythic" ? "SOVEREIGN'S SPOIL" : pc.jackpot ? "DOUBLE BLESSING!" : nextCount > 1 ? `STACK ×${nextCount} UNSEALED` : "RELIC UNSEALED")
-    : "SOUL CACHE";
-  chestSoulsSubEl.textContent = pc.soulsGained > 0 ? `+${pc.soulsGained} ✦ Bonus Souls` : (pc.costPaid ? `Opened for ${pc.costPaid} ✦` : "Boss Reward");
-  chestIconFrameEl.className = `chest-icon-frame ${rarity}`;
+
+  if (pc.jackpot) {
+    chestEyebrowEl.className = "chest-eyebrow jackpot";
+    chestEyebrowEl.textContent = "★ DOUBLE BLESSING";
+    chestSubRarityEl.textContent = rarityLabel;
+  } else {
+    chestEyebrowEl.className = `chest-eyebrow ${rarity}`;
+    chestEyebrowEl.textContent = rarityLabel;
+    chestSubRarityEl.textContent = "";
+  }
+
+  chestIconHaloEl.className = `chest-icon-halo ${rarity}`;
   chestRelicIconEl.src = relic ? (atlas.iconUrls[relic.id] || atlas.iconUrls.ui_chest) : atlas.iconUrls.ui_soul;
-  chestRelicNameEl.textContent = relic ? (nextCount > 1 ? `${relic.name} ×${nextCount}` : relic.name) : "Soul Cache";
-  chestRelicHookEl.textContent = stackInfo ? stackInfo.current : "Bonus Souls claimed.";
-  chestRelicDescEl.textContent = relic && nextCount > 1 ? stackInfo.next : "";
+  chestRelicNameEl.textContent = relic
+    ? (nextCount > 1 ? `${relic.name} ×${nextCount}` : relic.name)
+    : "SOUL CACHE";
+  chestRelicStatEl.innerHTML = stackInfo
+    ? formatRelicStatHtml(stackInfo.current, 14)
+    : formatRelicStatHtml("Bonus Souls claimed.", 14);
+  chestRelicNextEl.textContent = relic && nextCount > 1 && stackInfo?.next ? stackInfo.next : "";
+
+  // Clean muted-gold inline payout strip (zero yellow boxes!)
+  const payouts = [];
+  if (pc.soulsGained > 0) {
+    payouts.push(`<span class="payout-item">${statIcon("soul", { size: 13 })}<span>+${pc.soulsGained}</span></span>`);
+  }
   if (pc.jackpot && pc.jackpotWeapon) {
     const wName = GOTHIC_WEAPONS[pc.jackpotWeapon.id]?.name || pc.jackpotWeapon.id;
-    chestJackpotDetailEl.textContent = `BONUS UPGRADE: ${wName} LV. ${pc.jackpotWeapon.fromLevel} → ${pc.jackpotWeapon.toLevel}!`;
-    chestJackpotDetailEl.classList.add("visible");
-  } else if (pc.jackpot) {
-    chestJackpotDetailEl.textContent = "BONUS JACKPOT SOUL FOUNTAIN!";
-    chestJackpotDetailEl.classList.add("visible");
-  } else {
-    chestJackpotDetailEl.classList.remove("visible");
+    payouts.push(`<span class="payout-item">${statIcon("crown", { size: 13 })}<span>${wName} ${pc.jackpotWeapon.fromLevel} &rarr; ${pc.jackpotWeapon.toLevel}</span></span>`);
   }
+  chestPayoutStripEl.innerHTML = payouts.join('<span class="payout-sep">&middot;</span>');
 
   // Stage 1 setup: closed shaking chest
   casinoChestImgEl.src = chestSet.closed;
   casinoChestWrapEl.style.display = "flex";
-  casinoChestWrapEl.className = "casino-chest-wrap shaking";
+  casinoChestWrapEl.className = "reliquary-chest-wrap shaking";
   casinoReelWrapEl.classList.remove("visible");
+  chestRevealEl.classList.remove("revealed");
   casinoSkipHintEl.style.display = "block";
 
-  // Build spinning golden coin fountain trajectories toward #soulReadout
-  const soulRect = soulReadoutEl.getBoundingClientRect();
-  const tx = soulRect.width > 0 ? soulRect.left + soulRect.width * 0.5 : window.innerWidth * 0.56;
-  const ty = soulRect.height > 0 ? soulRect.top + soulRect.height * 0.5 : 44;
+  // Celebratory golden Soul coin arcs rising gracefully out of the open chest
   const sx = window.innerWidth * 0.5;
-  const sy = window.innerHeight * 0.44;
-  const coinCount = pc.jackpot ? 18 : 12;
+  const sy = window.innerHeight * 0.54;
+  const coinCount = pc.jackpot ? 16 : 11;
   const coins = [];
   for (let i = 0; i < coinCount; i++) {
+    const spreadX = (Math.random() - 0.5) * 340;
+    const peakY = sy - 110 - Math.random() * 145;
     coins.push({
       sx, sy,
-      cx: sx + (Math.random() - 0.5) * 380,
-      cy: sy - 90 - Math.random() * 140,
-      tx, ty,
-      delay: 0.78 + i * 0.065,
-      dur: 0.56,
+      cx: sx + spreadX * 0.55,
+      cy: peakY,
+      tx: sx + spreadX * 1.15,
+      ty: sy + 55 + Math.random() * 45,
+      delay: 0.62 + i * 0.055,
+      dur: 0.72,
       progress: -1,
       arrived: false,
     });
@@ -954,9 +1005,10 @@ function openChestModal(pc) {
     rarity,
     jackpot: Boolean(pc.jackpot),
     elapsed: 0,
-    stage: 1, // 1: Shake -> 2: Boom & Coins -> 3: Roulette -> 4: Revealed
+    stage: 1, // 1: Shake -> 2: Lid Pop & Coins -> 3: Roulette -> 4: Floating Reveal
     lastTickStep: -1,
     lastReelSlot: -1,
+    lockTime: 0,
     winIdx,
     coins,
     displayedSouls: pc.prevSouls ?? Math.max(0, (core.sim.ext?.souls || 0) - pc.soulsGained),
@@ -966,6 +1018,7 @@ function openChestModal(pc) {
 
   pressed.clear();
   resetTouchJoystick();
+  document.body.classList.add("chest-active");
   chestOverlay.classList.add("visible");
 }
 
@@ -974,12 +1027,13 @@ function revealChestCardNow() {
   const cc = chestCinematic;
   cc.revealed = true;
   cc.stage = 4;
-  cc.elapsed = Math.max(cc.elapsed, 2.7);
+  cc.elapsed = Math.max(cc.elapsed, 2.4);
+  if (!cc.lockTime) cc.lockTime = cc.elapsed;
   const chestSet = atlas.chestUrls[cc.tier] || atlas.chestUrls.standard;
   casinoChestImgEl.src = chestSet.open;
   casinoChestWrapEl.style.display = "none";
   casinoReelWrapEl.classList.remove("visible");
-  chestCardEl.classList.add("revealed");
+  chestRevealEl.classList.add("revealed");
   casinoSkipHintEl.style.display = "none";
   if (core.sim.ext) hudSoulsEl.textContent = String(core.sim.ext.souls);
   audio.playJackpot(cc.rarity, cc.jackpot);
@@ -991,27 +1045,26 @@ function stepChestCinematic(dt) {
   cc.elapsed += dt;
   const t = cc.elapsed;
 
-  // Stage 1 (0.0s - 0.75s): Accelerating tremble + ratchet drumroll ticks
-  if (t < 0.75) {
-    const tickStep = Math.floor(t * (7 + t * 14));
+  // Stage 1 (0.0s - 0.60s): Accelerating tremble + ratchet ticks
+  if (t < 0.60) {
+    const tickStep = Math.floor(t * (7 + t * 15));
     if (tickStep > cc.lastTickStep) {
       cc.lastTickStep = tickStep;
-      audio.playCasinoTick(0.85 + t * 0.75);
+      audio.playCasinoTick(0.85 + t * 0.85);
     }
     return;
   }
 
-  // Stage 2 (0.75s): LID EXPLOSION + God-rays + Coin fountain launch!
+  // Stage 2 (0.60s): Lid Pop + Cathedral Light Shaft + Shockwave Ring + Gold Coin Arcs
   if (cc.stage < 2) {
     cc.stage = 2;
     const chestSet = atlas.chestUrls[cc.tier] || atlas.chestUrls.standard;
     casinoChestImgEl.src = chestSet.open;
-    casinoChestWrapEl.className = "casino-chest-wrap burst";
+    casinoChestWrapEl.className = "reliquary-chest-wrap burst";
     audio.playChestBoom(cc.rarity);
   }
 
-  // Animate flying golden coins & live HUD Soul counter tick-up!
-  let arrivedCount = 0;
+  // Animate arcing golden Soul coins
   for (let i = 0; i < cc.coins.length; i++) {
     const cn = cc.coins[i];
     if (t >= cn.delay) {
@@ -1019,29 +1072,23 @@ function stepChestCinematic(dt) {
       if (cn.progress >= 1 && !cn.arrived) {
         cn.arrived = true;
         audio.playCoinClink();
-        soulReadoutEl.classList.add("pulse");
-        soulPulseTimer = 0.14;
       }
-      if (cn.arrived) arrivedCount++;
     }
   }
-  if (!cc.revealed && cc.coins.length > 0) {
-    const frac = arrivedCount / cc.coins.length;
-    const liveVal = Math.round(cc.displayedSouls + (cc.targetSouls - cc.displayedSouls) * frac);
-    hudSoulsEl.textContent = String(liveVal);
-  }
 
-  // Stage 3 (1.10s - 2.65s): High-octane Horizontal Gilded Relic Roulette Reel!
-  if (t >= 1.08 && cc.stage < 3) {
+  // Stage 3 (0.80s - 2.15s): Borderless Feathered Horizontal Roulette Reel
+  if (t >= 0.80 && cc.stage < 3) {
     cc.stage = 3;
     if (cc.pc.relic) {
       casinoChestWrapEl.classList.add("compact");
       casinoReelWrapEl.classList.add("visible");
       casinoReelLabelEl.textContent = cc.rarity === "mythic"
-        ? "✦ SOVEREIGN MYTHIC ✦"
+        ? "BOSS MYTHIC"
         : cc.rarity === "rare"
-        ? "★ RARE RELIC ★"
-        : "UNSEALING...";
+        ? "RARE RELIQUARY"
+        : cc.rarity === "cursed"
+        ? "CURSED RELIQUARY"
+        : "UNSEALING RELIQUARY";
     } else {
       revealChestCardNow();
       return;
@@ -1049,13 +1096,12 @@ function stepChestCinematic(dt) {
   }
 
   if (cc.stage === 3 && !cc.revealed) {
-    const reelDur = 1.55;
-    const u = Math.max(0, Math.min(1, (t - 1.08) / reelDur));
-    // Smooth casino quartic ease-out deceleration (fast blur -> dramatic near-miss slow -> SLAM!)
+    const reelDur = 1.35;
+    const u = Math.max(0, Math.min(1, (t - 0.80) / reelDur));
     const eased = 1 - Math.pow(1 - u, 4);
-    const slotW = 86; // 78px slot + 8px gap
-    const winCenter = cc.winIdx * slotW + 39;
-    const winW = casinoReelWrapEl.querySelector(".casino-reel-window")?.clientWidth || 540;
+    const slotW = 94; // 82px slot + 12px gap
+    const winCenter = cc.winIdx * slotW + 41;
+    const winW = casinoReelWrapEl.querySelector(".reliquary-reel-window")?.clientWidth || 640;
     const targetX = -(winCenter - winW * 0.5);
     const curX = targetX * eased;
     casinoReelTrackEl.style.transform = `translateX(${curX.toFixed(1)}px)`;
@@ -1067,9 +1113,10 @@ function stepChestCinematic(dt) {
     }
 
     if (u >= 1) {
+      if (!cc.lockTime) cc.lockTime = t;
       const winnerSlot = casinoReelTrackEl.querySelector(".winner-slot");
       if (winnerSlot) winnerSlot.classList.add("winner");
-      if (t >= 2.82) revealChestCardNow();
+      if (t >= 2.40) revealChestCardNow();
     }
   }
 }
@@ -1077,8 +1124,7 @@ function stepChestCinematic(dt) {
 function skipOrClaimChest() {
   if (!chestCinematic) return;
   if (!chestCinematic.revealed) {
-    // Allow instant skip after 0.6s
-    if (chestCinematic.elapsed >= 0.6) {
+    if (chestCinematic.elapsed >= 0.45) {
       revealChestCardNow();
     }
     return;
@@ -1090,8 +1136,9 @@ function claimChest() {
   if (!core.sim.ext?.pendingChest) return;
   const res = core.claimPendingChest();
   chestCinematic = null;
+  document.body.classList.remove("chest-active");
   chestOverlay.classList.remove("visible");
-  chestCardEl.classList.remove("revealed");
+  chestRevealEl.classList.remove("revealed");
   casinoReelWrapEl.classList.remove("visible");
   if (res?.granted) {
     discoverRelic(res.granted.id);
@@ -1099,7 +1146,7 @@ function claimChest() {
   }
   if (res?.jackpotWeapon) {
     const wName = GOTHIC_WEAPONS[res.jackpotWeapon.id]?.name || res.jackpotWeapon.id;
-    showRibbon("DOUBLE BLESSING JACKPOT!", `${wName} upgraded to Lv. ${res.jackpotWeapon.toLevel}!`, "#F5C451", 3.0);
+    showRibbon("DOUBLE BLESSING", `${wName} upgraded to Lv. ${res.jackpotWeapon.toLevel}`, "#F5C451", 3.0);
   }
   renderedRelicKey = "";
   renderedLoadoutKey = "";
@@ -1107,15 +1154,17 @@ function claimChest() {
   updateHud(core.snapshot());
 }
 
-// --- The Hollow Market (End-of-Level Shopkeeper) ---
+// --- The Hollow Market (Full-Screen Atmospheric Sanctuary) ---
 function openShopModal() {
   setMode("shop");
   pressed.clear();
   resetTouchJoystick();
   shopElapsedSec = 0;
+  lastShopPurchasedKey = "";
   peddlerQuipEl.textContent = `"${PEDDLER_QUIPS[Math.floor(Math.random() * PEDDLER_QUIPS.length)]}"`;
   shopFeedbackEl.textContent = "";
   renderShopModal();
+  drawPeddlerBanner(peddlerCanvas, 0);
   shopOverlay.classList.add("visible");
 }
 
@@ -1125,24 +1174,31 @@ function renderShopModal() {
   if (!ext || !ext.shop) return;
   const shop = ext.shop;
 
-  shopSoulsEl.textContent = String(ext.souls);
-  shopHpStatEl.textContent = `HP ${Math.ceil(sim.player.hp)} / ${Math.ceil(sim.player.maxHp)}`;
-  const totalStacks = ext.relics.reduce((acc, id) => acc + (ext.relicCounts?.[id] || 1), 0);
-  shopRelicStatEl.textContent = `RELICS ${totalStacks}`;
-
+  const totalStacks = getOwnedRelicEntries(ext).reduce((acc, e) => acc + e.count, 0);
   const curIdx = STAGE_ORDER.indexOf(sim.stageId);
   const nextStageId = STAGE_ORDER[(curIdx + 1) % STAGE_ORDER.length];
   const nextStage = GOTHIC_STAGES[nextStageId] || GOTHIC_STAGES.crypt;
   const clearedTotal = ext.stagesCleared + 1;
+  const romanCleared = toRoman(clearedTotal);
   const isVictoryMilestone = clearedTotal === 3;
+
   shopLoopBadgeEl.textContent = isVictoryMilestone
     ? "DESCENT COMPLETE · ENTER ENDLESS"
-    : `STAGE ${clearedTotal} CLEARED`;
-  btnShopDescend.textContent = clearedTotal >= 3
+    : `STAGE ${romanCleared} CLEARED`;
+
+  shopTelemetryEl.innerHTML = `
+    <span class="market-stat-item souls">${statIcon("soul", { size: 14 })}<span>${ext.souls}</span></span>
+    <span class="market-stat-sep"></span>
+    <span class="market-stat-item">${statIcon("heart", { size: 13 })}<span>${Math.ceil(sim.player.hp)} / ${Math.ceil(sim.player.maxHp)}</span></span>
+    <span class="market-stat-sep"></span>
+    <span class="market-stat-item">${statIcon("crown", { size: 13 })}<span>${totalStacks} Relics</span></span>
+  `;
+
+  shopDescendLabelEl.textContent = clearedTotal >= 3
     ? `ENDLESS DESCENT: ${nextStage.name.toUpperCase()}`
     : `DESCEND TO ${nextStage.name.toUpperCase()}`;
 
-  // 3 Curated Relic Pedestals (infinite stacking allowed; strictly excludes Boss Mythics & Cursed!)
+  // 3 Floating Borderless Relic Pedestals (infinite stacking; excludes Boss Mythics & Cursed)
   shopRelicGridEl.innerHTML = "";
   shop.relics.forEach((slot, idx) => {
     const def = RELIC_BY_ID[slot.relicId];
@@ -1150,38 +1206,44 @@ function renderShopModal() {
     const owned = ext.relicCounts?.[def.id] || 0;
     const stackPreview = getRelicStackSummary(def.id, owned + 1);
     const unaffordable = !slot.sold && ext.souls < slot.price;
+    const justBought = lastShopPurchasedKey === `std_${idx}`;
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `shop-relic-card ${def.rarity} ${slot.sold ? "sold" : ""} ${unaffordable ? "unaffordable" : ""}`;
+    card.className = `market-pedestal ${def.rarity} ${slot.sold ? "sold" : ""} ${unaffordable ? "unaffordable" : ""} ${justBought ? "just-bought" : ""}`;
     card.disabled = slot.sold;
     card.innerHTML = `
-      ${owned > 0 ? `<span class="shop-owned-badge">×${owned}</span>` : ""}
-      <span class="rarity-pill ${def.rarity}">${def.rarity}</span>
-      <div class="icon-halo sm halo-${def.rarity}">
+      ${owned > 0 ? `<span class="pedestal-owned">×${owned}</span>` : ""}
+      <span class="pedestal-rarity">${def.rarity}</span>
+      <div class="pedestal-halo">
         <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
       </div>
-      <div class="shop-relic-name">${def.name}</div>
-      <div class="shop-relic-desc">${owned > 0 ? stackPreview.current : def.shortHook}</div>
-      <span class="shop-price-pill">${slot.sold ? "CLAIMED" : `${slot.price} ✦`}</span>
+      <div class="pedestal-name">${def.name}</div>
+      <div class="pedestal-stat">${formatRelicStatHtml(owned > 0 ? stackPreview.current : def.shortHook, 11)}</div>
+      <span class="pedestal-price">${slot.sold ? "CLAIMED" : `${statIcon("soul", { size: 12 })}<span>${slot.price}</span>`}</span>
+      ${slot.sold ? `<span class="pedestal-claimed-seal">CLAIMED</span>` : ""}
     `;
+    if (!slot.sold) {
+      card.addEventListener("mouseenter", () => audio.playUiTick());
+    }
     card.addEventListener("click", () => {
       const r = core.shopBuyRelic(idx);
       if (r.ok) {
         shopPurchasesInRun++;
+        lastShopPurchasedKey = `std_${idx}`;
         discoverRelic(r.relic.id);
         audio.playShopBuy();
         if (shopPurchasesInRun >= 3) unlockTrophy("hollow_patron");
-        shopFeedbackEl.textContent = r.count > 1 ? `Stacked ${r.relic.name} (×${r.count})!` : `Claimed ${r.relic.name}!`;
+        shopFeedbackEl.textContent = r.count > 1 ? `Stacked ${r.relic.name} (×${r.count})` : `Claimed ${r.relic.name}`;
         renderedRelicKey = "";
         renderShopModal();
       } else if (r.reason === "souls") {
-        triggerDenyShake(card, `Need ${slot.price - ext.souls} more ✦ Souls.`);
+        triggerDenyShake(card, `Need ${slot.price - ext.souls} more Souls.`);
       }
     });
     shopRelicGridEl.appendChild(card);
   });
 
-  // Dedicated Cursed Offering Pedestal (Lunar/Cursed relics ONLY!)
+  // Dedicated Cursed Offering Pedestal (eerie ambient glow + delicate SVG corner brackets)
   shopCursedSlotEl.innerHTML = "";
   if (shop.cursed) {
     const cSlot = shop.cursed;
@@ -1190,51 +1252,61 @@ function renderShopModal() {
       const owned = ext.relicCounts?.[def.id] || 0;
       const stackPreview = getRelicStackSummary(def.id, owned + 1);
       const unaffordable = !cSlot.sold && ext.souls < cSlot.price;
+      const justBought = lastShopPurchasedKey === "cursed";
       const card = document.createElement("button");
       card.type = "button";
-      card.className = `shop-relic-card cursed ${cSlot.sold ? "sold" : ""} ${unaffordable ? "unaffordable" : ""}`;
+      card.className = `market-pedestal cursed ${cSlot.sold ? "sold" : ""} ${unaffordable ? "unaffordable" : ""} ${justBought ? "just-bought" : ""}`;
       card.disabled = cSlot.sold;
       card.innerHTML = `
-        ${owned > 0 ? `<span class="shop-owned-badge">×${owned}</span>` : ""}
-        <span class="rarity-pill cursed">CURSED</span>
-        <div class="icon-halo sm halo-cursed">
+        <svg class="cursed-bracket tl" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 9V2L2 1H9" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+        <svg class="cursed-bracket tr" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1H8L9 2V9" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+        <svg class="cursed-bracket bl" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1V8L2 9H9" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+        <svg class="cursed-bracket br" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 9H8L9 8V1" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+        ${owned > 0 ? `<span class="pedestal-owned">×${owned}</span>` : ""}
+        <span class="pedestal-rarity">CURSED</span>
+        <div class="pedestal-halo">
           <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
         </div>
-        <div class="shop-relic-name">${def.name}</div>
-        <div class="shop-relic-desc">${owned > 0 ? stackPreview.current : def.shortHook}</div>
-        <span class="shop-price-pill">${cSlot.sold ? "BOUND" : `${cSlot.price} ✦`}</span>
+        <div class="pedestal-name">${def.name}</div>
+        <div class="pedestal-stat">${formatRelicStatHtml(owned > 0 ? stackPreview.current : def.shortHook, 11)}</div>
+        <span class="pedestal-price">${cSlot.sold ? "BOUND" : `${statIcon("soul", { size: 12 })}<span>${cSlot.price}</span>`}</span>
+        ${cSlot.sold ? `<span class="pedestal-claimed-seal">BOUND</span>` : ""}
       `;
+      if (!cSlot.sold) {
+        card.addEventListener("mouseenter", () => audio.playUiTick());
+      }
       card.addEventListener("click", () => {
         const r = core.shopBuyCursed();
         if (r.ok) {
           shopPurchasesInRun++;
+          lastShopPurchasedKey = "cursed";
           discoverRelic(r.relic.id);
           audio.playJackpot("cursed", false);
           if (shopPurchasesInRun >= 3) unlockTrophy("hollow_patron");
-          shopFeedbackEl.textContent = `Bound Cursed Relic: ${r.relic.name}${r.count > 1 ? ` ×${r.count}` : ""}!`;
+          shopFeedbackEl.textContent = `Bound ${r.relic.name}${r.count > 1 ? ` ×${r.count}` : ""}`;
           renderedRelicKey = "";
           renderShopModal();
         } else if (r.reason === "souls") {
-          triggerDenyShake(card, `Need ${cSlot.price - ext.souls} more ✦ Souls.`);
+          triggerDenyShake(card, `Need ${cSlot.price - ext.souls} more Souls.`);
         }
       });
       shopCursedSlotEl.appendChild(card);
     }
   }
 
-  // 3 Utility Services (unaffordable stays clickable to trigger rejection shake!)
+  // Compact Sanctum Services Hairline Bar
   const fullHp = sim.player.hp >= sim.player.maxHp - 0.5;
   btnShopHeal.disabled = shop.healBought || fullHp;
   btnShopHeal.classList.toggle("unaffordable", !shop.healBought && !fullHp && ext.souls < shop.healPrice);
-  shopHealPriceEl.textContent = shop.healBought ? "CLAIMED" : fullHp ? "FULL HP" : `${shop.healPrice} ✦`;
+  shopHealPriceEl.textContent = shop.healBought ? "CLAIMED" : fullHp ? "FULL" : `${shop.healPrice} ✦`;
 
   const hasUpgradable = sim.player.weapons.some((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
   btnShopWhetstone.disabled = !hasUpgradable;
   btnShopWhetstone.classList.toggle("unaffordable", hasUpgradable && ext.souls < shop.whetstonePrice);
-  shopWhetstonePriceEl.textContent = hasUpgradable ? `${shop.whetstonePrice} ✦` : "ALL MAXED";
+  shopWhetstonePriceEl.textContent = hasUpgradable ? `${shop.whetstonePrice} ✦` : "MAXED";
   shopWhetstoneDescEl.textContent = shop.lastUpgradedWeapon
-    ? `Last upgraded: ${GOTHIC_WEAPONS[shop.lastUpgradedWeapon.id]?.name || shop.lastUpgradedWeapon.id} (Lv. ${shop.lastUpgradedWeapon.level})`
-    : "Upgrade 1 random weapon +1 Lv";
+    ? `${GOTHIC_WEAPONS[shop.lastUpgradedWeapon.id]?.name || shop.lastUpgradedWeapon.id} Lv.${shop.lastUpgradedWeapon.level}`
+    : "+1 Lv";
 
   btnShopReroll.disabled = false;
   btnShopReroll.classList.toggle("unaffordable", ext.souls < shop.rerollPrice);
@@ -1243,6 +1315,7 @@ function renderShopModal() {
 
 function descendToNextStage() {
   const carry = core.exportCarryOver();
+  document.body.classList.remove("chest-active");
   shopOverlay.classList.remove("visible");
   const nextStage = carry.nextStage;
   renderer.setStageTheme(nextStage);
@@ -1306,7 +1379,8 @@ function returnToTitle() {
   levelUpOverlay.classList.remove("visible");
   armamentOverlay.classList.remove("visible");
   chestOverlay.classList.remove("visible");
-  chestCardEl.classList.remove("revealed");
+  chestRevealEl.classList.remove("revealed");
+  document.body.classList.remove("chest-active");
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
   trophiesOverlay.classList.remove("visible");
@@ -1384,6 +1458,8 @@ function startRun({ skipIntro = false } = {}) {
   levelUpOverlay.classList.remove("visible");
   armamentOverlay.classList.remove("visible");
   chestOverlay.classList.remove("visible");
+  chestRevealEl.classList.remove("revealed");
+  document.body.classList.remove("chest-active");
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
 
@@ -1549,6 +1625,7 @@ function animateCounter(el, target, formatFn, durationMs = 520) {
 
 function showEndRunModal({ retired = false } = {}) {
   hideTooltip();
+  document.body.classList.remove("chest-active");
   const sim = core.sim;
   const ext = sim.ext;
   const st = GOTHIC_STAGES[sim.stageId] || GOTHIC_STAGES.forest;
@@ -2822,7 +2899,7 @@ window.addEventListener("pointerdown", (e) => {
     return;
   }
   if (chestOverlay.classList.contains("visible") && chestCinematic && !chestCinematic.revealed) {
-    if (chestCinematic.elapsed >= 0.6) revealChestCardNow();
+    if (chestCinematic.elapsed >= 0.45) revealChestCardNow();
     return;
   }
   if (mode === "cutscene") { finishCutscene(); return; }
@@ -2962,6 +3039,9 @@ btnShopReroll.addEventListener("click", () => {
 });
 btnShopDescend.addEventListener("click", descendToNextStage);
 btnShopRetire.addEventListener("click", () => showEndRunModal({ retired: true }));
+[btnClaimChest, btnShopHeal, btnShopWhetstone, btnShopReroll, btnShopDescend, btnShopRetire].forEach((b) => {
+  if (b) b.addEventListener("mouseenter", () => audio.playUiTick());
+});
 
 btnResume.addEventListener("click", resumeRun);
 btnPauseRestart.addEventListener("click", () => startRun({ skipIntro: true }));
@@ -2991,6 +3071,13 @@ window.__DUSKWARD_QA__ = {
   getDeathCinematic: () => deathCinematic,
   openShopModal: () => { core.openHollowMarket(); openShopModal(); },
   openChestModal: (pc) => { core.sim.ext.pendingChest = pc; openChestModal(pc); },
+  stepChestTo: (targetSec) => {
+    if (!chestCinematic) return;
+    const step = 0.04;
+    while (chestCinematic && chestCinematic.elapsed < targetSec) {
+      stepChestCinematic(Math.min(step, targetSec - chestCinematic.elapsed));
+    }
+  },
   revealChestNow: () => revealChestCardNow(),
   claimChest: () => claimChest(),
   triggerDeathSequence: () => { core.sim.player.hp = 0; core.sim.player.dead = true; core.sim.state = "gameover"; startDeathSequence(); },

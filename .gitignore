@@ -5,7 +5,8 @@ originals/
 node_modules/
 .vercel/
 
-# Temporary Playwright, browser, and debug artifacts
+# Temporary Playwright, browser, review screenshots, and debug artifacts
+tmp-review/
 playwright-report/
 test-results/
 .playwright/
