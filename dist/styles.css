@@ -11,7 +11,7 @@
   --teal: #5EEAD4;
   --gold: #F5C451;
   --font-display: "Cinzel", Georgia, "Times New Roman", serif;
-  --font-pixel: "Silkscreen", "Consolas", ui-monospace, monospace;
+  --font-pixel: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -32,6 +32,7 @@ body {
   background: var(--bg);
   color: var(--bone);
   font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   touch-action: none;
 }
 
@@ -103,15 +104,15 @@ body[data-mode="cutscene"] #btnTouchDash {
   top: 16px;
   right: 158px;
   z-index: 21;
-  padding: 4px 10px;
-  background: rgba(20, 25, 35, 0.92);
-  border: 1px solid rgba(94, 234, 212, 0.55);
+  padding: 3px 9px;
+  background: rgba(13, 17, 24, 0.72);
+  border: 1px solid rgba(94, 234, 212, 0.35);
   border-radius: 999px;
-  font-family: var(--font-pixel);
+  font-family: var(--font-ui);
   font-size: 11px;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   color: var(--teal);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
@@ -138,11 +139,10 @@ body[data-mode="cutscene"] #btnTouchDash {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 8px 10px;
-  background: rgba(20, 25, 35, 0.86);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-  min-width: 214px;
+  padding: 6px 8px;
+  background: rgba(13, 17, 24, 0.64);
+  border: 1px solid rgba(242, 234, 216, 0.14);
+  min-width: 210px;
 }
 
 .hp-row {
@@ -160,9 +160,9 @@ body[data-mode="cutscene"] #btnTouchDash {
 .hp-bar-outer {
   position: relative;
   flex: 1;
-  height: 16px;
-  background: #0B0F17;
-  border: 1px solid rgba(242, 234, 216, 0.32);
+  height: 15px;
+  background: rgba(9, 12, 18, 0.9);
+  border: 1px solid rgba(242, 234, 216, 0.22);
   overflow: hidden;
 }
 
@@ -182,8 +182,9 @@ body[data-mode="cutscene"] #btnTouchDash {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-pixel);
-  font-size: 10px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
   color: var(--bone);
   text-shadow: 0 1px 2px #090C12;
 }
@@ -222,36 +223,36 @@ body[data-mode="cutscene"] #btnTouchDash {
   background: linear-gradient(90deg, #5EEAD4, #9AE6FF);
 }
 
-/* Compact Square Icon Slots for Weapons & Passives */
+/* Compact Minimal Icon Slots for Weapons & Charms */
 .slot-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 .item-slot {
   position: relative;
-  width: 34px;
-  height: 34px;
-  background: rgba(20, 25, 35, 0.88);
-  border: 1px solid var(--border-subtle);
+  width: 32px;
+  height: 32px;
+  background: rgba(13, 17, 24, 0.56);
+  border: 1px solid rgba(242, 234, 216, 0.14);
+  border-radius: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
   cursor: help;
 }
 
 .item-slot.evolved {
-  border-color: var(--gold);
-  box-shadow: 0 0 10px rgba(245, 196, 81, 0.35);
+  border-color: rgba(245, 196, 81, 0.72);
+  box-shadow: 0 0 10px rgba(245, 196, 81, 0.28);
 }
 
 .item-slot.passive {
-  width: 28px;
-  height: 28px;
-  border-color: rgba(94, 234, 212, 0.32);
+  width: 26px;
+  height: 26px;
+  border-color: rgba(94, 234, 212, 0.22);
 }
 
 .item-slot img {
@@ -266,22 +267,22 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 .slot-lv {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
+  right: -3px;
+  bottom: -3px;
   min-width: 14px;
   height: 14px;
   padding: 0 3px;
-  background: #0D1118;
-  border: 1px solid var(--border-subtle);
-  font-family: var(--font-pixel);
+  background: rgba(9, 12, 18, 0.92);
+  border-radius: 2px;
+  font-family: var(--font-ui);
   font-size: 9px;
-  line-height: 12px;
+  font-weight: 700;
+  line-height: 14px;
   text-align: center;
   color: var(--bone);
 }
 
 .item-slot.evolved .slot-lv {
-  border-color: var(--gold);
   color: var(--gold);
 }
 
@@ -330,7 +331,7 @@ body[data-mode="cutscene"] #btnTouchDash {
   color: var(--bone);
 }
 
-/* Top-Center: Large Timer, Clean Wave Label, Skull + Kill Count & Boss Bar */
+/* Top-Center: 2-Line Ultra-Clean Timer + Wave/Night/Kills/Souls Strip */
 #hudCenter {
   position: absolute;
   top: 14px;
@@ -339,60 +340,64 @@ body[data-mode="cutscene"] #btnTouchDash {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   text-align: center;
 }
 
 #hudTimer {
-  font-family: var(--font-pixel);
-  font-size: 26px;
-  line-height: 1.05;
+  font-family: var(--font-ui);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1;
   color: var(--bone);
-  letter-spacing: 0.05em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 1px #090C12;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
 }
 
 .center-sub {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 7px;
   font-size: 12px;
+  font-weight: 600;
   color: var(--muted);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+.sub-dot {
+  opacity: 0.45;
 }
 
 #hudWave {
-  font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: 0.08em;
   color: var(--bone);
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 .kill-readout {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-family: var(--font-pixel);
-  font-size: 11px;
+  gap: 4px;
+  margin-left: 6px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
   color: var(--bone);
 }
 
 .kill-readout img {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 
-/* Ornate Crimson Boss HP Bar */
+/* Clean Crimson Boss HP Bar */
 #bossHud {
   margin-top: 8px;
   width: min(390px, 78vw);
-  padding: 7px 10px;
-  background: rgba(20, 25, 35, 0.94);
-  border: 1px solid var(--crimson);
-  outline: 1px solid rgba(242, 234, 216, 0.22);
-  outline-offset: -4px;
-  box-shadow: 0 0 24px rgba(224, 62, 79, 0.34);
+  padding: 7px 11px;
+  background: rgba(14, 18, 26, 0.92);
+  border: 1px solid rgba(224, 62, 79, 0.82);
+  box-shadow: 0 4px 24px rgba(224, 62, 79, 0.28);
   display: none;
 }
 
@@ -1009,31 +1014,29 @@ body[data-mode="cutscene"] #btnTouchDash {
 .stage-card {
   appearance: none;
   text-align: left;
-  padding: 14px 14px 12px;
-  background: rgba(20, 25, 35, 0.88);
-  border: 1px solid var(--border-subtle);
-  outline: 1px solid transparent;
-  outline-offset: -4px;
+  padding: 15px 16px 14px;
+  background: rgba(16, 21, 30, 0.84);
+  border: 1px solid rgba(242, 234, 216, 0.14);
   color: var(--bone);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
+  gap: 7px;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
 }
 
 .stage-card:hover,
 .stage-card:focus-visible {
-  border-color: var(--bone);
-  background: rgba(26, 33, 48, 0.94);
+  border-color: rgba(242, 234, 216, 0.52);
+  background: rgba(22, 29, 42, 0.92);
   transform: translateY(-2px);
+  outline: none;
 }
 
 .stage-card.active {
-  border-color: var(--bone);
-  outline-color: rgba(242, 234, 216, 0.35);
-  background: rgba(26, 33, 48, 0.96);
-  box-shadow: 0 0 22px rgba(224, 62, 79, 0.24), inset 0 0 0 1px rgba(224, 62, 79, 0.35);
+  border-color: var(--crimson);
+  background: rgba(24, 28, 40, 0.95);
+  box-shadow: 0 6px 24px rgba(224, 62, 79, 0.2);
 }
 
 .stage-card-head {
@@ -1045,101 +1048,93 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 .stage-name {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--bone);
 }
 
 .stage-swatch {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  border: 1px solid rgba(242, 234, 216, 0.5);
+  border: 1px solid rgba(242, 234, 216, 0.45);
 }
 
 .stage-desc {
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--muted);
 }
 
-.pill-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: auto;
-  padding-top: 2px;
-}
-
-.stat-pill {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  padding: 2px 7px;
-  background: rgba(13, 17, 24, 0.72);
-  border: 1px solid var(--border-subtle);
-  color: var(--bone);
-}
-
 .stage-record {
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(40, 51, 69, 0.7);
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(242, 234, 216, 0.08);
   display: flex;
   justify-content: space-between;
-  font-family: var(--font-pixel);
-  font-size: 9px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
   color: var(--gold);
 }
 
 .diff-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  background: rgba(13, 17, 24, 0.85);
+  border: 1px solid rgba(242, 234, 216, 0.14);
+  border-radius: 999px;
+  gap: 4px;
 }
 
 .diff-pill {
   appearance: none;
-  padding: 7px 16px;
-  background: rgba(20, 25, 35, 0.84);
-  border: 1px solid var(--border-subtle);
+  padding: 7px 22px;
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 999px;
   color: var(--muted);
   font-family: var(--font-ui);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all 130ms ease;
 }
 
 .diff-pill:hover,
 .diff-pill:focus-visible {
-  border-color: var(--bone);
   color: var(--bone);
   outline: none;
 }
 
 .diff-pill.active {
-  background: rgba(224, 62, 79, 0.16);
-  border-color: var(--crimson);
+  background: rgba(224, 62, 79, 0.22);
+  border-color: rgba(224, 62, 79, 0.78);
   color: var(--bone);
-  box-shadow: 0 0 14px rgba(224, 62, 79, 0.28);
+  box-shadow: 0 0 14px rgba(224, 62, 79, 0.25);
+}
+
+.diff-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .diff-hint {
   font-size: 12px;
   color: var(--muted);
-  margin-top: -10px;
 }
 
 .title-cta-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
@@ -1148,8 +1143,8 @@ body[data-mode="cutscene"] #btnTouchDash {
   min-width: 230px;
   padding: 14px 36px;
   background: linear-gradient(180deg, #EA4B5C 0%, var(--crimson) 55%, #B82737 100%);
-  border: 1px solid var(--bone);
-  box-shadow: 0 6px 26px rgba(224, 62, 79, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(242, 234, 216, 0.75);
+  box-shadow: 0 6px 26px rgba(224, 62, 79, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
   color: var(--bone);
   font-family: var(--font-display);
   font-size: 18px;
@@ -1172,53 +1167,51 @@ body[data-mode="cutscene"] #btnTouchDash {
   appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 20px;
-  background: rgba(20, 25, 35, 0.9);
-  border: 1px solid var(--border-subtle);
-  color: var(--bone);
+  gap: 8px;
+  padding: 14px 18px;
+  background: transparent;
+  border: 1px solid rgba(242, 234, 216, 0.18);
+  color: var(--muted);
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
 }
 
 .trophy-cta:hover,
 .trophy-cta:focus-visible {
-  border-color: var(--gold);
-  background: var(--surface-elevated);
+  border-color: rgba(245, 196, 81, 0.65);
+  color: var(--bone);
+  background: rgba(20, 25, 35, 0.65);
   outline: none;
 }
 
-.trophy-badge {
-  font-family: var(--font-pixel);
-  font-size: 10px;
-  padding: 2px 7px;
-  background: rgba(245, 196, 81, 0.14);
-  border: 1px solid rgba(245, 196, 81, 0.5);
+.trophy-count {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
   color: var(--gold);
+  opacity: 0.9;
 }
 
 .footer-hint {
   font-size: 12px;
   color: var(--muted);
-  opacity: 0.85;
-  letter-spacing: 0.03em;
+  opacity: 0.72;
+  letter-spacing: 0.04em;
 }
 
-/* Gothic Double-Border Modal Frame */
+/* Clean Single-Border Gothic Modal Frame */
 .gothic-modal {
   width: min(580px, 100%);
   max-height: calc(100vh - 36px);
   overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--bone);
-  outline: 1px solid rgba(242, 234, 216, 0.25);
-  outline-offset: -5px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.78);
-  padding: 26px 26px 24px;
+  background: rgba(18, 23, 33, 0.96);
+  border: 1px solid rgba(242, 234, 216, 0.28);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.82);
+  padding: 24px 24px 22px;
 }
 
 .gameover-modal,
@@ -1298,16 +1291,21 @@ body[data-mode="cutscene"] #btnTouchDash {
   line-height: 1.35;
 }
 
-/* Level-Up Grimoire Modal & Hover-Expand Stat-Diff Cards */
+/* Level-Up Grimoire Modal — Locked Equal-Height Cards, Zero Box-Itis */
 .grimoire-shell {
-  width: min(880px, 100%);
+  width: min(860px, 100%);
   max-height: calc(100vh - 28px);
   overflow-y: auto;
+  scrollbar-width: none;
   padding: 8px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 18px;
+}
+
+.grimoire-shell::-webkit-scrollbar {
+  display: none;
 }
 
 .grimoire-header {
@@ -1325,157 +1323,198 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 .grimoire-sub {
   font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--teal);
-  margin-top: 3px;
-  letter-spacing: 0.04em;
+  margin-top: 4px;
 }
 
 .grimoire-grid {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
+  gap: 16px;
+  align-items: stretch;
 }
 
 .grimoire-card {
+  position: relative;
   appearance: none;
-  background: var(--surface);
-  border: 1px solid var(--bone);
-  outline: 1px solid rgba(242, 234, 216, 0.25);
-  outline-offset: -5px;
-  padding: 16px 15px 14px;
+  height: 100%;
+  min-height: 236px;
+  background: rgba(18, 23, 33, 0.94);
+  border: 1px solid rgba(242, 234, 216, 0.2);
+  padding: 20px 18px 18px;
   color: var(--bone);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 9px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  gap: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
   animation: cardFanIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--card-idx, 0) * 55ms);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .grimoire-card:hover,
-.grimoire-card:focus-visible,
-.grimoire-card.expanded {
-  transform: translateY(-4px);
+.grimoire-card:focus-visible {
+  transform: translateY(-5px);
   border-color: var(--crimson);
-  outline-color: rgba(224, 62, 79, 0.45);
-  background: var(--surface-elevated);
-  box-shadow: 0 14px 34px rgba(224, 62, 79, 0.28), 0 0 0 1px rgba(224, 62, 79, 0.4);
-  outline-style: solid;
+  background: rgba(26, 33, 48, 0.98);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72), 0 0 28px rgba(224, 62, 79, 0.28);
+  outline: none;
 }
 
 .grimoire-card.evolve-card {
+  border-color: rgba(245, 196, 81, 0.72);
+  background: linear-gradient(180deg, rgba(245, 196, 81, 0.09) 0%, rgba(18, 23, 33, 0.96) 52%);
+}
+
+.grimoire-card.evolve-card:hover,
+.grimoire-card.evolve-card:focus-visible {
   border-color: var(--gold);
-  outline-color: rgba(245, 196, 81, 0.45);
-  background: linear-gradient(180deg, rgba(245, 196, 81, 0.08) 0%, var(--surface) 45%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72), 0 0 32px rgba(245, 196, 81, 0.36);
+}
+
+.card-key-num {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(154, 167, 184, 0.5);
+}
+
+/* Borderless Floating Pixel Icon over Soft Tinted Radial Glow */
+.icon-halo {
+  --halo-color: rgba(242, 234, 216, 0.22);
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: radial-gradient(circle, var(--halo-color) 0%, transparent 70%);
+}
+
+.icon-halo img {
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
+}
+
+.icon-halo.sm {
+  width: 52px;
+  height: 52px;
+}
+
+.icon-halo.sm img {
+  width: 38px;
+  height: 38px;
+}
+
+.icon-halo.halo-weapon { --halo-color: rgba(224, 62, 79, 0.34); }
+.icon-halo.halo-charm { --halo-color: rgba(94, 234, 212, 0.32); }
+.icon-halo.halo-evolve,
+.icon-halo.halo-mythic { --halo-color: rgba(245, 196, 81, 0.42); }
+.icon-halo.halo-rare { --halo-color: rgba(168, 85, 247, 0.38); }
+.icon-halo.halo-cursed { --halo-color: rgba(147, 197, 253, 0.38); }
+.icon-halo.halo-common { --halo-color: rgba(242, 234, 216, 0.24); }
+
+.card-kind-label {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.card-kind-label.weapon { color: #FF6B78; }
+.card-kind-label.charm { color: var(--teal); }
+.card-kind-label.upgrade { color: rgba(242, 234, 216, 0.72); }
+.card-kind-label.evolve { color: var(--gold); }
+
+.card-name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--bone);
+  line-height: 1.2;
 }
 
 .card-hook {
-  font-size: 12px;
-  line-height: 1.38;
-  color: var(--bone);
-  opacity: 0.92;
-  max-width: 26ch;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  max-width: 24ch;
 }
 
-.evolve-banner-pill {
-  width: 100%;
-  padding: 4px 8px;
-  background: linear-gradient(90deg, rgba(245, 196, 81, 0.14), rgba(245, 196, 81, 0.26), rgba(245, 196, 81, 0.14));
-  border: 1px solid var(--gold);
-  font-family: var(--font-pixel);
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  color: var(--gold);
-}
-
-.diff-chips-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-}
-
-.diff-chip {
-  padding: 2px 7px;
-  background: rgba(9, 12, 18, 0.86);
-  border: 1px solid var(--border-subtle);
-  font-family: var(--font-pixel);
-  font-size: 9px;
+.card-stat-line {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--bone);
-  white-space: nowrap;
 }
 
-.diff-chip.pos {
-  border-color: rgba(94, 234, 212, 0.55);
+.card-stat-line.charm {
+  font-size: 14px;
   color: var(--teal);
-  background: rgba(94, 234, 212, 0.09);
+  margin-top: 6px;
 }
 
-.diff-chip.gold,
-.diff-chip.evolve {
-  border-color: rgba(245, 196, 81, 0.72);
+.card-stat-line.evolve {
   color: var(--gold);
-  background: rgba(245, 196, 81, 0.12);
+  margin-top: 4px;
 }
 
-/* Smooth Hover/Focus Expandable Detail Drawer (grid-template-rows: 0fr -> 1fr) */
-.card-drawer {
+.card-diff-rows {
   width: 100%;
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
-}
-
-.grimoire-card:hover .card-drawer,
-.grimoire-card:focus-visible .card-drawer,
-.grimoire-card.expanded .card-drawer,
-.shop-relic-card:hover .card-drawer,
-.shop-relic-card:focus-visible .card-drawer {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-
-.card-drawer-inner {
-  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  margin-top: 4px;
 }
 
-.card-drawer-body {
-  padding-top: 8px;
-  margin-top: 4px;
-  border-top: 1px solid rgba(242, 234, 216, 0.15);
+.card-diff-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bone);
+}
+
+.card-diff-label {
   font-size: 11px;
-  line-height: 1.45;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   color: var(--muted);
-  text-align: left;
 }
 
-.card-drawer-evolve {
-  margin-top: 4px;
-  padding: 5px 7px;
-  background: rgba(245, 196, 81, 0.08);
-  border-left: 2px solid var(--gold);
-  font-size: 10px;
+.card-diff-row.highlight {
   color: var(--gold);
-  line-height: 1.4;
+  font-weight: 700;
 }
 
-.card-drawer-scaling {
-  font-family: var(--font-pixel);
-  font-size: 9px;
+.card-diff-row.pos .card-diff-val {
   color: var(--teal);
-  margin-top: 4px;
+}
+
+.evolve-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(245, 196, 81, 0.78);
 }
 
 .grimoire-reroll-wrap {
@@ -1489,7 +1528,7 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 .reroll-btn {
   padding: 9px 22px;
-  border-color: #A855F7;
+  border-color: rgba(168, 85, 247, 0.65);
   color: #E9D5FF;
   background: rgba(168, 85, 247, 0.14);
 }
@@ -1499,117 +1538,6 @@ body[data-mode="cutscene"] #btnTouchDash {
   border-color: var(--gold);
   color: var(--gold);
   background: rgba(168, 85, 247, 0.24);
-}
-
-.card-expand-hint {
-  font-family: var(--font-pixel);
-  font-size: 8px;
-  color: var(--muted);
-  opacity: 0.65;
-  letter-spacing: 0.06em;
-}
-
-.grimoire-card:hover .card-expand-hint,
-.grimoire-card:focus-visible .card-expand-hint {
-  opacity: 0;
-  height: 0;
-  overflow: hidden;
-}
-
-.card-top {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  position: relative;
-}
-
-.card-icon-frame {
-  width: 68px;
-  height: 68px;
-  background: #0D1118;
-  border: 1px solid var(--border-subtle);
-  outline: 1px solid rgba(242, 234, 216, 0.22);
-  outline-offset: -4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.grimoire-card.evolve-card .card-icon-frame {
-  border-color: var(--gold);
-}
-
-.card-icon-frame img {
-  width: 48px;
-  height: 48px;
-}
-
-.card-key-pill {
-  position: absolute;
-  top: 0;
-  right: 0;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  background: #0D1118;
-  border: 1px solid var(--border-subtle);
-  font-family: var(--font-pixel);
-  font-size: 11px;
-  line-height: 22px;
-  color: var(--muted);
-}
-
-.card-mid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.card-name {
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--bone);
-}
-
-.card-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-family: var(--font-pixel);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  background: rgba(94, 234, 212, 0.14);
-  border: 1px solid rgba(94, 234, 212, 0.5);
-  color: var(--teal);
-}
-
-.card-badge.upgrade {
-  background: rgba(242, 234, 216, 0.1);
-  border-color: rgba(242, 234, 216, 0.35);
-  color: var(--bone);
-}
-
-.card-badge.evolve {
-  background: rgba(245, 196, 81, 0.16);
-  border-color: var(--gold);
-  color: var(--gold);
-}
-
-.card-badge.maxed {
-  background: rgba(154, 167, 184, 0.12);
-  border-color: var(--border-subtle);
-  color: var(--muted);
-}
-
-.card-desc {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-  max-width: 24ch;
 }
 
 /* Pause & Game Over Stats + Arsenal Performance Chart */
@@ -1944,32 +1872,17 @@ body[data-mode="cutscene"] #btnTouchDash {
     grid-template-columns: repeat(3, 1fr);
   }
   .grimoire-card {
-    flex-direction: row;
-    text-align: left;
-    padding: 12px 14px;
-    gap: 12px;
+    min-height: 0;
+    padding: 14px 16px;
+    gap: 7px;
   }
-  .card-top {
-    width: auto;
-  }
-  .card-icon-frame {
+  .icon-halo {
     width: 54px;
     height: 54px;
   }
-  .card-icon-frame img {
+  .icon-halo img {
     width: 40px;
     height: 40px;
-  }
-  .card-mid {
-    align-items: flex-start;
-  }
-  .card-key-pill {
-    position: static;
-    margin-left: auto;
-  }
-  .card-desc {
-    max-width: none;
-    font-size: 12px;
   }
   #hudLeft {
     top: 14px;
@@ -2065,33 +1978,26 @@ body[data-mode="cutscene"] #btnTouchDash {
 .build-item.rarity-rare { border-color: #A855F7; }
 .build-item.rarity-mythic { border-color: var(--gold); background: rgba(224, 62, 79, 0.08); }
 
-/* Rarity Pills */
+/* Borderless Rarity Micro-Labels */
 .rarity-pill {
   display: inline-block;
-  margin-bottom: 6px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-family: var(--font-pixel);
-  font-size: 9px;
-  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
 .rarity-pill.common {
-  background: rgba(242, 234, 216, 0.12);
-  border: 1px solid #C9BFB0;
   color: var(--bone);
 }
 
 .rarity-pill.rare {
-  background: rgba(168, 85, 247, 0.16);
-  border: 1px solid #A855F7;
   color: #D8B4FE;
 }
 
 .rarity-pill.mythic {
-  background: linear-gradient(90deg, rgba(224, 62, 79, 0.25), rgba(245, 196, 81, 0.25));
-  border: 1px solid var(--gold);
   color: var(--gold);
 }
 
@@ -2104,11 +2010,16 @@ body[data-mode="cutscene"] #btnTouchDash {
   width: min(620px, 100%);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
+  scrollbar-width: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
   padding: 6px 4px;
+}
+
+.casino-stage::-webkit-scrollbar {
+  display: none;
 }
 
 .casino-chest-wrap {
@@ -2198,9 +2109,7 @@ body[data-mode="cutscene"] #btnTouchDash {
   height: 98px;
   overflow: hidden;
   background: rgba(10, 14, 22, 0.94);
-  border: 2px solid var(--gold);
-  outline: 1px solid rgba(242, 234, 216, 0.3);
-  outline-offset: -5px;
+  border: 1px solid rgba(245, 196, 81, 0.75);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.82), inset 0 0 28px rgba(0, 0, 0, 0.85);
 }
 
@@ -2386,42 +2295,45 @@ body[data-mode="cutscene"] #btnTouchDash {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 16px 12px;
-  background: #0D1118;
-  border: 1px solid var(--border-subtle);
+  gap: 8px;
+  padding: 12px 8px 6px;
 }
 
 .chest-icon-frame {
-  width: 72px;
-  height: 72px;
-  background: var(--surface);
-  border: 2px solid #C9BFB0;
+  width: 74px;
+  height: 74px;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: radial-gradient(circle, rgba(242, 234, 216, 0.22) 0%, transparent 72%);
 }
 
-.chest-icon-frame.rare { border-color: #A855F7; box-shadow: 0 0 18px rgba(168, 85, 247, 0.38); }
-.chest-icon-frame.mythic { border-color: var(--gold); box-shadow: 0 0 22px rgba(224, 62, 79, 0.5); }
+.chest-icon-frame.rare { background: radial-gradient(circle, rgba(168, 85, 247, 0.38) 0%, transparent 72%); }
+.chest-icon-frame.mythic { background: radial-gradient(circle, rgba(245, 196, 81, 0.45) 0%, transparent 72%); }
+.chest-icon-frame.cursed { background: radial-gradient(circle, rgba(147, 197, 253, 0.38) 0%, transparent 72%); }
 
 .chest-icon-frame img {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.8));
 }
 
 .chest-relic-name {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 700;
   color: var(--bone);
 }
 
 .chest-relic-desc {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--muted);
   max-width: 34ch;
+}
+
+.chest-relic-desc:empty {
+  display: none;
 }
 
 /* The Hollow Market (End-of-Level Shopkeeper) */
@@ -2625,15 +2537,14 @@ body[data-mode="cutscene"] #btnTouchDash {
   color: var(--bone);
 }
 
-/* Continuous Night Escalation Tier Label (borderless below timer) */
+/* Continuous Night Escalation Tier Label (inline in 2-line Top-Center HUD) */
 .night-tier {
-  font-family: var(--font-pixel);
-  font-size: 9px;
-  letter-spacing: 0.16em;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   color: #9AA7B8;
   text-shadow: 0 1px 4px #090C12;
-  margin-top: -2px;
-  margin-bottom: 2px;
 }
 
 /* Mobile Touch Interact Button (shown near paid RoR2 interactables) */
@@ -2647,8 +2558,9 @@ body[data-mode="cutscene"] #btnTouchDash {
   background: rgba(13, 17, 24, 0.92);
   border: 1.5px solid var(--gold);
   color: var(--gold);
-  font-family: var(--font-pixel);
-  font-size: 10px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
   letter-spacing: 0.05em;
   cursor: pointer;
 }
@@ -2656,8 +2568,6 @@ body[data-mode="cutscene"] #btnTouchDash {
 #btnTouchInteract.short { border-color: var(--crimson); color: var(--crimson); }
 
 .rarity-pill.cursed {
-  background: rgba(147, 197, 253, 0.14);
-  border-color: rgba(147, 197, 253, 0.72);
   color: #93C5FD;
 }
 
@@ -2707,18 +2617,15 @@ body[data-mode="cutscene"] #btnTouchDash {
 }
 
 .shop-price-pill {
-  margin-top: 4px;
-  padding: 3px 10px;
-  background: rgba(245, 196, 81, 0.12);
-  border: 1px solid rgba(245, 196, 81, 0.5);
-  font-family: var(--font-pixel);
-  font-size: 10px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
   color: var(--gold);
 }
 
 .shop-relic-card.sold .shop-price-pill {
-  background: rgba(94, 234, 212, 0.14);
-  border-color: var(--teal);
   color: var(--teal);
 }
 
@@ -2830,9 +2737,7 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 .shop-relic-card.unaffordable .shop-price-pill,
 .shop-service-btn.unaffordable .svc-price {
-  border-color: rgba(224, 62, 79, 0.65);
   color: #FF7A88;
-  background: rgba(224, 62, 79, 0.12);
 }
 
 .shake-deny {
@@ -2844,12 +2749,10 @@ body[data-mode="cutscene"] #btnTouchDash {
   position: fixed;
   z-index: 60;
   max-width: 260px;
-  padding: 9px 11px;
+  padding: 10px 12px;
   background: rgba(13, 17, 24, 0.96);
-  border: 1px solid var(--bone);
-  outline: 1px solid rgba(242, 234, 216, 0.22);
-  outline-offset: -3px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.85);
+  border: 1px solid rgba(242, 234, 216, 0.34);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.85);
   pointer-events: none;
   opacity: 0;
   transform: translateY(4px);

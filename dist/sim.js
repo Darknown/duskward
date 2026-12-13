@@ -4025,9 +4025,9 @@ export function createSim({
       condenseOrbArray(ext.soulOrbs, 180, 380);
     }
 
-    // 9. RoR2 Interactables discovery (550px), Free Boss Chest auto-open (44px) & [E] proximity prompt (64px)
+    // 9. RoR2 Interactables discovery (550px), Free Boss Chest auto-open (44px) & minimal [E] proximity prompt (115px)
     ext.nearbyInteractable = null;
-    let bestIntDist = 66;
+    let bestIntDist = 115;
     for (let i = 0; i < ext.chests.length; i++) {
       const c = ext.chests[i];
       if (c.opened) continue;
@@ -4036,47 +4036,40 @@ export function createSim({
       const d = Math.hypot(dx0, dy0);
       if (!c.discovered && d <= 550) c.discovered = true;
 
-      // Free Mini-Boss & Main Boss chests auto-open cleanly on walk-over!
+      // Free Mini-Boss & Main Boss chests auto-open on contact (or show minimal [E] when within 115px)
       if (c.kind === "free_boss_chest" && d <= 44 && !ext.pendingChest && !ext.inShop) {
         openInteractable(c, -1);
         break;
       }
 
-      if (c.kind === "multishop" && c.slots) {
+      if (c.kind === "free_boss_chest" && d <= 115 && d < bestIntDist) {
+        bestIntDist = d;
+        ext.nearbyInteractable = {
+          uid: c.uid, kind: c.kind, slotIdx: -1, x: c.x, y: c.y,
+          cost: 0, affordable: true, dist: d,
+        };
+      } else if (c.kind === "multishop" && c.slots) {
         for (let si = 0; si < c.slots.length; si++) {
           const sl = c.slots[si];
           const sx = c.x + sl.offsetX;
           const sy = c.y;
           const sd = Math.hypot(player.x - sx, player.y - sy);
-          if (sd <= 64 && sd < bestIntDist) {
+          if (sd <= 115 && sd < bestIntDist) {
             bestIntDist = sd;
             const cost = getInteractablePrice(c.baseCost);
             ext.nearbyInteractable = {
-              uid: c.uid,
-              kind: c.kind,
-              slotIdx: si,
-              x: sx,
-              y: sy,
-              cost,
-              affordable: ext.souls >= cost,
-              label: sl.hidden ? "MYSTERY" : (RELIC_BY_ID[sl.relicId]?.name || "RELIC"),
+              uid: c.uid, kind: c.kind, slotIdx: si, x: sx, y: sy,
+              cost, affordable: ext.souls >= cost, dist: sd,
             };
           }
         }
-      } else if (c.kind !== "free_boss_chest" && d <= 64 && d < bestIntDist) {
+      } else if (c.kind !== "free_boss_chest" && d <= 115 && d < bestIntDist) {
         bestIntDist = d;
         const base = c.kind === "chance_shrine" ? Math.round(c.baseCost * c.shrineCostMult) : c.baseCost;
         const cost = getInteractablePrice(base);
-        const label = c.kind === "large_chest" ? "RELIQUARY" : c.kind === "chance_shrine" ? "GAMBLE" : "OPEN";
         ext.nearbyInteractable = {
-          uid: c.uid,
-          kind: c.kind,
-          slotIdx: -1,
-          x: c.x,
-          y: c.y,
-          cost,
-          affordable: ext.souls >= cost,
-          label,
+          uid: c.uid, kind: c.kind, slotIdx: -1, x: c.x, y: c.y,
+          cost, affordable: ext.souls >= cost, dist: d,
         };
       }
     }
@@ -4266,7 +4259,8 @@ export function createSim({
     if (ext) {
       ext.totalRunTime += dt;
       ext.procBudgetLeft = 18;
-      ext.nightTier = getNightEscalation(ext.totalRunTime);
+      const escScale = diffDef.id === "nightmare" ? 1.35 : 1.0;
+      ext.nightTier = getNightEscalation(ext.totalRunTime * escScale);
     }
 
     const timeDiff = 1 + Math.floor(sim.gameTime / 60) * 0.3;

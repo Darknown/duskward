@@ -40,6 +40,7 @@ const ELITE_IDS = new Set(["golem", "bomber", "illusionist"]);
 const RECORDS_STORAGE_KEY = "duskward_records_v1";
 const TROPHIES_STORAGE_KEY = "duskward_trophies_v1";
 const RELIC_CODEX_KEY = "duskward_relic_codex_v1";
+const DIFF_STORAGE_KEY = "duskward_diff_v1";
 const STYLE_RING_CIRCUM = 2 * Math.PI * 36;
 
 // --- LocalStorage Meta Persistence ---
@@ -247,8 +248,25 @@ const atlas = getSpriteAtlas();
 hudHeartIconEl.src = atlas.iconUrls.ui_heart;
 hudSkullIconEl.src = atlas.iconUrls.ui_skull;
 
+function loadDifficultyPref() {
+  try {
+    const raw = window.localStorage?.getItem(DIFF_STORAGE_KEY);
+    if (raw === "nightmare") return "nightmare";
+    if (raw === "easy" || raw === "normal") {
+      window.localStorage?.setItem(DIFF_STORAGE_KEY, "hard");
+    }
+  } catch {}
+  return "hard";
+}
+
+function saveDifficultyPref(diffId) {
+  try {
+    window.localStorage?.setItem(DIFF_STORAGE_KEY, diffId === "nightmare" ? "nightmare" : "hard");
+  } catch {}
+}
+
 let selectedStage = "forest";
-let selectedDifficulty = "normal";
+let selectedDifficulty = loadDifficultyPref();
 
 const renderer = new GothicRenderer(canvas, selectedStage);
 const audio = new GothicAudio();
@@ -380,7 +398,7 @@ function discoverRelic(id) {
 }
 
 function syncTrophyBadge() {
-  trophyCountBadgeEl.textContent = `${unlockedTrophies.size} / ${GOTHIC_TROPHIES.length}`;
+  if (trophyCountBadgeEl) trophyCountBadgeEl.textContent = `${unlockedTrophies.size}/${GOTHIC_TROPHIES.length}`;
 }
 
 function renderCodexModal(tab = "trophies") {
@@ -459,8 +477,7 @@ function buildTitleSelectors() {
         <span class="stage-name">${st.name}</span>
         <span class="stage-swatch" style="background:${swatchCol}"></span>
       </div>
-      <div class="stage-desc">${st.tagline}</div>
-      <div class="pill-row">${st.pills.map((p) => `<span class="stat-pill">${p}</span>`).join("")}</div>
+      <div class="stage-desc">${st.subtitle}</div>
       ${recordHtml}
     `;
     card.addEventListener("click", () => {
@@ -482,6 +499,7 @@ function buildTitleSelectors() {
     pill.addEventListener("click", () => {
       audio.unlock();
       selectedDifficulty = df.id;
+      saveDifficultyPref(selectedDifficulty);
       syncTitleSelectors();
     });
     diffRowEl.appendChild(pill);
@@ -496,7 +514,7 @@ function syncTitleSelectors() {
   diffRowEl.querySelectorAll(".diff-pill").forEach((el) => {
     el.classList.toggle("active", el.dataset.diff === selectedDifficulty);
   });
-  const df = GOTHIC_DIFFICULTIES[selectedDifficulty] || GOTHIC_DIFFICULTIES.normal;
+  const df = GOTHIC_DIFFICULTIES[selectedDifficulty] || GOTHIC_DIFFICULTIES.hard;
   diffHintEl.textContent = df.summary;
 }
 
@@ -716,7 +734,7 @@ function openChestModal(pc) {
   chestRelicIconEl.src = relic ? (atlas.iconUrls[relic.id] || atlas.iconUrls.ui_chest) : atlas.iconUrls.ui_soul;
   chestRelicNameEl.textContent = relic ? (nextCount > 1 ? `${relic.name} ×${nextCount}` : relic.name) : "Soul Cache";
   chestRelicHookEl.textContent = stackInfo ? stackInfo.current : "Bonus Souls claimed.";
-  chestRelicDescEl.textContent = relic ? (nextCount > 1 ? stackInfo.next : (relic.stackNote || "")) : "";
+  chestRelicDescEl.textContent = relic && nextCount > 1 ? stackInfo.next : "";
   if (pc.jackpot && pc.jackpotWeapon) {
     const wName = GOTHIC_WEAPONS[pc.jackpotWeapon.id]?.name || pc.jackpotWeapon.id;
     chestJackpotDetailEl.textContent = `BONUS UPGRADE: ${wName} LV. ${pc.jackpotWeapon.fromLevel} → ${pc.jackpotWeapon.toLevel}!`;
@@ -846,10 +864,10 @@ function stepChestCinematic(dt) {
       casinoChestWrapEl.classList.add("compact");
       casinoReelWrapEl.classList.add("visible");
       casinoReelLabelEl.textContent = cc.rarity === "mythic"
-        ? "✦ UNSEALING SOVEREIGN MYTHIC ✦"
+        ? "✦ SOVEREIGN MYTHIC ✦"
         : cc.rarity === "rare"
-        ? "★ RARE RELIQUARY ROLL ★"
-        : "ROLLING RELIQUARY...";
+        ? "★ RARE RELIC ★"
+        : "UNSEALING...";
     } else {
       revealChestCardNow();
       return;
@@ -965,14 +983,11 @@ function renderShopModal() {
     card.innerHTML = `
       ${owned > 0 ? `<span class="shop-owned-badge">×${owned}</span>` : ""}
       <span class="rarity-pill ${def.rarity}">${def.rarity}</span>
-      <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
-      <div class="shop-relic-name">${def.name}</div>
-      <div class="shop-relic-desc">${def.shortHook}</div>
-      <div class="card-drawer">
-        <div class="card-drawer-inner">
-          <div class="card-drawer-body">${owned > 0 ? stackPreview.current : (def.stackNote || stackPreview.next)}</div>
-        </div>
+      <div class="icon-halo sm halo-${def.rarity}">
+        <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
       </div>
+      <div class="shop-relic-name">${def.name}</div>
+      <div class="shop-relic-desc">${owned > 0 ? stackPreview.current : def.shortHook}</div>
       <span class="shop-price-pill">${slot.sold ? "CLAIMED" : `${slot.price} ✦`}</span>
     `;
     card.addEventListener("click", () => {
@@ -1008,14 +1023,11 @@ function renderShopModal() {
       card.innerHTML = `
         ${owned > 0 ? `<span class="shop-owned-badge">×${owned}</span>` : ""}
         <span class="rarity-pill cursed">CURSED</span>
-        <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
-        <div class="shop-relic-name">${def.name}</div>
-        <div class="shop-relic-desc">${def.shortHook}</div>
-        <div class="card-drawer">
-          <div class="card-drawer-inner">
-            <div class="card-drawer-body">${owned > 0 ? stackPreview.current : def.stackNote}</div>
-          </div>
+        <div class="icon-halo sm halo-cursed">
+          <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
         </div>
+        <div class="shop-relic-name">${def.name}</div>
+        <div class="shop-relic-desc">${owned > 0 ? stackPreview.current : def.shortHook}</div>
         <span class="shop-price-pill">${cSlot.sold ? "BOUND" : `${cSlot.price} ✦`}</span>
       `;
       card.addEventListener("click", () => {
@@ -1352,7 +1364,7 @@ function showEndRunModal({ retired = false } = {}) {
   const sim = core.sim;
   const ext = sim.ext;
   const st = GOTHIC_STAGES[sim.stageId] || GOTHIC_STAGES.forest;
-  const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.normal;
+  const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.hard;
   const totalSec = ext ? ext.totalRunTime : sim.gameTime;
   const stagesReached = (ext ? ext.descentLevel : 0) + 1;
   const clearedAll = (ext ? ext.stagesCleared : 0) + (retired ? 1 : 0) >= 3;
@@ -1412,7 +1424,7 @@ function renderPauseModal() {
   const sim = core.sim;
   const ext = sim.ext;
   const st = GOTHIC_STAGES[sim.stageId] || GOTHIC_STAGES.forest;
-  const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.normal;
+  const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.hard;
   pauseSubEl.textContent = `${st.name} · ${df.name}`;
   pauseTimeEl.textContent = formatTime(sim.gameTime);
   pauseLevelEl.textContent = String(sim.player.level);
@@ -1474,42 +1486,51 @@ function renderLevelUpModal(snap) {
   renderedChoicesKey = key;
   hideTooltip();
 
-  grimoireSubEl.textContent = `Level ${snap.player.level} · Hover a card for full details`;
+  grimoireSubEl.textContent = `LEVEL ${snap.player.level}`;
   grimoireGridEl.innerHTML = "";
 
   choices.forEach((choice, idx) => {
     const isWeapon = choice.type === "weapon";
     const meta = isWeapon ? GOTHIC_WEAPONS[choice.id] : GOTHIC_PASSIVES[choice.id];
-    const pv = getUpgradePreview(core.sim, choice, ALL_WEAPON_BY_ID, ALL_PASSIVE_BY_ID, GOTHIC_WEAPONS, GOTHIC_PASSIVES);
+    const pv = getUpgradePreview(core.sim, choice, ALL_WEAPON_BY_ID, ALL_PASSIVE_BY_ID, GOTHIC_WEAPONS);
 
-    let badgeText = isWeapon ? "NEW WEAPON" : "NEW CHARM";
-    let badgeClass = "card-badge";
+    let kindText = isWeapon ? "WEAPON" : "CHARM";
+    let kindClass = isWeapon ? "weapon" : "charm";
     if (choice.maxed) {
-      badgeText = "MAXED";
-      badgeClass = "card-badge maxed";
+      kindText = "MAXED";
+      kindClass = "upgrade";
     } else if (pv.isEvolve) {
-      badgeText = "EVOLVE ★";
-      badgeClass = "card-badge evolve";
+      kindText = "★ EVOLVES";
+      kindClass = "evolve";
     } else if (pv.curLv > 0) {
-      badgeText = `LV. ${pv.curLv} → ${pv.nextLv}`;
-      badgeClass = "card-badge upgrade";
+      kindText = `${isWeapon ? "WEAPON" : "CHARM"} · LV. ${pv.curLv} → ${pv.nextLv}`;
+      kindClass = "upgrade";
     }
 
+    const haloClass = pv.isEvolve ? "halo-evolve" : isWeapon ? "halo-weapon" : "halo-charm";
     const displayName = pv.isEvolve && pv.evolveName ? pv.evolveName : (meta ? meta.name : choice.id);
-    const chipsHtml = (pv.chips || [])
-      .map((ch) => {
-        const cls = ch.tone === "highlight" || ch.tone === "gold" ? "gold" : ch.tone === "up" || ch.tone === "teal" ? "pos" : "";
-        return `<span class="diff-chip ${cls}">${ch.label}</span>`;
-      })
-      .join("");
 
-    const evolveBannerHtml = pv.isEvolve && pv.evolveName
-      ? `<div class="evolve-banner-pill">★ EVOLVES INTO ${pv.evolveName.toUpperCase()}</div>`
-      : "";
+    let bodyHtml = "";
+    if (pv.mode === "new_weapon") {
+      bodyHtml = `
+        <div class="card-hook">${pv.shortHook}</div>
+        <div class="card-stat-line">${pv.statLine}</div>
+      `;
+    } else if (pv.mode === "upgrade_weapon") {
+      const rows = (pv.diffRows || []).map((r) => {
+        if (r.highlight) {
+          return `<div class="card-diff-row highlight"><span>${r.label}</span></div>`;
+        }
+        return `<div class="card-diff-row pos"><span class="card-diff-label">${r.label}</span><span class="card-diff-val">${r.value}</span></div>`;
+      }).join("");
+      bodyHtml = `<div class="card-diff-rows">${rows}</div>`;
+    } else if (pv.mode === "evolve_weapon") {
+      bodyHtml = `<div class="card-stat-line evolve">${pv.statLine}</div>`;
+    } else {
+      bodyHtml = `<div class="card-stat-line charm">${pv.statLine}</div>`;
+    }
 
-    const evolvePreviewHtml = isWeapon && pv.evolveName && pv.evolveBullets?.length
-      ? `<div class="card-drawer-evolve"><strong>Lv. 5 — ${pv.evolveName}:</strong> ${pv.evolveBullets.join(" · ")}</div>`
-      : "";
+    const footerHtml = pv.evolveFooter ? `<div class="evolve-footer">${pv.evolveFooter}</div>` : "";
 
     const card = document.createElement("button");
     card.type = "button";
@@ -1517,28 +1538,14 @@ function renderLevelUpModal(snap) {
     card.style.setProperty("--card-idx", String(idx));
     card.setAttribute("role", "menuitem");
     card.innerHTML = `
-      <div class="card-top">
-        <div class="card-icon-frame">
-          <img class="px-icon" src="${atlas.iconUrls[choice.id] || ""}" alt="" />
-        </div>
-        <span class="card-key-pill">${idx + 1}</span>
+      <span class="card-key-num">${idx + 1}</span>
+      <div class="icon-halo ${haloClass}">
+        <img class="px-icon" src="${atlas.iconUrls[choice.id] || ""}" alt="" />
       </div>
-      <div class="card-mid">
-        <div class="card-name">${displayName}</div>
-        <span class="${badgeClass}">${badgeText}</span>
-      </div>
-      ${evolveBannerHtml}
-      <div class="card-hook">${pv.shortHook}</div>
-      <div class="diff-chips-row">${chipsHtml}</div>
-      <div class="card-expand-hint">HOVER FOR DETAILS ▾</div>
-      <div class="card-drawer">
-        <div class="card-drawer-inner">
-          <div class="card-drawer-body">
-            <div>${pv.hoverDetail || ""}</div>
-            ${evolvePreviewHtml}
-          </div>
-        </div>
-      </div>
+      <span class="card-kind-label ${kindClass}">${kindText}</span>
+      <div class="card-name">${displayName}</div>
+      ${bodyHtml}
+      ${footerHtml}
     `;
     card.addEventListener("click", () => selectUpgrade(idx));
     grimoireGridEl.appendChild(card);
@@ -1748,7 +1755,7 @@ function updateHud(snap) {
       btnTouchInteract.classList.toggle("visible", showTouchInt);
     }
     if (showTouchInt && nb) {
-      const txt = `${nb.label} · ${nb.cost} ✦`;
+      const txt = nb.cost > 0 ? `${nb.cost}✦` : "OPEN";
       if (hudCache.touchIntText !== txt) {
         hudCache.touchIntText = txt;
         touchInteractLabelEl.textContent = txt;

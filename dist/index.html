@@ -48,14 +48,15 @@
 
       <div id="hudCenter">
         <div id="hudTimer">00:00</div>
-        <div id="hudNightTier" class="night-tier" data-tier="DUSK">DUSK</div>
         <div class="center-sub">
-          <span id="hudWave">Wave 1 · Duskfall</span>
+          <span id="hudWave">Wave 1</span>
+          <span class="sub-dot">&middot;</span>
+          <span id="hudNightTier" class="night-tier" data-tier="Dusk">Dusk</span>
           <span class="kill-readout">
             <img id="hudSkullIcon" class="px-icon" alt="" />
             <span id="hudKills">0</span>
           </span>
-          <span id="soulReadout" class="soul-readout" title="Souls Currency">
+          <span id="soulReadout" class="soul-readout" title="Souls">
             <span class="soul-glyph">✦</span>
             <span id="hudSouls">0</span>
           </span>
@@ -170,22 +171,23 @@
         <div class="title-brand">
           <h1 id="titleHeading" class="game-title">DUSKWARD</h1>
           <div class="title-divider"></div>
-          <p class="game-tagline">Survive the endless night until dawn breaks.</p>
         </div>
 
         <div id="stageGrid" class="stage-grid" role="radiogroup" aria-label="Choose stage"></div>
 
-        <div id="diffRow" class="diff-row" role="radiogroup" aria-label="Choose difficulty"></div>
-        <div id="diffHint" class="diff-hint">Standard Balance</div>
+        <div class="diff-block">
+          <div id="diffRow" class="diff-row" role="radiogroup" aria-label="Choose difficulty"></div>
+          <div id="diffHint" class="diff-hint">1.3× Foe HP &middot; 1.25× DMG</div>
+        </div>
 
         <div class="title-cta-row">
           <button id="btnPlay" class="play-cta" type="button">PLAY</button>
           <button id="btnTrophies" class="trophy-cta" type="button">
-            <span>CODEX &amp; TROPHIES</span>
-            <span id="trophyCountBadge" class="trophy-badge">0 / 11</span>
+            <span>CODEX</span>
+            <span id="trophyCountBadge" class="trophy-count">0/11</span>
           </button>
         </div>
-        <div class="footer-hint">WASD Move &middot; Space Dash &middot; E Open &middot; Tab Map &middot; Esc Pause &middot; M Mute</div>
+        <div class="footer-hint">WASD Move &middot; Space Dash &middot; E Interact &middot; Tab Map &middot; Esc Pause</div>
       </div>
     </div>
 
@@ -208,17 +210,17 @@
       </div>
     </div>
 
-    <!-- Level-Up Grimoire Cards (Concise + Exact Stat-Diffs + Hover-Expand Drawers) -->
+    <!-- Level-Up Blessing Cards (Locked Equal Height, Borderless Stats, Zero Nag Text) -->
     <div id="levelUpOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="grimoireHeading">
       <div class="grimoire-shell">
         <div class="grimoire-header">
           <h2 id="grimoireHeading" class="grimoire-title">CHOOSE A BLESSING</h2>
-          <div id="grimoireSub" class="grimoire-sub">Level 2 &middot; Hover a card for full details</div>
+          <div id="grimoireSub" class="grimoire-sub">LEVEL 2</div>
         </div>
         <div id="grimoireGrid" class="grimoire-grid" role="menu"></div>
         <div id="grimoireRerollWrap" class="grimoire-reroll-wrap">
           <button id="btnLevelReroll" class="gothic-btn reroll-btn" type="button">
-            REROLL BLESSINGS [R] (<span id="rerollCount">1</span>)
+            REROLL [R] (<span id="rerollCount">1</span>)
           </button>
         </div>
       </div>

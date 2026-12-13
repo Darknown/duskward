@@ -1666,25 +1666,19 @@ export class GothicRenderer {
   }
 
   _drawInteractPrompt(ctx, nb) {
-    const text = nb.kind === "multishop"
-      ? `[E] ${nb.label.toUpperCase()} · ${nb.cost} ✦`
-      : nb.kind === "chance_shrine"
-      ? `[E] SHRINE OF CHANCE · ${nb.cost} ✦`
-      : `[E] ${nb.label} · ${nb.cost} ✦`;
+    const text = nb.cost > 0 ? `[E] ${nb.cost}✦` : "[E]";
+    const fade = nb.dist !== undefined ? Math.max(0.25, Math.min(1, (118 - nb.dist) / 36)) : 1;
     ctx.save();
-    ctx.font = '700 10px "Silkscreen", monospace';
+    ctx.globalAlpha = fade;
+    ctx.font = '700 12px "Inter", system-ui, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const tw = ctx.measureText(text).width + 18;
     const bx = Math.round(nb.x);
-    const by = Math.round(nb.y - 46 + Math.sin(this.elapsedSec * 5) * 2);
-    ctx.fillStyle = "rgba(13, 17, 24, 0.9)";
-    ctx.fillRect(bx - tw * 0.5, by - 11, tw, 22);
-    ctx.strokeStyle = nb.affordable ? "#F5C451" : "rgba(224, 62, 79, 0.72)";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(bx - tw * 0.5, by - 11, tw, 22);
-    ctx.fillStyle = nb.affordable ? "#F5C451" : "#E03E4F";
-    ctx.fillText(text, bx, by + 0.5);
+    const by = Math.round(nb.y - 40 + Math.sin(this.elapsedSec * 4.5) * 1.5);
+    ctx.fillStyle = "rgba(9, 12, 18, 0.85)";
+    ctx.fillText(text, bx + 1, by + 1.5);
+    ctx.fillStyle = nb.affordable ? "#F5C451" : "#B84452";
+    ctx.fillText(text, bx, by);
     ctx.restore();
   }
 
@@ -1763,21 +1757,6 @@ export class GothicRenderer {
         ctx.globalAlpha = 1;
       }
       ctx.drawImage(img, cx - 32, cy - 28, 64, 56);
-      if (!c.opened && c.tier === "mythic") {
-        ctx.font = '700 9px "Silkscreen", monospace';
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#090C12";
-        ctx.fillText("SOVEREIGN VAULT", cx + 1, cy - 33);
-        ctx.fillStyle = "#F5C451";
-        ctx.fillText("SOVEREIGN VAULT", cx, cy - 34);
-      } else if (!c.opened && c.kind === "large_chest") {
-        ctx.font = '700 8px "Silkscreen", monospace';
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#090C12";
-        ctx.fillText("RARE RELIQUARY", cx + 1, cy - 31);
-        ctx.fillStyle = "#C056FF";
-        ctx.fillText("RARE RELIQUARY", cx, cy - 32);
-      }
     }
   }
 
@@ -2218,13 +2197,6 @@ export class GothicRenderer {
     ctx.beginPath();
     ctx.arc(0, 0, 6 + Math.sin(t * 7) * 2, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.font = '700 10px "Silkscreen", monospace';
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#090C12";
-    ctx.fillText("SANCTUM PORTAL", 1, -49);
-    ctx.fillStyle = "#F5C451";
-    ctx.fillText("SANCTUM PORTAL", 0, -50);
     ctx.restore();
   }
 
@@ -2444,14 +2416,6 @@ export class GothicRenderer {
       const spr = this.atlas.altars[a.type] || this.atlas.altars.blood;
       const bob = Math.sin(this.elapsedSec * 3 + a.uid) * 1.5;
       ctx.drawImage(spr, -32, Math.round(-36 + bob), 64, 64);
-
-      // Clean floating shrine name tag when player is close
-      ctx.font = '700 9px "Silkscreen", monospace';
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#090C12";
-      ctx.fillText(meta.name.toUpperCase(), 1, 41);
-      ctx.fillStyle = meta.color;
-      ctx.fillText(meta.name.toUpperCase(), 0, 40);
 
       ctx.restore();
     }
