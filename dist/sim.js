@@ -22,7 +22,12 @@ import {
   STAGE_MINIBOSSES,
   STAGE_ORDER,
   STYLE_RANKS,
+  getNightEscalation,
   getStyleRankIndex,
+  getWeaponProcCoeff,
+  hyperbolic,
+  softLinear,
+  sqrtScale,
 } from "./content.js";
 
 // Correctly-rounded double-double trig (matches Chromium's V8 14.x IEEE-754 correctly-rounded sin/cos/atan2
@@ -548,6 +553,95 @@ class SpatialHash {
   }
 }
 
+// Zero-Allocation Integer-Indexed Spatial Grid (used strictly when extended === true)
+class FastSpatialHash {
+  constructor(cellSize = 100, width = 2400, height = 1600) {
+    this.cell = cellSize;
+    this.invCell = 1 / cellSize;
+    this.pad = 4;
+    this.cols = Math.ceil(width / cellSize) + this.pad * 2 + 2;
+    this.rows = Math.ceil(height / cellSize) + this.pad * 2 + 2;
+    this.total = this.cols * this.rows;
+    this.buckets = new Array(this.total);
+    for (let i = 0; i < this.total; i++) this.buckets[i] = [];
+    this.dirty = [];
+    // Small ring of reusable query output buffers so nested queries inside damageEnemy never collide
+    this._qPool = [];
+    for (let i = 0; i < 8; i++) this._qPool.push([]);
+    this._qCursor = 0;
+  }
+  clear() {
+    const d = this.dirty;
+    for (let i = 0; i < d.length; i++) this.buckets[d[i]].length = 0;
+    d.length = 0;
+  }
+  _idx(gx, gy) {
+    const cx = gx + this.pad;
+    const cy = gy + this.pad;
+    const clx = cx < 0 ? 0 : cx >= this.cols ? this.cols - 1 : cx;
+    const cly = cy < 0 ? 0 : cy >= this.rows ? this.rows - 1 : cy;
+    return cly * this.cols + clx;
+  }
+  insert(item) {
+    const gx = Math.floor(item.x * this.invCell);
+    const gy = Math.floor(item.y * this.invCell);
+    const idx = this._idx(gx, gy);
+    const b = this.buckets[idx];
+    if (b.length === 0) this.dirty.push(idx);
+    b.push(item);
+  }
+  insertAll(items) {
+    this.clear();
+    for (let i = 0; i < items.length; i++) this.insert(items[i]);
+  }
+  queryRect(x, y, r) {
+    const inv = this.invCell;
+    const x0 = Math.max(0, Math.floor((x - r) * inv) + this.pad);
+    const x1 = Math.min(this.cols - 1, Math.floor((x + r) * inv) + this.pad);
+    const y0 = Math.max(0, Math.floor((y - r) * inv) + this.pad);
+    const y1 = Math.min(this.rows - 1, Math.floor((y + r) * inv) + this.pad);
+    const out = this._qPool[this._qCursor];
+    this._qCursor = (this._qCursor + 1) & 7;
+    out.length = 0;
+    const cols = this.cols;
+    const buckets = this.buckets;
+    for (let gy = y0; gy <= y1; gy++) {
+      const rowOff = gy * cols;
+      for (let gx = x0; gx <= x1; gx++) {
+        const b = buckets[rowOff + gx];
+        const bl = b.length;
+        for (let i = 0; i < bl; i++) out.push(b[i]);
+      }
+    }
+    return out;
+  }
+  findNearest(x, y, maxRange) {
+    let best = null;
+    let bestD2 = maxRange * maxRange;
+    const list = this.queryRect(x, y, maxRange);
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = e;
+      }
+    }
+    return best;
+  }
+}
+
+function swapRemove(arr, i) {
+  const last = arr.length - 1;
+  if (i !== last) arr[i] = arr[last];
+  arr.pop();
+}
+
+const MAX_EXT_PLAYER_PROJ = 240;
+const MAX_EXT_ENEMY_PROJ = 220;
+
 function makeOrbitShard(weapon, index, total, radius, damage) {
   return {
     weapon,
@@ -626,7 +720,9 @@ export function createSim({
   let heldKeys = "";
   let analogVec = { x: 0, y: 0 };
 
-  const spatial = new SpatialHash(SIM_CONFIG.SPATIAL_CELL_SIZE);
+  const spatial = extended
+    ? new FastSpatialHash(SIM_CONFIG.SPATIAL_CELL_SIZE, SIM_CONFIG.ARENA_WIDTH, SIM_CONFIG.ARENA_HEIGHT)
+    : new SpatialHash(SIM_CONFIG.SPATIAL_CELL_SIZE);
   const bossesSpawned = new Set();
   const delays = [];
 
@@ -706,16 +802,20 @@ export function createSim({
       altarsClaimed: carryOver ? (carryOver.altarsClaimed || 0) : 0,
       nextAltarUid: 1,
       buffs: { blood: 0, sanctuary: 0, storm: 0 },
-      // Souls, Chests, Relics (3-tier, max 8)
+      // Souls, RoR2 Paid Interactables & Infinite Stackable Relics
       souls: carryOver ? (carryOver.souls || 0) : 0,
       totalSoulsEarned: carryOver ? (carryOver.totalSoulsEarned || 0) : 0,
       soulOrbs: [],
       chests: [],
       nextChestUid: 1,
       pendingChest: null,
+      nearbyInteractable: null,
       relics: [],
+      relicCounts: Object.create(null),
       relicSet: new Set(),
-      maxRelics: 8,
+      maxRelics: Infinity,
+      // Continuous Night Escalation
+      nightTier: getNightEscalation(carryOver ? (carryOver.totalRunTime || 0) : 0),
       // Relic & Charm internal cooldowns / states
       bucklerTimer: 0,
       vampireKills: 0,
@@ -727,6 +827,7 @@ export function createSim({
       wispIcd: 0,
       voidPulseTimer: 4.5,
       chronoUsedThisStage: false,
+      chronoRewindsUsed: 0,
       alchemistStacks: 0,
       alchemistTimer: 0,
       stillTimer: 0,
@@ -734,6 +835,9 @@ export function createSim({
       mirrorCloakIcd: 0,
       metronomePhase: 0,
       levelUpRerollsLeft: 0,
+      momentumCharge: 0,
+      emberIcd: 0,
+      procBudgetLeft: 18,
       // Dynamic extended entities
       burnZones: [],
       bells: [],
@@ -744,6 +848,9 @@ export function createSim({
       mirrors: [],
       plagueFlasks: [],
       plagueClouds: [],
+      railLocks: [],
+      totems: [],
+      emberVortices: [],
       dashWakes: [],
       decoys: [],
       wisps: [],
@@ -764,8 +871,37 @@ export function createSim({
     sim.ext = ext;
   }
 
+  function relicCount(id) {
+    return ext ? (ext.relicCounts[id] || 0) : 0;
+  }
+
   function hasRelic(id) {
-    return Boolean(ext && ext.relicSet.has(id));
+    return relicCount(id) > 0;
+  }
+
+  function pushExtProj(arr, item, cap) {
+    if (ext && arr.length >= cap) {
+      swapRemove(arr, 0);
+    }
+    arr.push(item);
+  }
+
+  function getPriceDiscountMult() {
+    if (!ext) return 1;
+    let mult = 1;
+    const greedCnt = player.passives.greed?.count || 0;
+    if (greedCnt > 0) mult *= Math.pow(0.93, greedCnt);
+    const pactCnt = relicCount("gamblers_pact");
+    if (pactCnt > 0) mult *= (1 - 0.55 * hyperbolic(pactCnt, 0.85));
+    return Math.max(0.25, mult);
+  }
+
+  function getInteractablePrice(basePrice) {
+    if (!ext || basePrice <= 0) return 0;
+    const dl = ext.descentLevel || 0;
+    const stageMult = dl <= 0 ? 1.0 : dl === 1 ? 1.65 : dl === 2 ? 2.55 : 2.55 * Math.pow(1.45, dl - 2);
+    const timeMult = 1 + Math.floor(sim.gameTime / 120) * 0.15;
+    return round5(basePrice * stageMult * timeMult * getPriceDiscountMult());
   }
 
   function emitExt(ev) {
@@ -822,9 +958,12 @@ export function createSim({
   function addSouls(rawAmount) {
     if (!ext || rawAmount <= 0) return 0;
     let mult = 1;
-    if (hasRelic("gilded_lantern")) mult *= 1.25;
+    const lanCnt = relicCount("gilded_lantern");
+    if (lanCnt > 0) mult *= (1 + softLinear(lanCnt, 0.25));
     const tetherCnt = player.passives.gilded_tether?.count || 0;
     if (tetherCnt > 0) mult *= (1 + 0.16 * tetherCnt);
+    const greedCnt = player.passives.greed?.count || 0;
+    if (greedCnt > 0) mult *= (1 + 0.10 * greedCnt);
     mult *= (getStyleRank().soulMult || 1);
     const gained = Math.max(1, Math.round(rawAmount * mult));
     ext.souls += gained;
@@ -852,17 +991,17 @@ export function createSim({
     }
   }
 
-  function rollRelic(rarityFilter = null) {
+  function rollRelic(rarityFilter = null, { allowCursed = false, excludeIds = null } = {}) {
     if (!ext) return null;
     const pool = RELIC_DEFS.filter((r) => {
-      if (ext.relicSet.has(r.id)) return false;
-      if (r.rarity === "mythic") return false; // Mythics NEVER roll from chests or shop!
+      if (r.rarity === "mythic") return false; // Mythics NEVER roll from chests, shrines, or shop!
+      if (r.rarity === "cursed" && !allowCursed) return false;
+      if (excludeIds && excludeIds.has(r.id)) return false;
       if (rarityFilter && r.rarity !== rarityFilter) return false;
       return true;
     });
     if (pool.length) return pool[Math.floor(extRng() * pool.length)];
-    // Fallback to any unowned non-mythic relic
-    const anyPool = RELIC_DEFS.filter((r) => r.rarity !== "mythic" && !ext.relicSet.has(r.id));
+    const anyPool = RELIC_DEFS.filter((r) => r.rarity !== "mythic" && (allowCursed || r.rarity !== "cursed"));
     if (!anyPool.length) return null;
     return anyPool[Math.floor(extRng() * anyPool.length)];
   }
@@ -870,33 +1009,46 @@ export function createSim({
   function grantRelic(relicId) {
     if (!ext) return null;
     const def = RELIC_BY_ID[relicId];
-    if (!def || ext.relicSet.has(def.id)) return null;
-    if (ext.relics.length >= ext.maxRelics) return null;
-    ext.relics.push(def.id);
-    ext.relicSet.add(def.id);
-    if (def.id === "blood_pact_chalice") {
+    if (!def) return null;
+    const prevCount = ext.relicCounts[def.id] || 0;
+    const nextCount = prevCount + 1;
+    ext.relicCounts[def.id] = nextCount;
+    if (!ext.relicSet.has(def.id)) {
+      ext.relics.push(def.id);
+      ext.relicSet.add(def.id);
+    }
+    if (def.id === "blood_pact_chalice" || def.id === "obsidian_glass") {
       recalculateStats();
     } else if (def.id === "quicksilver_spur") {
-      ext.dashMaxCooldown = 2.4;
-      ext.dashSpeed = 840;
-    } else if (def.id === "obsidian_buckler") {
+      ext.dashMaxCooldown = getDashMaxCooldown();
+      ext.dashSpeed = 700 * (1 + softLinear(nextCount, 0.15) * 0.7);
+    } else if (def.id === "obsidian_buckler" && prevCount === 0) {
       ext.bucklerTimer = 0;
     }
-    emitExt({ type: "relic_acquired", relicId: def.id, rarity: def.rarity });
+    emitExt({ type: "relic_acquired", relicId: def.id, rarity: def.rarity, count: nextCount });
     return def;
   }
 
-  function spawnChestAt(x, y, { tier = "standard", fixedRelicId = null, bonusSouls = 22, alwaysVisible = false } = {}) {
+  function spawnChestAt(x, y, {
+    kind = "free_boss_chest",
+    tier = "standard",
+    baseCost = 0,
+    fixedRelicId = null,
+    bonusSouls = 0,
+    alwaysVisible = false,
+    slots = null,
+  } = {}) {
     if (!ext) return null;
     let cx = x;
     let cy = y;
-    if (circleHitsWall(cx, cy, 26, ext.walls)) {
+    const clearance = kind === "multishop" ? 56 : 28;
+    if (circleHitsWall(cx, cy, clearance, ext.walls)) {
       const open = findOpenSpot({
-        x0: Math.max(140, x - 140),
-        x1: Math.min(SIM_CONFIG.ARENA_WIDTH - 140, x + 140),
-        y0: Math.max(140, y - 140),
-        y1: Math.min(SIM_CONFIG.ARENA_HEIGHT - 140, y + 140),
-        clearance: 30,
+        x0: Math.max(150, x - 160),
+        x1: Math.min(SIM_CONFIG.ARENA_WIDTH - 150, x + 160),
+        y0: Math.max(150, y - 160),
+        y1: Math.min(SIM_CONFIG.ARENA_HEIGHT - 150, y + 160),
+        clearance: clearance + 6,
         walls: ext.walls,
         avoid: [],
         rng: extRng,
@@ -907,15 +1059,21 @@ export function createSim({
       uid: ext.nextChestUid++,
       x: Math.round(cx),
       y: Math.round(cy),
+      kind, // "small_chest" | "large_chest" | "multishop" | "chance_shrine" | "free_boss_chest"
       tier, // "standard" | "gilded" | "mythic"
+      baseCost,
       fixedRelicId,
       bonusSouls,
       opened: false,
       discovered: alwaysVisible,
       alwaysVisible,
+      slots: slots || null,
+      usesLeft: kind === "chance_shrine" ? 2 : 1,
+      rollsMade: 0,
+      shrineCostMult: 1,
     };
     ext.chests.push(chest);
-    emitExt({ type: "chest_spawn", x: chest.x, y: chest.y, tier });
+    emitExt({ type: "chest_spawn", x: chest.x, y: chest.y, tier, kind });
     return chest;
   }
 
@@ -974,9 +1132,8 @@ export function createSim({
 
   function getShopInflation() {
     if (!ext) return 1;
-    if (ext.descentLevel <= 0) return 1.0;
-    if (ext.descentLevel === 1) return 1.15;
-    return 1.30;
+    const dl = ext.descentLevel || 0;
+    return dl <= 0 ? 1.0 : dl === 1 ? 1.35 : dl === 2 ? 1.85 : 1.85 * Math.pow(1.3, dl - 2);
   }
 
   function round5(n) {
@@ -986,38 +1143,52 @@ export function createSim({
   function rollShopRelics() {
     if (!ext) return [];
     const infl = getShopInflation();
+    const disc = getPriceDiscountMult();
     const chosen = [];
-    const used = new Set(ext.relicSet);
+    const usedInShop = new Set();
     const pickRarity = (rar) => {
-      const pool = RELIC_DEFS.filter((r) => r.rarity === rar && r.rarity !== "mythic" && !used.has(r.id));
+      // Infinite stacking: Market can roll owned Relics too, never mythic or cursed here!
+      const pool = RELIC_DEFS.filter((r) => r.rarity === rar && !usedInShop.has(r.id));
       if (!pool.length) return null;
       const pick = pool[Math.floor(extRng() * pool.length)];
-      used.add(pick.id);
+      usedInShop.add(pick.id);
       return pick;
     };
     const c1 = pickRarity("common") || pickRarity("rare");
     const c2 = pickRarity("common") || pickRarity("rare");
     const r1 = pickRarity("rare") || pickRarity("common");
     for (const item of [c1, c2, r1]) {
-      if (item) chosen.push({ relicId: item.id, price: round5(item.price * infl), sold: false });
+      if (item) chosen.push({ relicId: item.id, price: round5(item.price * infl * disc), sold: false });
     }
     return chosen;
+  }
+
+  function rollShopCursed() {
+    if (!ext) return null;
+    const infl = getShopInflation();
+    const disc = getPriceDiscountMult();
+    const cursedPool = RELIC_DEFS.filter((r) => r.rarity === "cursed");
+    if (!cursedPool.length) return null;
+    const pick = cursedPool[Math.floor(extRng() * cursedPool.length)];
+    return { relicId: pick.id, price: round5(pick.price * infl * disc), sold: false };
   }
 
   function openHollowMarket() {
     if (!ext) return;
     const infl = getShopInflation();
+    const disc = getPriceDiscountMult();
     ext.inShop = true;
     ext.shop = {
       inflation: infl,
       relics: rollShopRelics(),
+      cursed: rollShopCursed(),
       healBought: false,
-      healPrice: round5(65 * infl),
-      whetstonePrice: round5(145 * infl),
+      healPrice: round5(65 * infl * disc),
+      whetstonePrice: round5(145 * infl * disc),
       whetstoneCount: 0,
       lastUpgradedWeapon: null,
-      rerollPrice: round5(50 * infl),
-      rerollStep: round5(40 * infl),
+      rerollPrice: round5(50 * infl * disc),
+      rerollStep: round5(40 * infl * disc),
       rerollCount: 0,
     };
     emitExt({ type: "enter_shop" });
@@ -1040,27 +1211,29 @@ export function createSim({
       const def = ALL_PASSIVE_BY_ID[pid];
       if (def && count > 0) player.passives[pid] = { def, count };
     }
+    const savedCounts = carryOver.relicCounts || {};
     for (const rid of (carryOver.relics || [])) {
       const def = RELIC_BY_ID[rid];
       if (def && !ext.relicSet.has(rid)) {
         ext.relics.push(rid);
         ext.relicSet.add(rid);
+        ext.relicCounts[rid] = Math.max(1, savedCounts[rid] || 1);
       }
     }
-    if (hasRelic("quicksilver_spur")) {
-      ext.dashMaxCooldown = 2.4;
-      ext.dashSpeed = 840;
+    const qsCnt = relicCount("quicksilver_spur");
+    if (qsCnt > 0) {
+      ext.dashMaxCooldown = getDashMaxCooldown();
+      ext.dashSpeed = 700 * (1 + softLinear(qsCnt, 0.15) * 0.7);
     }
     sim.kills = carryOver.kills || 0;
   }
 
-  // Spawn starting Altars & 3-4 (+1 with Gravedigger's Shovel) scattered Arena Treasure Chests
+  // Spawn starting Altars & RoR2 Paid Arena Interactables
   if (ext) {
     const startQ = Math.floor(extRng() * 4);
     spawnAltar(startQ);
     spawnAltar((startQ + 2) % 4);
 
-    const chestTarget = 3 + (extRng() < 0.55 ? 1 : 0) + (hasRelic("gravedigger_shovel") ? 1 : 0);
     const shuffledAlcoves = ext.alcoves.slice();
     for (let i = shuffledAlcoves.length - 1; i > 0; i--) {
       const j = Math.floor(extRng() * (i + 1));
@@ -1069,26 +1242,65 @@ export function createSim({
       shuffledAlcoves[j] = tmp;
     }
 
-    for (let i = 0; i < shuffledAlcoves.length && ext.chests.length < chestTarget; i++) {
-      const al = shuffledAlcoves[i];
-      if (Math.hypot(al.x - player.x, al.y - player.y) < 480) continue;
-      if (circleHitsWall(al.x, al.y, 26, ext.walls)) continue;
-      let tooClose = false;
-      for (const c of ext.chests) if (Math.hypot(al.x - c.x, al.y - c.y) < 420) tooClose = true;
-      for (const a of ext.altars) if (Math.hypot(al.x - a.x, al.y - a.y) < 180) tooClose = true;
-      if (!tooClose) {
-        spawnChestAt(al.x, al.y, { tier: "standard", bonusSouls: 18 + Math.floor(extRng() * 13) });
+    const pickInteractableSpot = (minChestDist = 300, clearance = 36, minPlayerDist = 380) => {
+      for (let i = 0; i < shuffledAlcoves.length; i++) {
+        const al = shuffledAlcoves[i];
+        if (!al || al._used) continue;
+        if (Math.hypot(al.x - player.x, al.y - player.y) < minPlayerDist) continue;
+        if (circleHitsWall(al.x, al.y, clearance, ext.walls)) continue;
+        let ok = true;
+        for (const c of ext.chests) if (Math.hypot(al.x - c.x, al.y - c.y) < minChestDist) { ok = false; break; }
+        for (const a of ext.altars) if (Math.hypot(al.x - a.x, al.y - a.y) < 170) { ok = false; break; }
+        if (ok) {
+          al._used = true;
+          return al;
+        }
       }
-    }
-    while (ext.chests.length < chestTarget) {
       const avoid = [
-        { x: player.x, y: player.y, minDist: 480 },
-        ...ext.chests.map((c) => ({ x: c.x, y: c.y, minDist: 420 })),
-        ...ext.altars.map((a) => ({ x: a.x, y: a.y, minDist: 180 })),
+        { x: player.x, y: player.y, minDist: minPlayerDist },
+        ...ext.chests.map((c) => ({ x: c.x, y: c.y, minDist: minChestDist })),
+        ...ext.altars.map((a) => ({ x: a.x, y: a.y, minDist: 170 })),
       ];
-      const pt = findOpenSpot({ clearance: 34, walls: ext.walls, avoid, rng: extRng });
+      return findOpenSpot({ clearance, walls: ext.walls, avoid, rng: extRng, attempts: 24 });
+    };
+
+    // 1. Ironbound Coffers (4-5 Small Chests, base 35 Souls, +Gravedigger's Shovel up to +4)
+    const shovelBonus = Math.min(4, relicCount("gravedigger_shovel"));
+    const smallCount = 4 + (extRng() < 0.5 ? 1 : 0) + shovelBonus;
+    for (let i = 0; i < smallCount; i++) {
+      const pt = pickInteractableSpot(290, 32, 360);
       if (!pt) break;
-      spawnChestAt(pt.x, pt.y, { tier: "standard", bonusSouls: 18 + Math.floor(extRng() * 13) });
+      spawnChestAt(pt.x, pt.y, { kind: "small_chest", tier: "standard", baseCost: 35, bonusSouls: 0 });
+    }
+
+    // 2. Gilded Reliquaries (1-2 Large Chests, base 85 Souls, 100% Rare)
+    const largeCount = 1 + (extRng() < 0.5 ? 1 : 0);
+    for (let i = 0; i < largeCount; i++) {
+      const pt = pickInteractableSpot(320, 34, 460);
+      if (!pt) break;
+      spawnChestAt(pt.x, pt.y, { kind: "large_chest", tier: "gilded", baseCost: 85, bonusSouls: 0 });
+    }
+
+    // 3. Tri-Pedestal Caches (1-2 Multishop Terminals, base 45 Souls, 2 revealed + 1 '?' mystery)
+    const shopCount = 1 + (extRng() < 0.45 ? 1 : 0);
+    for (let i = 0; i < shopCount; i++) {
+      const pt = pickInteractableSpot(350, 62, 420);
+      if (!pt) break;
+      const usedShop = new Set();
+      const mkSlot = (offsetX, hidden) => {
+        const pref = extRng() < 0.28 ? "rare" : "common";
+        const r = rollRelic(pref, { excludeIds: usedShop }) || rollRelic(null);
+        if (r) usedShop.add(r.id);
+        return { relicId: r ? r.id : "wisp_lantern", hidden, offsetX, bought: false };
+      };
+      const slots = [mkSlot(-54, false), mkSlot(0, false), mkSlot(54, true)];
+      spawnChestAt(pt.x, pt.y, { kind: "multishop", tier: "standard", baseCost: 45, slots });
+    }
+
+    // 4. Shrine of Chance (1 per stage, starts 30 Souls, x1.4 per roll, max 2 payouts)
+    const shrinePt = pickInteractableSpot(320, 42, 420);
+    if (shrinePt) {
+      spawnChestAt(shrinePt.x, shrinePt.y, { kind: "chance_shrine", tier: "standard", baseCost: 30 });
     }
   }
 
@@ -1114,9 +1326,16 @@ export function createSim({
   function recalculateStats() {
     const prevMaxHp = player.maxHp;
     let nextMax = player.baseMaxHp * passiveMult("maxHpMult");
-    if (hasRelic("blood_pact_chalice")) nextMax *= 0.85;
-    player.maxHp = Math.max(20, nextMax);
-    player.hp += player.maxHp - prevMaxHp;
+    const bpCnt = relicCount("blood_pact_chalice");
+    if (bpCnt > 0) nextMax *= Math.pow(0.85, bpCnt);
+    const glassCnt = relicCount("obsidian_glass");
+    if (glassCnt > 0) nextMax *= Math.pow(0.5, glassCnt);
+    player.maxHp = Math.max(glassCnt > 0 ? 1 : 20, Math.round(nextMax * 10) / 10);
+    if (player.maxHp < prevMaxHp) {
+      player.hp = Math.min(player.hp, player.maxHp);
+    } else {
+      player.hp += player.maxHp - prevMaxHp;
+    }
     player.hp = Math.max(1, Math.min(player.hp, player.maxHp));
   }
 
@@ -1127,18 +1346,41 @@ export function createSim({
     }
   }
 
+  function getProcChanceMult() {
+    if (!ext) return 1;
+    const cnt = player.passives.proc_tome?.count || 0;
+    return 1 + 0.12 * cnt;
+  }
+
+  function getProcDmgMult() {
+    if (!ext) return 1;
+    const cnt = player.passives.proc_tome?.count || 0;
+    return 1 + 0.15 * cnt;
+  }
+
   function getDamageMult() {
     let m = passiveMult("damageMult");
     if (ext) {
       if (ext.buffs.blood > 0) m *= 1.45;
-      if (hasRelic("blood_pact_chalice")) m *= 1.22;
+      const bpCnt = relicCount("blood_pact_chalice");
+      if (bpCnt > 0) m *= (1 + softLinear(bpCnt, 0.22));
+      const glassCnt = relicCount("obsidian_glass");
+      if (glassCnt > 0) m *= (1 + glassCnt);
+      const momCnt = player.passives.momentum?.count || 0;
+      if (momCnt > 0 && ext.momentumCharge > 0) {
+        m *= (1 + 0.12 * momCnt * ext.momentumCharge);
+      }
     }
     return m;
   }
   function getAreaMult() {
     let m = passiveMult("areaMult");
-    if (hasRelic("void_heart")) m *= 1.18;
-    if (ext && ext.gargoyleActive) m *= 1.22;
+    if (ext) {
+      const vhCnt = relicCount("void_heart");
+      if (vhCnt > 0) m *= sqrtScale(vhCnt, 0.18);
+      const garCnt = relicCount("gargoyle_heart");
+      if (garCnt > 0 && ext.gargoyleActive) m *= sqrtScale(garCnt, 0.22);
+    }
     return m;
   }
   function getCooldownMult() {
@@ -1150,10 +1392,12 @@ export function createSim({
     }
     if (ext) {
       if (ext.buffs.blood > 0) mult *= 0.75;
-      if (hasRelic("iron_bulwark") && ext.nearWall) mult *= 0.85;
-      if (hasRelic("chrono_pendulum")) mult *= 0.88;
+      const bulCnt = relicCount("iron_bulwark");
+      if (bulCnt > 0 && ext.nearWall) mult /= (1 + softLinear(bulCnt, 0.15));
+      const chCnt = relicCount("chrono_pendulum");
+      if (chCnt > 0) mult *= (1 - 0.45 * hyperbolic(chCnt, 0.36));
       if (ext.alchemistStacks > 0 && ext.alchemistTimer > 0) {
-        mult *= Math.max(0.76, 1 - ext.alchemistStacks * 0.03);
+        mult *= (1 - hyperbolic(ext.alchemistStacks, 0.045));
       }
       const atkSpd = getStyleRank().atkSpeedMult || 1;
       if (atkSpd > 1) mult /= atkSpd;
@@ -1186,14 +1430,23 @@ export function createSim({
   }
   function getArmor() {
     let a = passiveSum("armor");
-    if (ext && hasRelic("iron_bulwark") && ext.nearWall) a += 2;
-    if (ext && ext.gargoyleActive) a += 4;
+    if (ext) {
+      const bulCnt = relicCount("iron_bulwark");
+      if (bulCnt > 0 && ext.nearWall) a += Math.round(softLinear(bulCnt, 2));
+      const garCnt = relicCount("gargoyle_heart");
+      if (garCnt > 0 && ext.gargoyleActive) a += Math.round(softLinear(garCnt, 4));
+    }
     return a;
   }
   function getCritChance() {
     let c = passiveSum("critChance");
-    if (hasRelic("pale_scythe")) c += 0.12;
-    if (hasRelic("cursed_dice")) c += 0.10;
+    if (ext) {
+      const psCnt = relicCount("pale_scythe");
+      if (psCnt > 0) c += hyperbolic(psCnt, 0.14);
+      const cdCnt = relicCount("cursed_dice");
+      if (cdCnt > 0) c += hyperbolic(cdCnt, 0.12);
+      return Math.min(0.95, c);
+    }
     return c;
   }
   function getProjSpeedMult() {
@@ -1204,12 +1457,21 @@ export function createSim({
   }
   function getDashMaxCooldown() {
     if (!ext) return 3.0;
-    const base = hasRelic("quicksilver_spur") ? 2.4 : 3.0;
+    const qsCnt = relicCount("quicksilver_spur");
+    const base = 3.0 * (1 - hyperbolic(qsCnt, 0.25));
     const riftCnt = player.passives.rift_treads?.count || 0;
-    return base * Math.pow(0.9, riftCnt);
+    return Math.max(0.75, base * Math.pow(0.9, riftCnt));
   }
-  function getDodgeChance() { return Math.min(0.6, passiveSum("dodgeChance")); }
-  function getDamageReduction() { return Math.min(0.6, passiveSum("damageReduction")); }
+  function getDodgeChance() {
+    const raw = passiveSum("dodgeChance");
+    if (ext) return Math.min(0.65, hyperbolic(raw * 10, 0.11));
+    return Math.min(0.6, raw);
+  }
+  function getDamageReduction() {
+    const raw = passiveSum("damageReduction");
+    if (ext) return Math.min(0.65, hyperbolic(raw * 10, 0.11));
+    return Math.min(0.6, raw);
+  }
 
   function healPlayer(amount, source = null) {
     const prev = player.hp;
@@ -1235,9 +1497,10 @@ export function createSim({
   function damagePlayer(damage) {
     if (player.invincible || player.dead) return;
     if (ext && (ext.dashTimer > 0 || ext.buffs.sanctuary > 0)) return;
-    // Obsidian Buckler: stone ward negates 1 incoming hit (22s recharge)
-    if (ext && hasRelic("obsidian_buckler") && ext.bucklerTimer <= 0) {
-      ext.bucklerTimer = 22;
+    // Obsidian Buckler: stone ward negates 1 incoming hit (hyperbolic recharge)
+    const buckCnt = relicCount("obsidian_buckler");
+    if (ext && buckCnt > 0 && ext.bucklerTimer <= 0) {
+      ext.bucklerTimer = 22 / (1 + 0.35 * (buckCnt - 1));
       player.invincible = true;
       player.invincibleTimer = 0.45;
       emitExt({ type: "buckler_block", x: player.x, y: player.y });
@@ -1256,10 +1519,31 @@ export function createSim({
     if (ext) {
       emitExt({ type: "player_hurt", amount: taken, x: player.x, y: player.y });
       dropStyleOnDamage();
+      // Barbed Halo (Razorwire): taking damage fires 5 (+2/stack) piercing bone needles radially!
+      const haloCnt = relicCount("barbed_halo");
+      if (haloCnt > 0) {
+        const needleCount = 5 + (haloCnt - 1) * 2;
+        const needleDmg = 26 * getDamageMult() * (1 + 0.3 * (haloCnt - 1)) * getProcDmgMult();
+        const baseAng = extRng() * Math.PI * 2;
+        for (let k = 0; k < needleCount; k++) {
+          const a = baseAng + (k / needleCount) * Math.PI * 2;
+          pushExtProj(sim.projectiles, {
+            uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+            angle: a, def: { id: "bone_needle" }, damage: needleDmg, level: 1,
+            size: 7, speed: 560, piercing: true, homing: false, arc: false, boomerang: false,
+            explode: false, explodeRadius: 0, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560,
+            life: 0.9, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 420,
+            id: "bone_needle", isDuplicate: true,
+          }, MAX_EXT_PLAYER_PROJ);
+        }
+        emitExt({ type: "barbed_halo", x: player.x, y: player.y, count: needleCount });
+      }
     }
     if (player.hp <= 0) {
-      // Chrono Pendulum (Mythic): once-per-stage Temporal Rewind!
-      if (ext && hasRelic("chrono_pendulum") && !ext.chronoUsedThisStage) {
+      // Chrono Pendulum (Mythic): N Temporal Rewinds per stage (stackable!)
+      const chronoCnt = relicCount("chrono_pendulum");
+      if (ext && chronoCnt > 0 && ext.chronoRewindsUsed < chronoCnt) {
+        ext.chronoRewindsUsed++;
         ext.chronoUsedThisStage = true;
         player.hp = Math.max(1, player.maxHp * 0.5);
         player.dead = false;
@@ -1327,6 +1611,12 @@ export function createSim({
       blightDmg: 0,
       blightTick: 0,
       blightEvolved: false,
+      vulnTimer: 0,
+      vulnPct: 0,
+      procIcd: 0,
+      champion: false,
+      lastExcessDmg: 0,
+      deathChainDepth: 0,
       phase: 1,
       bossAttackIdx: 0,
       bossSubTimer: 0,
@@ -1336,26 +1626,43 @@ export function createSim({
     };
   }
 
-  function damageEnemy(enemy, damage, weaponId = null, isCrit = false, fromSplash = false, fromEcho = false) {
+  function damageEnemy(enemy, damage, weaponId = null, isCrit = false, fromSplash = false, fromEcho = false, chainDepth = 0) {
     let dmg = damage;
     if (ext) {
+      // Rusted Chakram vulnerability shred
+      if (enemy.vulnTimer > 0 && enemy.vulnPct > 0) {
+        dmg *= (1 + enemy.vulnPct);
+      }
       // Executioner's Mark Charm: +14%/stack vs Bosses, Mini-Bosses, or enemies < 50% HP
       const execCnt = player.passives.execution?.count || 0;
       if (execCnt > 0 && (enemy.boss || enemy.miniboss || enemy.hp < enemy.maxHp * 0.5)) {
         dmg *= (1 + 0.14 * execCnt);
       }
-      // Frostbite Signet: +25% damage vs slowed or stunned enemies
-      if (hasRelic("frostbite_signet") && ((enemy.slowTimer > 0) || (enemy.stunTimer > 0))) {
-        dmg *= 1.25;
+      // Crow's Talons (Crowbar): +35% (+25% soft-linear/stack) vs enemies > 85% HP
+      const crowCnt = relicCount("crows_talons");
+      if (crowCnt > 0 && enemy.hp > enemy.maxHp * 0.85) {
+        dmg *= (1 + 0.35 + softLinear(crowCnt - 1, 0.25));
       }
-      // Shatterglass Lens: +35% bonus crit damage
-      if (isCrit && hasRelic("shatterglass_lens")) {
-        dmg *= 1.175;
+      // Hunter's Glass (Armor-Piercing): +18% (+14% soft-linear/stack) vs Champions, Mini-Bosses, Bosses
+      const huntCnt = relicCount("hunters_glass");
+      if (huntCnt > 0 && (enemy.champion || enemy.miniboss || enemy.boss)) {
+        dmg *= (1 + 0.18 + softLinear(huntCnt - 1, 0.14));
       }
-      // Bloodied Metronome: +35% crit damage during active 1.0s beat window
-      if (hasRelic("bloodied_metronome") && ext.metronomePhase < 1.0) {
-        if (isCrit) dmg *= 1.175;
-        else dmg *= 1.12;
+      // Frostbite Signet: +25% soft-linear/stack vs slowed or stunned enemies
+      const frostCnt = relicCount("frostbite_signet");
+      if (frostCnt > 0 && ((enemy.slowTimer > 0) || (enemy.stunTimer > 0))) {
+        dmg *= (1 + softLinear(frostCnt, 0.25));
+      }
+      // Shatterglass Lens: +35% soft-linear crit bonus
+      const shatCnt = relicCount("shatterglass_lens");
+      if (isCrit && shatCnt > 0) {
+        dmg *= (1 + softLinear(shatCnt, 0.175));
+      }
+      // Bloodied Metronome: beat window crit/hit surge
+      const metCnt = relicCount("bloodied_metronome");
+      if (metCnt > 0 && ext.metronomePhase < 1.0) {
+        if (isCrit) dmg *= (1 + softLinear(metCnt, 0.175));
+        else dmg *= (1 + softLinear(metCnt, 0.12));
       }
     }
     let totalApplied = 0;
@@ -1375,6 +1682,25 @@ export function createSim({
     enemy.hp -= dmg;
     totalApplied += Math.min(hpBefore, dmg);
     enemy.flashTimer = 0.08;
+    if (ext) {
+      if (enemy.hp <= 0) {
+        enemy.lastExcessDmg = Math.max(0, -enemy.hp);
+        enemy.deathChainDepth = chainDepth;
+      } else {
+        // Executioner's Bell (Old Guillotine): instantly executes non-bosses below hyperbolic threshold (asymptote 28%)
+        const bellCnt = relicCount("executioners_bell");
+        if (bellCnt > 0 && !enemy.boss && enemy.maxHp > 0) {
+          const thresh = 0.28 * hyperbolic(bellCnt, 0.75);
+          if (enemy.hp / enemy.maxHp < thresh) {
+            totalApplied += enemy.hp;
+            enemy.hp = 0;
+            enemy.lastExcessDmg = 0;
+            enemy.deathChainDepth = chainDepth;
+            emitExt({ type: "exec_bell", x: enemy.x, y: enemy.y });
+          }
+        }
+      }
+    }
     if (ext && totalApplied > 0) {
       // Shooting the real Chrono Lich shatters its golden Echo Mirages!
       if (enemy.boss && enemy.id === "chrono_lich" && !enemy.isBossEcho) {
@@ -1404,7 +1730,7 @@ export function createSim({
         metronome: hasRelic("bloodied_metronome") && ext.metronomePhase < 1.0,
       });
       // Sanguine Chains shared damage echo (guarded by fromEcho to prevent infinite recursion!)
-      if (!fromEcho && ext.chainLinks.length) {
+      if (!fromEcho && chainDepth < 3 && ext.chainLinks.length) {
         for (let ci = 0; ci < ext.chainLinks.length; ci++) {
           const link = ext.chainLinks[ci];
           if (link.enemies.includes(enemy)) {
@@ -1412,25 +1738,114 @@ export function createSim({
             for (let m = 0; m < link.enemies.length; m++) {
               const peer = link.enemies[m];
               if (peer !== enemy && peer.hp > 0) {
-                damageEnemy(peer, echoDmg, "chains", false, true, true);
+                damageEnemy(peer, echoDmg, "chains", false, true, true, chainDepth + 1);
               }
             }
             break;
           }
         }
       }
-      // Shatterglass Lens splash (0.25s ICD, 30% dmg in 65px)
-      if (isCrit && !fromSplash && !fromEcho && hasRelic("shatterglass_lens") && ext.shatterIcd <= 0) {
+      // Shatterglass Lens splash (0.25s ICD, stacked splash & sqrt radius)
+      const shatCnt2 = relicCount("shatterglass_lens");
+      if (isCrit && !fromSplash && !fromEcho && chainDepth < 3 && shatCnt2 > 0 && ext.shatterIcd <= 0) {
         ext.shatterIcd = 0.25;
-        const splashDmg = totalApplied * 0.3;
-        const cands = spatial.queryRect(enemy.x, enemy.y, 65);
+        const sr = 65 * sqrtScale(shatCnt2, 0.12);
+        const sr2 = sr * sr;
+        const splashDmg = totalApplied * (0.3 + 0.15 * (shatCnt2 - 1));
+        const cands = spatial.queryRect(enemy.x, enemy.y, sr);
         for (let i = 0; i < cands.length; i++) {
           const o = cands[i];
-          if (o !== enemy && Math.hypot(o.x - enemy.x, o.y - enemy.y) < 65) {
-            damageEnemy(o, splashDmg, weaponId, false, true, fromEcho);
+          if (o === enemy) continue;
+          const dx = o.x - enemy.x, dy = o.y - enemy.y;
+          if (dx * dx + dy * dy < sr2) {
+            damageEnemy(o, splashDmg, weaponId, false, true, fromEcho, chainDepth + 1);
           }
         }
-        emitExt({ type: "shatter_burst", x: enemy.x, y: enemy.y, radius: 65 });
+        emitExt({ type: "shatter_burst", x: enemy.x, y: enemy.y, radius: sr });
+      }
+
+      // --- RoR2 On-Hit Relic Proc Chain Engine (chainDepth < 3, 40ms per-target micro-ICD, per-frame budget) ---
+      if (!fromSplash && !fromEcho && chainDepth < 3 && ext.procBudgetLeft > 0 && enemy.procIcd <= 0) {
+        const coeff = getWeaponProcCoeff(weaponId);
+        if (coeff > 0) {
+          const pChanceMult = getProcChanceMult();
+          const pDmgMult = getProcDmgMult();
+          let procced = false;
+
+          // 1. Lute of Ruin (Ukulele): hyperbolic chance -> arcs lightning to 2+(n-1) nearby foes
+          const luteCnt = relicCount("lute_of_ruin");
+          if (luteCnt > 0 && ext.procBudgetLeft > 0) {
+            const p = hyperbolic(luteCnt, 0.22) * coeff * pChanceMult;
+            if (extRng() < p) {
+              ext.procBudgetLeft--;
+              procced = true;
+              const maxArcs = Math.min(8, 2 + (luteCnt - 1));
+              const arcR = 175 * sqrtScale(luteCnt, 0.1);
+              const arcR2 = arcR * arcR;
+              const arcDmg = totalApplied * 0.8 * pDmgMult;
+              const cands = spatial.queryRect(enemy.x, enemy.y, arcR);
+              const pts = [{ x: enemy.x, y: enemy.y }];
+              let hits = 0;
+              for (let i = 0; i < cands.length && hits < maxArcs; i++) {
+                const o = cands[i];
+                if (o === enemy || o.hp <= 0) continue;
+                const dx = o.x - enemy.x, dy = o.y - enemy.y;
+                if (dx * dx + dy * dy <= arcR2) {
+                  damageEnemy(o, arcDmg, weaponId, false, true, false, chainDepth + 1);
+                  pts.push({ x: o.x, y: o.y });
+                  hits++;
+                }
+              }
+              if (hits > 0) emitExt({ type: "lute_arc", pts });
+            }
+          }
+
+          // 2. AtG Bone-Pod (AtG Missile Mk. 1): hyperbolic chance -> homing missile for 240% (+120%/stack) dmg
+          const atgCnt = relicCount("atg_bone_pod");
+          if (atgCnt > 0 && ext.procBudgetLeft > 0) {
+            const p = hyperbolic(atgCnt, 0.11) * coeff * pChanceMult;
+            if (extRng() < p) {
+              ext.procBudgetLeft--;
+              procced = true;
+              const mDmg = Math.max(18 * getDamageMult(), totalApplied * (2.4 + 1.2 * (atgCnt - 1)) * pDmgMult);
+              const ang = Math.atan2(enemy.y - player.y, enemy.x - player.x) + (extRng() - 0.5) * 1.1;
+              const spd = 460;
+              pushExtProj(sim.projectiles, {
+                uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+                angle: ang, def: { id: "atg_missile" }, damage: mDmg, level: 1,
+                size: 8, speed: spd, piercing: false, homing: true, arc: false, boomerang: false,
+                explode: true, explodeRadius: 46, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+                life: 2.6, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 780,
+                id: "atg_missile", isDuplicate: true, chainDepth: chainDepth + 1,
+              }, MAX_EXT_PLAYER_PROJ);
+              emitExt({ type: "atg_launch", x: player.x, y: player.y, angle: ang });
+            }
+          }
+
+          // 3. Ember Signet (Kjaro's Band): heavy hits (>=180% weapon base dmg) summon roaring fire vortex (8s ICD)
+          const emberCnt = relicCount("ember_signet");
+          if (emberCnt > 0 && ext.emberIcd <= 0 && ext.procBudgetLeft > 0) {
+            const wDef = weaponId ? ALL_WEAPON_BY_ID[weaponId] : null;
+            const threshold = wDef ? wDef.baseDamage * 1.8 * getDamageMult() : 50 * getDamageMult();
+            if (totalApplied >= Math.max(36, threshold)) {
+              ext.procBudgetLeft--;
+              procced = true;
+              ext.emberIcd = 8.0 / (1 + 0.25 * (emberCnt - 1));
+              if (ext.emberVortices.length < 6) {
+                ext.emberVortices.push({
+                  uid: nextUid++, x: enemy.x, y: enemy.y,
+                  radius: 76 * sqrtScale(emberCnt, 0.14),
+                  damage: (32 + 21 * (emberCnt - 1)) * getDamageMult() * pDmgMult,
+                  life: 3.4, maxLife: 3.4, tickAccum: 0.2,
+                  weaponId, chainDepth: chainDepth + 1,
+                });
+              }
+              emitExt({ type: "ember_vortex", x: enemy.x, y: enemy.y, radius: 76 });
+            }
+          }
+
+          if (procced) enemy.procIcd = 0.04;
+        }
       }
     }
   }
@@ -1826,6 +2241,10 @@ export function createSim({
     const ty = d > 0.01 ? dy / d : 0;
 
     if (e.slowTimer > 0) e.slowTimer -= dt;
+    if (ext) {
+      if (e.vulnTimer > 0) e.vulnTimer = Math.max(0, e.vulnTimer - dt);
+      if (e.procIcd > 0) e.procIcd = Math.max(0, e.procIcd - dt);
+    }
     if (ext && e.blightTimer > 0) {
       e.blightTimer -= dt;
       e.blightTick += dt;
@@ -2597,6 +3016,128 @@ export function createSim({
           weaponId: w.id,
         });
       }
+      return;
+    }
+
+    // --- 4 Brand-New v1.0 Weapons (extended: true only) ---
+    if (type === "railgun") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const shots = 1 + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w) * (evolved ? 1.35 : 1.0);
+      const cands = spatial.queryRect(player.x, player.y, range);
+      let primary = null;
+      let bestHp = -1;
+      for (let i = 0; i < cands.length; i++) {
+        const e = cands[i];
+        if (e.hp > bestHp) { bestHp = e.hp; primary = e; }
+      }
+      const baseAng = primary
+        ? Math.atan2(primary.y - player.y, primary.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      for (let s = 0; s < shots; s++) {
+        const spread = shots === 1 ? 0 : (s - (shots - 1) * 0.5) * 0.14;
+        ext.railLocks.push({
+          uid: nextUid++,
+          angle: baseAng + spread,
+          range: Math.max(range, 720),
+          timer: 0.22,
+          maxTimer: 0.22,
+          damage: baseDmg,
+          evolved,
+          weaponId: w.id,
+          weapon: w,
+        });
+      }
+      emitExt({ type: "railgun_lock", x: player.x, y: player.y, angle: baseAng, evolved });
+      return;
+    }
+
+    if (type === "sawblade") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = 1 + Math.floor((w.level - 1) / 2) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w);
+      const spd = (w.def.speed || 520) * getProjSpeedMult();
+      const target = spatial.findNearest(player.x, player.y, range);
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      for (let i = 0; i < count; i++) {
+        const off = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.22;
+        const ang = baseAng + off;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: ang, def: w.def, damage: baseDmg, level: w.level,
+          size: evolved ? 15 : 12, speed: spd, piercing: true, homing: false, arc: false, boomerang: false,
+          explode: false, explodeRadius: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 3.4, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 2.2,
+          id: w.id, bouncesLeft: evolved ? 5 : 3, isMiniSaw: false,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: baseAng, range, evolved, count });
+      return;
+    }
+
+    if (type === "tome") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = (evolved ? 4 : 2) + Math.floor((w.level - 1) / 2) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w);
+      const spd = (w.def.speed || 400) * getProjSpeedMult();
+      const cands = spatial.queryRect(player.x, player.y, range);
+      let target = null;
+      let bestScore = -1e9;
+      for (let i = 0; i < cands.length; i++) {
+        const e = cands[i];
+        const sc = (e.boss || e.miniboss || e.champion ? 240 : 0) + (1 - e.hp / Math.max(1, e.maxHp)) * 120 - Math.hypot(e.x - player.x, e.y - player.y) * 0.4;
+        if (sc > bestScore) { bestScore = sc; target = e; }
+      }
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      for (let i = 0; i < count; i++) {
+        const off = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.34;
+        const ang = baseAng + off;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: ang, def: w.def, damage: baseDmg, level: w.level,
+          size: evolved ? 10 : 8, speed: spd, piercing: false, homing: true, arc: false, boomerang: false,
+          explode: true, explodeRadius: (evolved ? 72 : 54) * getAreaMult(),
+          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 2.5, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 1.4,
+          id: w.id,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: baseAng, range, evolved, count });
+      return;
+    }
+
+    if (type === "totem") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const maxSpires = evolved ? 4 : 3;
+      const baseDmg = getWeaponDamage(w);
+      const ang = extRng() * Math.PI * 2;
+      const dist = 54 + extRng() * 58;
+      let tx = Math.max(60, Math.min(SIM_CONFIG.ARENA_WIDTH - 60, player.x + Math.cos(ang) * dist));
+      let ty = Math.max(60, Math.min(SIM_CONFIG.ARENA_HEIGHT - 60, player.y + Math.sin(ang) * dist));
+      if (circleHitsWall(tx, ty, 18, ext.walls)) { tx = player.x; ty = player.y; }
+      if (ext.totems.length >= maxSpires) ext.totems.shift();
+      ext.totems.push({
+        uid: nextUid++,
+        x: tx,
+        y: ty,
+        life: w.def.duration || 10.0,
+        maxLife: w.def.duration || 10.0,
+        zapAccum: 0.25,
+        fenceAccum: 0.15,
+        damage: baseDmg,
+        evolved,
+        weaponId: w.id,
+      });
+      emitExt({ type: "totem_plant", x: tx, y: ty, evolved });
+      return;
     }
   }
 
@@ -2687,13 +3228,15 @@ export function createSim({
     if (w.cooldown <= 0) {
       fireWeapon(w);
       w.cooldown = getWeaponCooldown(w);
-      // Pale Scythe of the Reaper (Boss Mythic): every 8th attack unleashes wide spectral harvest crescent!
-      if (ext && w.id !== "garlic" && hasRelic("pale_scythe")) {
+      // Pale Scythe of the Reaper (Boss Mythic): every 8th (scales down with stacks) attack unleashes spectral harvest crescent!
+      const psCnt = relicCount("pale_scythe");
+      if (ext && w.id !== "garlic" && psCnt > 0) {
         ext.attackCount++;
-        if (ext.attackCount >= 8) {
+        const req = Math.max(4, 9 - psCnt);
+        if (ext.attackCount >= req) {
           ext.attackCount = 0;
           const scRange = 170 * getAreaMult();
-          const scDmg = getWeaponDamage(w) * 1.4;
+          const scDmg = getWeaponDamage(w) * (1.4 + 0.45 * (psCnt - 1));
           const faceAng = Math.atan2(ext.lastFacingY, ext.lastFacingX);
           const cands = spatial.queryRect(player.x, player.y, scRange + 24);
           for (let i = 0; i < cands.length; i++) {
@@ -2787,7 +3330,7 @@ export function createSim({
         applyUpgradeChoice(null);
       } else {
         sim.levelUpChoices = picks;
-        if (ext) ext.levelUpRerollsLeft = hasRelic("cursed_dice") ? 1 : 0;
+        if (ext) ext.levelUpRerollsLeft = relicCount("cursed_dice");
       }
     }
   }
@@ -2862,9 +3405,10 @@ export function createSim({
     ext.dashCooldown = Math.max(0, ext.dashCooldown - getDashMaxCooldown() * 0.5);
     addStylePoints(115, { reason: "perfect_dodge" });
     emitExt({ type: "perfect_dodge", x: player.x, y: player.y });
-    // Mirror Cloak Relic: fire piercing 320%-damage spectral counter-lance back at attacker (2.0s ICD)
-    if (hasRelic("mirror_cloak") && ext.mirrorCloakIcd <= 0) {
-      ext.mirrorCloakIcd = 2.0;
+    // Mirror Cloak Relic: fire piercing 320% (+140%/stack) spectral counter-lance back at attacker
+    const mcCnt = relicCount("mirror_cloak");
+    if (mcCnt > 0 && ext.mirrorCloakIcd <= 0) {
+      ext.mirrorCloakIcd = 2.0 / (1 + 0.35 * (mcCnt - 1));
       let tx = attackerX;
       let ty = attackerY;
       if (tx === null || ty === null) {
@@ -2874,14 +3418,14 @@ export function createSim({
       }
       const ang = Math.atan2(ty - player.y, tx - player.x);
       const spd = 820;
-      sim.projectiles.push({
+      pushExtProj(sim.projectiles, {
         uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
-        angle: ang, def: { id: "mirror_lance" }, damage: 64 * getDamageMult(), level: 5,
+        angle: ang, def: { id: "mirror_lance" }, damage: (64 + 28 * (mcCnt - 1)) * getDamageMult(), level: 5,
         size: 10, speed: spd, piercing: true, homing: false, arc: false, boomerang: false,
         explode: false, explodeRadius: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
         life: 1.6, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 620,
         id: "mirror_lance", isDuplicate: true,
-      });
+      }, MAX_EXT_PLAYER_PROJ);
       emitExt({ type: "mirror_lance", x: player.x, y: player.y, angle: ang });
     }
   }
@@ -2890,7 +3434,8 @@ export function createSim({
     if (!ext) return;
     ext.altarsClaimed++;
     addStylePoints(95, { reason: "altar" });
-    const durMult = hasRelic("ashen_hourglass") ? 1.25 : 1;
+    const ahCnt = relicCount("ashen_hourglass");
+    const durMult = ahCnt > 0 ? (1 + softLinear(ahCnt, 0.25)) : 1;
     const ev = { type: "altar_complete", altarType: altar.type, x: altar.x, y: altar.y, bolts: null };
 
     if (altar.type === "blood") {
@@ -3076,13 +3621,14 @@ export function createSim({
       }
     }
 
-    // 6. Heart of the Void (Boss Mythic): every 11s gravity well
-    if (hasRelic("void_heart")) {
+    // 6. Heart of the Void (Boss Mythic): hyperbolic faster gravity well per stack
+    const vhCnt = relicCount("void_heart");
+    if (vhCnt > 0) {
       ext.voidPulseTimer -= dt;
       if (ext.voidPulseTimer <= 0) {
-        ext.voidPulseTimer = 11.0;
+        ext.voidPulseTimer = 11.0 / (1 + 0.25 * (vhCnt - 1));
         const vr = 230 * getAreaMult();
-        const vdmg = 52 * getDamageMult();
+        const vdmg = (52 + 24 * (vhCnt - 1)) * getDamageMult();
         const cands = spatial.queryRect(player.x, player.y, vr);
         for (let j = 0; j < cands.length; j++) {
           const e = cands[j];
@@ -3339,78 +3885,199 @@ export function createSim({
       }
     }
 
-    // 8. Soul Shards pickup & magnet pull
+    // 7h. Witchfire Arquebus (Railgun) lock-lines -> instant piercing rail-beam
+    for (let i = ext.railLocks.length - 1; i >= 0; i--) {
+      const rl = ext.railLocks[i];
+      rl.timer -= dt;
+      if (rl.timer <= 0) {
+        const sx = player.x;
+        const sy = player.y;
+        const ex = sx + Math.cos(rl.angle) * rl.range;
+        const ey = sy + Math.sin(rl.angle) * rl.range;
+        const abx = ex - sx;
+        const aby = ey - sy;
+        const len2 = abx * abx + aby * aby || 1;
+        const beamHalf = rl.evolved ? 26 : 16;
+        const cands = spatial.queryRect((sx + ex) * 0.5, (sy + ey) * 0.5, rl.range * 0.55 + 32);
+        for (let j = 0; j < cands.length; j++) {
+          const e = cands[j];
+          const t = Math.max(0, Math.min(1, ((e.x - sx) * abx + (e.y - sy) * aby) / len2));
+          const px = sx + abx * t;
+          const py = sy + aby * t;
+          const dx = e.x - px, dy = e.y - py;
+          const hitR = e.size + beamHalf;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            if (rl.evolved && e.shielded && e.shieldHp > 0) {
+              e.shieldHp = 0;
+              e.shielded = false;
+            }
+            const hitDmg = rollWeaponCrit(rl.weapon, rl.damage);
+            damageEnemy(e, hitDmg, rl.weaponId, lastRollWasCrit);
+          }
+        }
+        emitExt({ type: "railgun_fire", sx, sy, ex, ey, angle: rl.angle, evolved: rl.evolved });
+        swapRemove(ext.railLocks, i);
+      }
+    }
+
+    // 7i. Pyre Conduit (Totem) spires: periodic zap + searing inter-spire laser fences!
+    for (let i = ext.totems.length - 1; i >= 0; i--) {
+      const sp = ext.totems[i];
+      sp.life -= dt;
+      if (sp.life <= 0) { ext.totems.splice(i, 1); continue; }
+      sp.zapAccum += dt;
+      const zapCd = sp.evolved ? 0.56 : 0.75;
+      if (sp.zapAccum >= zapCd) {
+        sp.zapAccum -= zapCd;
+        const tgt = spatial.findNearest(sp.x, sp.y, sp.evolved ? 230 : 185);
+        if (tgt) {
+          damageEnemy(tgt, sp.damage * (sp.evolved ? 1.25 : 1.0), sp.weaponId, false);
+          emitExt({ type: "totem_zap", x1: sp.x, y1: sp.y, x2: tgt.x, y2: tgt.y, evolved: sp.evolved });
+        }
+      }
+    }
+    if (ext.totems.length >= 2) {
+      const lead = ext.totems[0];
+      lead.fenceAccum += dt;
+      const fenceCd = lead.evolved ? 0.28 : 0.36;
+      if (lead.fenceAccum >= fenceCd) {
+        lead.fenceAccum -= fenceCd;
+        for (let a = 0; a < ext.totems.length; a++) {
+          for (let b = a + 1; b < ext.totems.length; b++) {
+            const ta = ext.totems[a];
+            const tb = ext.totems[b];
+            const abx = tb.x - ta.x;
+            const aby = tb.y - ta.y;
+            const len2 = abx * abx + aby * aby;
+            if (len2 > 360 * 360 || len2 < 1) continue;
+            const halfR = Math.sqrt(len2) * 0.5 + 30;
+            const cands = spatial.queryRect((ta.x + tb.x) * 0.5, (ta.y + tb.y) * 0.5, halfR);
+            const thick = (ta.evolved || tb.evolved) ? 18 : 13;
+            for (let j = 0; j < cands.length; j++) {
+              const e = cands[j];
+              const t = Math.max(0, Math.min(1, ((e.x - ta.x) * abx + (e.y - ta.y) * aby) / len2));
+              const px = ta.x + abx * t;
+              const py = ta.y + aby * t;
+              const dx = e.x - px, dy = e.y - py;
+              const hr = e.size + thick;
+              if (dx * dx + dy * dy <= hr * hr) {
+                damageEnemy(e, ta.damage * 0.65, ta.weaponId, false);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 7j. Ember Signet (Kjaro's Band) roaring fire vortices
+    for (let i = ext.emberVortices.length - 1; i >= 0; i--) {
+      const vx = ext.emberVortices[i];
+      vx.life -= dt;
+      if (vx.life <= 0) { swapRemove(ext.emberVortices, i); continue; }
+      vx.tickAccum += dt;
+      if (vx.tickAccum >= 0.32) {
+        vx.tickAccum -= 0.32;
+        const r2 = (vx.radius + 14) * (vx.radius + 14);
+        const cands = spatial.queryRect(vx.x, vx.y, vx.radius + 18);
+        for (let j = 0; j < cands.length; j++) {
+          const e = cands[j];
+          const dx = e.x - vx.x, dy = e.y - vx.y;
+          if (dx * dx + dy * dy <= r2) {
+            damageEnemy(e, vx.damage * 0.35, vx.weaponId, false, true, false, vx.chainDepth || 1);
+          }
+        }
+      }
+    }
+
+    // 8. Soul Shards pickup, magnet pull (squared-dist + swap-and-pop) & condensation
     const mag = getMagnetRange() * 1.15;
+    const mag2 = mag * mag;
+    const pickR = SIM_CONFIG.PICKUP_DISTANCE + 4;
+    const pickR2 = pickR * pickR;
+    const alchCnt = relicCount("alchemist_coin");
+    const alchCap = 8 + Math.max(0, alchCnt - 1) * 4;
     for (let i = ext.soulOrbs.length - 1; i >= 0; i--) {
       const s = ext.soulOrbs[i];
       s.life -= dt;
-      if (s.life <= 0) { ext.soulOrbs.splice(i, 1); continue; }
+      if (s.life <= 0) { swapRemove(ext.soulOrbs, i); continue; }
       const dx = player.x - s.x;
       const dy = player.y - s.y;
-      const d = Math.hypot(dx, dy);
-      if (d < SIM_CONFIG.PICKUP_DISTANCE + 4) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 < pickR2) {
         const gained = addSouls(s.value);
-        // Alchemist's Coin Relic: collecting Soul Shards grants stacking +3% attack speed (max +24%, 5s)
-        if (hasRelic("alchemist_coin")) {
-          ext.alchemistStacks = Math.min(8, ext.alchemistStacks + 1);
+        if (alchCnt > 0) {
+          ext.alchemistStacks = Math.min(alchCap, ext.alchemistStacks + 1);
           ext.alchemistTimer = 5.0;
         }
         emitExt({ type: "soul_pickup", x: s.x, y: s.y, amount: gained });
-        ext.soulOrbs.splice(i, 1);
+        swapRemove(ext.soulOrbs, i);
         continue;
       }
-      if (d < mag || s.harvested) {
+      if (d2 < mag2 || s.harvested) {
+        const d = Math.sqrt(d2) || 1;
         const maxPull = s.harvested ? 840 : 600;
         s.magnetSpeed = Math.min(s.magnetSpeed + 900 * dt, maxPull);
         s.x += (dx / d) * s.magnetSpeed * dt;
         s.y += (dy / d) * s.magnetSpeed * dt;
       }
     }
+    if (ext.soulOrbs.length > 75) {
+      condenseOrbArray(ext.soulOrbs, 180, 380);
+    }
 
-    // 9. Treasure Chest discovery (550px) & opening (42px) — Casino Roulette + 15% Double Blessing Jackpot!
+    // 9. RoR2 Interactables discovery (550px), Free Boss Chest auto-open (44px) & [E] proximity prompt (64px)
+    ext.nearbyInteractable = null;
+    let bestIntDist = 66;
     for (let i = 0; i < ext.chests.length; i++) {
       const c = ext.chests[i];
       if (c.opened) continue;
-      const d = Math.hypot(player.x - c.x, player.y - c.y);
+      const dx0 = player.x - c.x;
+      const dy0 = player.y - c.y;
+      const d = Math.hypot(dx0, dy0);
       if (!c.discovered && d <= 550) c.discovered = true;
-      if (d <= 42 && !ext.pendingChest && !ext.inShop) {
-        c.opened = true;
-        const prevSouls = ext.souls;
-        const baseChestSouls = Math.round((c.bonusSouls || 22) * (hasRelic("gravedigger_shovel") ? 1.4 : 1));
-        const isJackpot = c.tier === "standard" && extRng() < 0.15;
-        const jackpotBonus = isJackpot ? (24 + Math.floor(extRng() * 15)) : 0;
-        const soulsGained = addSouls(baseChestSouls + jackpotBonus);
-        let rolledRelic = null;
-        if (c.fixedRelicId && !ext.relicSet.has(c.fixedRelicId)) {
-          rolledRelic = RELIC_BY_ID[c.fixedRelicId] || null;
-        } else if (ext.relics.length < ext.maxRelics) {
-          const prefRarity = c.tier === "gilded" ? (extRng() < 0.65 ? "rare" : "common") : (extRng() < 0.35 ? "rare" : "common");
-          rolledRelic = rollRelic(prefRarity);
-        }
-        let jackpotWeapon = null;
-        if (isJackpot) {
-          const upgradable = player.weapons.filter((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
-          if (upgradable.length) {
-            const pick = upgradable[Math.floor(extRng() * upgradable.length)];
-            jackpotWeapon = { id: pick.id, fromLevel: pick.level, toLevel: pick.level + 1 };
+
+      // Free Mini-Boss & Main Boss chests auto-open cleanly on walk-over!
+      if (c.kind === "free_boss_chest" && d <= 44 && !ext.pendingChest && !ext.inShop) {
+        openInteractable(c, -1);
+        break;
+      }
+
+      if (c.kind === "multishop" && c.slots) {
+        for (let si = 0; si < c.slots.length; si++) {
+          const sl = c.slots[si];
+          const sx = c.x + sl.offsetX;
+          const sy = c.y;
+          const sd = Math.hypot(player.x - sx, player.y - sy);
+          if (sd <= 64 && sd < bestIntDist) {
+            bestIntDist = sd;
+            const cost = getInteractablePrice(c.baseCost);
+            ext.nearbyInteractable = {
+              uid: c.uid,
+              kind: c.kind,
+              slotIdx: si,
+              x: sx,
+              y: sy,
+              cost,
+              affordable: ext.souls >= cost,
+              label: sl.hidden ? "MYSTERY" : (RELIC_BY_ID[sl.relicId]?.name || "RELIC"),
+            };
           }
         }
-        ext.pendingChest = {
+      } else if (c.kind !== "free_boss_chest" && d <= 64 && d < bestIntDist) {
+        bestIntDist = d;
+        const base = c.kind === "chance_shrine" ? Math.round(c.baseCost * c.shrineCostMult) : c.baseCost;
+        const cost = getInteractablePrice(base);
+        const label = c.kind === "large_chest" ? "RELIQUARY" : c.kind === "chance_shrine" ? "GAMBLE" : "OPEN";
+        ext.nearbyInteractable = {
           uid: c.uid,
+          kind: c.kind,
+          slotIdx: -1,
           x: c.x,
           y: c.y,
-          tier: c.tier,
-          prevSouls,
-          soulsGained,
-          relic: rolledRelic,
-          jackpot: isJackpot,
-          jackpotWeapon,
+          cost,
+          affordable: ext.souls >= cost,
+          label,
         };
-        emitExt({
-          type: "chest_open", x: c.x, y: c.y, tier: c.tier,
-          soulsGained, relicId: rolledRelic?.id || null, jackpot: isJackpot,
-        });
-        break;
       }
     }
 
@@ -3449,14 +4116,162 @@ export function createSim({
     spawnMB("w8", mbSpec.w8, 225);
   }
 
+  // --- XP & Soul Orb Condensation (extended: true only — prevents 500-orb lag while keeping 100% value) ---
+  function condenseOrbArray(arr, cellSize = 180, minDist = 380) {
+    const minD2 = minDist * minDist;
+    const buckets = new Map();
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const o = arr[i];
+      if (o.harvested) continue;
+      const dx = o.x - player.x;
+      const dy = o.y - player.y;
+      if (dx * dx + dy * dy < minD2) continue;
+      const key = ((Math.floor(o.y / cellSize) & 0xFFFF) << 16) | (Math.floor(o.x / cellSize) & 0xFFFF);
+      const leader = buckets.get(key);
+      if (!leader) {
+        buckets.set(key, o);
+      } else {
+        leader.value += o.value;
+        leader.condensed = true;
+        leader.life = Math.max(leader.life, o.life);
+        if (leader.size !== undefined) {
+          leader.size = Math.min(13, 4.5 + Math.log(leader.value + 1) * 1.7);
+        }
+        swapRemove(arr, i);
+      }
+    }
+  }
+
+  // --- RoR2 Interactable Opening Logic (Small/Large Chest, Tri-Pedestal Multishop, Shrine of Chance, Free Boss Vault) ---
+  function openInteractable(c, slotIdx = -1) {
+    if (!ext || !c || c.opened || ext.pendingChest || ext.inShop) return { ok: false, reason: "busy" };
+    const shovelCnt = relicCount("gravedigger_shovel");
+    const shovelMult = shovelCnt > 0 ? (1 + softLinear(shovelCnt, 0.4)) : 1;
+
+    if (c.kind === "free_boss_chest") {
+      c.opened = true;
+      const prevSouls = ext.souls;
+      const baseSouls = Math.round((c.bonusSouls || 16) * shovelMult);
+      const soulsGained = baseSouls > 0 ? addSouls(baseSouls) : 0;
+      let rolledRelic = null;
+      if (c.fixedRelicId) {
+        rolledRelic = RELIC_BY_ID[c.fixedRelicId] || null;
+      } else {
+        const pref = c.tier === "gilded" ? (extRng() < 0.72 ? "rare" : "common") : (extRng() < 0.25 ? "rare" : "common");
+        rolledRelic = rollRelic(pref);
+      }
+      ext.pendingChest = {
+        uid: c.uid, x: c.x, y: c.y, tier: c.tier, kind: c.kind,
+        prevSouls, soulsGained, relic: rolledRelic, jackpot: false, jackpotWeapon: null,
+        nextCount: rolledRelic ? (relicCount(rolledRelic.id) + 1) : 1,
+      };
+      emitExt({ type: "chest_open", x: c.x, y: c.y, tier: c.tier, soulsGained, relicId: rolledRelic?.id || null, jackpot: false });
+      return { ok: true, kind: c.kind, relic: rolledRelic };
+    }
+
+    // Paid interactables: verify Souls!
+    const baseCost = c.kind === "chance_shrine" ? Math.round(c.baseCost * c.shrineCostMult) : c.baseCost;
+    const cost = getInteractablePrice(baseCost);
+    if (ext.souls < cost) {
+      emitExt({ type: "interact_deny", x: c.x, y: c.y, cost, kind: c.kind });
+      return { ok: false, reason: "souls", cost };
+    }
+    ext.souls -= cost;
+
+    if (c.kind === "multishop" && c.slots) {
+      const idx = slotIdx >= 0 && slotIdx < c.slots.length ? slotIdx : 0;
+      const chosen = c.slots[idx];
+      c.opened = true;
+      chosen.bought = true;
+      const relic = RELIC_BY_ID[chosen.relicId] || rollRelic("common");
+      const granted = relic ? grantRelic(relic.id) : null;
+      addStylePoints(85, { reason: "multishop" });
+      emitExt({
+        type: "multishop_buy", x: c.x + chosen.offsetX, y: c.y, cx: c.x, cy: c.y,
+        relicId: granted?.id || null, rarity: granted?.rarity || "common",
+        count: granted ? relicCount(granted.id) : 1, cost,
+        shatteredOffsets: c.slots.filter((_, i) => i !== idx).map((s) => s.offsetX),
+      });
+      return { ok: true, kind: "multishop", relic: granted, cost };
+    }
+
+    if (c.kind === "chance_shrine") {
+      c.rollsMade++;
+      c.shrineCostMult *= 1.4;
+      const win = extRng() < 0.55;
+      if (win) {
+        c.usesLeft--;
+        if (c.usesLeft <= 0) c.opened = true;
+        // 10% rare Cursed relic, 28% Rare, 62% Common
+        const roll = extRng();
+        const pref = roll < 0.10 ? "cursed" : roll < 0.38 ? "rare" : "common";
+        const relic = rollRelic(pref, { allowCursed: pref === "cursed" });
+        const granted = relic ? grantRelic(relic.id) : null;
+        addStylePoints(95, { reason: "shrine_win" });
+        emitExt({
+          type: "shrine_chance_win", x: c.x, y: c.y,
+          relicId: granted?.id || null, rarity: granted?.rarity || "common",
+          count: granted ? relicCount(granted.id) : 1, cost, usesLeft: c.usesLeft,
+        });
+        return { ok: true, kind: "chance_shrine", win: true, relic: granted, cost };
+      } else {
+        emitExt({ type: "shrine_chance_fail", x: c.x, y: c.y, cost });
+        return { ok: true, kind: "chance_shrine", win: false, cost };
+      }
+    }
+
+    // Paid Small Chest (78% Common / 22% Rare) or Large Reliquary Chest (100% Rare)
+    c.opened = true;
+    const prevSouls = ext.souls;
+    const isLarge = c.kind === "large_chest";
+    const isJackpot = !isLarge && extRng() < 0.14;
+    const bonusBase = (shovelCnt > 0 ? Math.round(12 * softLinear(shovelCnt, 0.4)) : 0) + (isJackpot ? (22 + Math.floor(extRng() * 14)) : 0);
+    const soulsGained = bonusBase > 0 ? addSouls(bonusBase) : 0;
+    const prefRarity = isLarge ? "rare" : (extRng() < 0.22 ? "rare" : "common");
+    const rolledRelic = rollRelic(prefRarity);
+    let jackpotWeapon = null;
+    if (isJackpot) {
+      const upgradable = player.weapons.filter((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
+      if (upgradable.length) {
+        const pick = upgradable[Math.floor(extRng() * upgradable.length)];
+        jackpotWeapon = { id: pick.id, fromLevel: pick.level, toLevel: pick.level + 1 };
+      }
+    }
+    ext.pendingChest = {
+      uid: c.uid, x: c.x, y: c.y, tier: isLarge ? "gilded" : "standard", kind: c.kind,
+      prevSouls, soulsGained, costPaid: cost, relic: rolledRelic, jackpot: isJackpot, jackpotWeapon,
+      nextCount: rolledRelic ? (relicCount(rolledRelic.id) + 1) : 1,
+    };
+    emitExt({
+      type: "chest_open", x: c.x, y: c.y, tier: isLarge ? "gilded" : "standard",
+      soulsGained, costPaid: cost, relicId: rolledRelic?.id || null, jackpot: isJackpot,
+    });
+    return { ok: true, kind: c.kind, relic: rolledRelic, cost };
+  }
+
+  function interact() {
+    if (!ext || sim.state !== "playing" || player.dead || ext.pendingChest || ext.inShop) {
+      return { ok: false, reason: "inactive" };
+    }
+    if (!ext.nearbyInteractable) return { ok: false, reason: "none" };
+    const nb = ext.nearbyInteractable;
+    const c = ext.chests.find((ch) => ch.uid === nb.uid && !ch.opened);
+    if (!c) return { ok: false, reason: "missing" };
+    return openInteractable(c, nb.slotIdx);
+  }
+
   // --- Main fixed-step update ---
   function update(dt) {
     sim.gameTime += dt;
-    if (ext) ext.totalRunTime += dt;
+    if (ext) {
+      ext.totalRunTime += dt;
+      ext.procBudgetLeft = 18;
+      ext.nightTier = getNightEscalation(ext.totalRunTime);
+    }
 
     const timeDiff = 1 + Math.floor(sim.gameTime / 60) * 0.3;
-    const descentHp = ext ? (1 + ext.descentLevel * 0.35) : 1;
-    const descentDmg = ext ? (1 + ext.descentLevel * 0.2) : 1;
+    const descentHp = ext ? (1 + ext.descentLevel * 0.35) * ext.nightTier.hpMult : 1;
+    const descentDmg = ext ? (1 + ext.descentLevel * 0.2) * ext.nightTier.dmgMult : 1;
     const hpMult = diffDef.hpMult * timeDiff * stageDef.enemyHpMult * descentHp;
     const dmgMult = diffDef.dmgMult * timeDiff * descentDmg;
     sim.enemyDmgMult = dmgMult;
@@ -3486,11 +4301,18 @@ export function createSim({
       if (ext.prismIcd > 0) ext.prismIcd = Math.max(0, ext.prismIcd - dt);
       if (ext.wispIcd > 0) ext.wispIcd = Math.max(0, ext.wispIcd - dt);
       if (ext.mirrorCloakIcd > 0) ext.mirrorCloakIcd = Math.max(0, ext.mirrorCloakIcd - dt);
+      if (ext.emberIcd > 0) ext.emberIcd = Math.max(0, ext.emberIcd - dt);
       if (ext.wallBaitIcd > 0) ext.wallBaitIcd = Math.max(0, ext.wallBaitIcd - dt);
       if (ext.styleDropFlash > 0) ext.styleDropFlash = Math.max(0, ext.styleDropFlash - dt);
       if (ext.alchemistTimer > 0) {
         ext.alchemistTimer -= dt;
         if (ext.alchemistTimer <= 0) { ext.alchemistTimer = 0; ext.alchemistStacks = 0; }
+      }
+      // Gale Sigil Charm: moving charges momentum up to 1.0 over 2.5s; decays when still
+      if ((mv.x !== 0 || mv.y !== 0) || ext.dashTimer > 0) {
+        ext.momentumCharge = Math.min(1, ext.momentumCharge + dt / 2.5);
+      } else {
+        ext.momentumCharge = Math.max(0, ext.momentumCharge - dt / 1.5);
       }
       // Gargoyle Heart: standing still 1.0s grants stone runes (+4 Armor, +22% Area)
       if (mv.x === 0 && mv.y === 0 && ext.dashTimer <= 0) {
@@ -3619,9 +4441,14 @@ export function createSim({
       if (e.hp <= 0) {
         sim.kills++;
         if (ext) {
-          // DMC Style Score on kill!
+          // DMC Style Score on kill + lightweight kill FX event!
           const styleBase = e.boss ? 400 : e.miniboss ? 180 : (e.id === "golem" || e.id === "bomber" || e.id === "illusionist" ? 35 : 14);
           addStylePoints(styleBase, { reason: e.boss ? "boss_kill" : "kill" });
+          emitExt({
+            type: "enemy_kill", x: e.x, y: e.y,
+            elite: e.champion || e.miniboss || e.id === "golem" || e.id === "bomber" || e.id === "illusionist",
+            boss: Boolean(e.boss),
+          });
 
           // Sanguine Chains Lv.5: corpse detonation on all linked peers!
           if (ext.chainLinks.length) {
@@ -3669,32 +4496,76 @@ export function createSim({
             emitExt({ type: "plague_shatter", x: e.x, y: e.y, radius: 56, evolved: Boolean(e.blightEvolved) });
           }
 
-          // Vampire Fang: every 14th kill restores +4 HP
-          if (hasRelic("vampire_fang")) {
+          // Wisp Lantern (Will-o'-the-Wisp): slain foes erupt in spectral flame blast (chainDepth < 3)
+          const wispLanCnt = relicCount("wisp_lantern");
+          const deathDepth = e.deathChainDepth || 0;
+          if (wispLanCnt > 0 && deathDepth < 3 && ext.procBudgetLeft > 0) {
+            ext.procBudgetLeft--;
+            const wr = 76 * sqrtScale(wispLanCnt, 0.24);
+            const wr2 = wr * wr;
+            const wdmg = 26 * getDamageMult() * (1.15 + 0.45 * (wispLanCnt - 1)) * getProcDmgMult();
+            const cands = spatial.queryRect(e.x, e.y, wr);
+            for (let b = 0; b < cands.length; b++) {
+              const o = cands[b];
+              if (o === e || o.hp <= 0) continue;
+              const bdx = o.x - e.x, bdy = o.y - e.y;
+              if (bdx * bdx + bdy * bdy <= wr2) {
+                damageEnemy(o, wdmg, null, false, true, false, deathDepth + 1);
+              }
+            }
+            emitExt({ type: "wisp_lantern_blast", x: e.x, y: e.y, radius: wr });
+          }
+
+          // Cinder Wake (Overkill Charm): 22%/stack of excess killing-blow damage erupts in 75px blast
+          const okCnt = player.passives.overkill?.count || 0;
+          if (okCnt > 0 && e.lastExcessDmg > 2 && deathDepth < 3 && ext.procBudgetLeft > 0) {
+            ext.procBudgetLeft--;
+            const okDmg = e.lastExcessDmg * 0.22 * okCnt;
+            const okR = 75;
+            const okR2 = okR * okR;
+            const cands = spatial.queryRect(e.x, e.y, okR);
+            for (let b = 0; b < cands.length; b++) {
+              const o = cands[b];
+              if (o === e || o.hp <= 0) continue;
+              const bdx = o.x - e.x, bdy = o.y - e.y;
+              if (bdx * bdx + bdy * bdy <= okR2) {
+                damageEnemy(o, okDmg, null, false, true, false, deathDepth + 1);
+              }
+            }
+            emitExt({ type: "shatter_burst", x: e.x, y: e.y, radius: okR });
+          }
+
+          // Vampire Fang: stacked kill threshold & heal scaling
+          const vfCnt = relicCount("vampire_fang");
+          if (vfCnt > 0) {
             ext.vampireKills++;
-            if (ext.vampireKills >= 14) {
+            const req = Math.max(4, Math.round(14 / (1 + 0.3 * (vfCnt - 1))));
+            if (ext.vampireKills >= req) {
               ext.vampireKills = 0;
-              healPlayer(4, "vampire_fang");
+              healPlayer(4 + (vfCnt - 1) * 2, "vampire_fang");
             }
           }
-          // Crown of the Ash Sovereign (Boss Mythic): 14% chance to raise hunting wisp (max 4, 0.5s ICD)
-          if (hasRelic("ash_crown") && ext.wisps.length < 4 && ext.wispIcd <= 0 && extRng() < 0.14) {
+          // Crown of the Ash Sovereign (Boss Mythic): hyperbolic raise chance & stacked max wisps
+          const acCnt = relicCount("ash_crown");
+          if (acCnt > 0 && ext.wisps.length < (4 + (acCnt - 1) * 2) && ext.wispIcd <= 0 && extRng() < hyperbolic(acCnt, 0.16)) {
             ext.wispIcd = 0.5;
             ext.wisps.push({
-              uid: nextUid++, x: e.x, y: e.y, life: 4.5, maxLife: 4.5, damage: 42 * getDamageMult(),
+              uid: nextUid++, x: e.x, y: e.y, life: 4.5, maxLife: 4.5, damage: (42 + (acCnt - 1) * 18) * getDamageMult(),
             });
           }
 
-          // Souls & Chest / Portal drops
+          // Dual-Sink Economy Souls & FREE Boss Vault / Gilded Chest drops
           if (e.boss) {
             ext.bossesSlain++;
-            const bossSouls = 120 + Math.floor(extRng() * 41);
-            spawnSoulBurst(e.x, e.y, bossSouls, 12);
+            const bossSouls = 70 + Math.floor(extRng() * 21);
+            spawnSoulBurst(e.x, e.y, bossSouls, 10);
             const mythicId = BOSS_MYTHIC_BY_BOSS[e.id] || "pale_scythe";
             spawnChestAt(e.x, e.y, {
+              kind: "free_boss_chest",
               tier: "mythic",
+              baseCost: 0,
               fixedRelicId: mythicId,
-              bonusSouls: 25,
+              bonusSouls: 20,
               alwaysVisible: true,
             });
             // Open swirling golden-crimson Sanctum Portal nearby!
@@ -3706,18 +4577,20 @@ export function createSim({
             ext.portal = { x: pSpot.x, y: pSpot.y, radius: 44, openedAt: sim.gameTime };
             emitExt({ type: "boss_kill", bossId: e.id, x: e.x, y: e.y, portalX: pSpot.x, portalY: pSpot.y });
           } else if (e.miniboss) {
-            const mbSouls = (e.type.soulsMin || 45) + Math.floor(extRng() * ((e.type.soulsMax || 60) - (e.type.soulsMin || 45) + 1));
-            spawnSoulBurst(e.x, e.y, mbSouls, 8);
+            const mbSouls = (e.type.soulsMin || 35) + Math.floor(extRng() * ((e.type.soulsMax || 45) - (e.type.soulsMin || 35) + 1));
+            spawnSoulBurst(e.x, e.y, mbSouls, 7);
             spawnChestAt(e.x, e.y, {
+              kind: "free_boss_chest",
               tier: "gilded",
-              bonusSouls: 18,
+              baseCost: 0,
+              bonusSouls: 15,
               alwaysVisible: true,
             });
             emitExt({ type: "miniboss_kill", id: e.id, name: e.type.name, x: e.x, y: e.y });
-          } else if (e.id === "golem" || e.id === "bomber" || e.id === "illusionist") {
-            spawnSoulBurst(e.x, e.y, 6 + Math.floor(extRng() * 5), 2);
-          } else if (extRng() < 0.18) {
-            spawnSoulBurst(e.x, e.y, 1 + (extRng() < 0.45 ? 1 : 0), 1);
+          } else if (e.champion || e.id === "golem" || e.id === "bomber" || e.id === "illusionist") {
+            spawnSoulBurst(e.x, e.y, 4 + Math.floor(extRng() * 3), 2);
+          } else if (extRng() < 0.11) {
+            spawnSoulBurst(e.x, e.y, 1 + (extRng() < 0.4 ? 1 : 0), 1);
           }
 
           if (e.bomber && e.fuseArmed && e.fuseTimer >= (e.type.fuseTime || 1.4)) {
@@ -3781,11 +4654,11 @@ export function createSim({
       p.y += p.vy * dt;
       p.travelDist += Math.hypot(p.vx, p.vy) * dt;
       p.life -= dt;
-      // Extended wall interactions: Crossbow ricochets off walls; physical bolts impact walls
-      if (ext && ext.walls.length && !p.boomerang && p.id !== "soul_spark" && p.id !== "mirror_lance") {
+      // Extended wall interactions: Crossbow & Sawblade ricochet off walls; physical bolts impact walls
+      if (ext && ext.walls.length && !p.boomerang && p.id !== "soul_spark" && p.id !== "mirror_lance" && p.id !== "atg_missile" && p.id !== "tome" && p.id !== "bone_needle") {
         const wHit = circleHitsWall(p.x, p.y, p.size * 0.65, ext.walls);
         if (wHit) {
-          if (p.id === "crossbow" && p.bouncesLeft > 0) {
+          if ((p.id === "crossbow" || p.id === "sawblade") && p.bouncesLeft > 0) {
             p.bouncesLeft--;
             const dot = p.vx * wHit.nx + p.vy * wHit.ny;
             p.vx -= 2 * dot * wHit.nx;
@@ -3795,6 +4668,19 @@ export function createSim({
             p.y += wHit.ny * (p.size + 4);
             p.hitEnemies.clear();
             emitExt({ type: "wall_ricochet", x: p.x, y: p.y, angle: p.angle, evolved: p.level >= 5 });
+            // Rusted Chakram Lv.5 (Bloodmill Gyre): each wall bounce splits off a fast mini-saw!
+            if (p.id === "sawblade" && p.level >= 5 && !p.isMiniSaw) {
+              const splitAng = p.angle + (extRng() < 0.5 ? 0.36 : -0.36);
+              const mSpd = p.speed * 1.18;
+              pushExtProj(sim.projectiles, {
+                uid: nextUid++, x: p.x, y: p.y, startX: p.x, startY: p.y,
+                angle: splitAng, def: p.def, damage: p.damage * 0.65, level: p.level,
+                size: 9, speed: mSpd, piercing: true, homing: false, arc: false, boomerang: false,
+                explode: false, explodeRadius: 0, vx: Math.cos(splitAng) * mSpd, vy: Math.sin(splitAng) * mSpd,
+                life: 1.4, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 420,
+                id: "sawblade", bouncesLeft: 1, isMiniSaw: true, isDuplicate: true,
+              }, MAX_EXT_PLAYER_PROJ);
+            }
           } else {
             onProjectileEnd(p);
             emitExt({ type: "wall_hit", x: p.x, y: p.y, weaponId: p.id });
@@ -3806,10 +4692,11 @@ export function createSim({
       if (ext && ext.mirrors.length && !p.isDuplicate && !p.shouldRemove) {
         for (let mi = 0; mi < ext.mirrors.length; mi++) {
           const mir = ext.mirrors[mi];
-          if (mir.dupIcd <= 0 && Math.hypot(p.x - mir.x, p.y - mir.y) <= 36) {
+          const mdx = p.x - mir.x, mdy = p.y - mir.y;
+          if (mir.dupIcd <= 0 && mdx * mdx + mdy * mdy <= 1296) {
             mir.dupIcd = 0.5;
             const dupAng = p.angle + (extRng() < 0.5 ? 0.14 : -0.14);
-            sim.projectiles.push({
+            pushExtProj(sim.projectiles, {
               ...p,
               uid: nextUid++,
               x: mir.x,
@@ -3820,7 +4707,7 @@ export function createSim({
               hitEnemies: new Set(),
               isDuplicate: true,
               travelDist: 0,
-            });
+            }, MAX_EXT_PLAYER_PROJ);
             emitExt({ type: "mirror_dup", x: mir.x, y: mir.y });
             break;
           }
@@ -3831,14 +4718,15 @@ export function createSim({
         p.shouldRemove = true;
       }
       if (p.boomerang) {
-        const dp = Math.hypot(p.x - player.x, p.y - player.y);
-        if (dp < 24 && p.travelDist > 60) {
+        const bdx = p.x - player.x, bdy = p.y - player.y;
+        if (bdx * bdx + bdy * bdy < 576 && p.travelDist > 60) {
           onProjectileEnd(p);
           p.shouldRemove = true;
         }
       }
       if (p.shouldRemove) {
-        sim.projectiles.splice(i, 1);
+        if (ext) swapRemove(sim.projectiles, i);
+        else sim.projectiles.splice(i, 1);
         continue;
       }
 
@@ -3847,8 +4735,9 @@ export function createSim({
       for (let j = 0; j < cands.length; j++) {
         const enemy = cands[j];
         if (p.hitEnemies.has(enemy)) continue;
-        const d = Math.hypot(p.x - enemy.x, p.y - enemy.y);
-        if (d < enemy.size + p.size) {
+        const hdx = p.x - enemy.x, hdy = p.y - enemy.y;
+        const hitR = enemy.size + p.size;
+        if (ext ? (hdx * hdx + hdy * hdy < hitR * hitR) : (Math.hypot(hdx, hdy) < hitR)) {
           let dmg = p.damage;
           const chance = getCritChance() + (p.def?.evolveBonusCrit && p.level >= 5 ? p.def.evolveBonusCrit : 0);
           let isCrit = false;
@@ -3856,7 +4745,11 @@ export function createSim({
             dmg *= 2 * (p.critBonusMult || 1);
             isCrit = true;
           }
-          damageEnemy(enemy, dmg, p.id, isCrit);
+          if (ext && p.id === "sawblade") {
+            enemy.vulnTimer = Math.max(enemy.vulnTimer || 0, 3.0);
+            enemy.vulnPct = Math.max(enemy.vulnPct || 0, p.level >= 5 ? 0.25 : 0.15);
+          }
+          damageEnemy(enemy, dmg, p.id, isCrit, false, false, p.chainDepth || 0);
           if (ext) emitExt({ type: "proj_hit", weaponId: p.id, x: p.x, y: p.y, angle: p.angle, evolved: p.level >= 5 });
           p.hitEnemies.add(enemy);
           if (!p.piercing) {
@@ -3868,7 +4761,11 @@ export function createSim({
       }
     }
 
-    // 6. Enemy projectiles
+    // 6. Enemy projectiles (extended: Pact of the Gambler speed boost + swap-and-pop + 220 cap)
+    const pactSpdMult = ext ? (1 + 0.2 * relicCount("gamblers_pact")) : 1;
+    if (ext && sim.enemyProjectiles.length > MAX_EXT_ENEMY_PROJ) {
+      sim.enemyProjectiles.length = MAX_EXT_ENEMY_PROJ;
+    }
     for (let i = sim.enemyProjectiles.length - 1; i >= 0; i--) {
       const ep = sim.enemyProjectiles[i];
       if (ext && ep.pendulumState) {
@@ -3894,22 +4791,24 @@ export function createSim({
         ep.vx = Math.cos(ang) * spd;
         ep.vy = Math.sin(ang) * spd;
       }
-      ep.x += ep.vx * dt;
-      ep.y += ep.vy * dt;
+      ep.x += ep.vx * dt * pactSpdMult;
+      ep.y += ep.vy * dt * pactSpdMult;
       ep.life -= dt;
       if (ep.life <= 0) {
         ep.shouldRemove = true;
       } else if (ext && ext.walls.length && circleHitsWall(ep.x, ep.y, ep.size * 0.8, ext.walls)) {
         // TRUE TACTICAL COVER: Enemy projectiles shatter against procedural walls!
         emitExt({ type: "wall_block", x: ep.x, y: ep.y });
-        if (ext.wallBaitIcd <= 0 && Math.hypot(ep.x - player.x, ep.y - player.y) < 180) {
+        const bdx = ep.x - player.x, bdy = ep.y - player.y;
+        if (ext.wallBaitIcd <= 0 && bdx * bdx + bdy * bdy < 32400) {
           ext.wallBaitIcd = 0.65;
           addStylePoints(18, { reason: "wall_bait" });
         }
         ep.shouldRemove = true;
       } else {
-        const d = Math.hypot(ep.x - player.x, ep.y - player.y);
-        if (d < player.size + ep.size) {
+        const pdx = ep.x - player.x, pdy = ep.y - player.y;
+        const hitR = player.size + ep.size;
+        if (ext ? (pdx * pdx + pdy * pdy < hitR * hitR) : (Math.hypot(pdx, pdy) < hitR)) {
           if (ext && ext.dashTimer > 0) {
             triggerPerfectDodge(ep.x - ep.vx * 0.25, ep.y - ep.vy * 0.25);
           } else {
@@ -3918,7 +4817,10 @@ export function createSim({
           }
         }
       }
-      if (ep.shouldRemove) sim.enemyProjectiles.splice(i, 1);
+      if (ep.shouldRemove) {
+        if (ext) swapRemove(sim.enemyProjectiles, i);
+        else sim.enemyProjectiles.splice(i, 1);
+      }
     }
 
     // 7. Mines
@@ -3938,24 +4840,28 @@ export function createSim({
       if (m.shouldRemove) sim.mines.splice(i, 1);
     }
 
-    // 8. XP Orbs
+    // 8. XP Orbs (extended: squared-dist, swap-and-pop, stacked Soul Prism, and >90 Orb Condensation)
+    const magOrb = getMagnetRange();
+    const magOrb2 = magOrb * magOrb;
+    const pickOrb2 = SIM_CONFIG.PICKUP_DISTANCE * SIM_CONFIG.PICKUP_DISTANCE;
+    const prismCnt = relicCount("soul_prism");
+    const prismReq = Math.max(2, 7 - prismCnt);
     for (let i = sim.expOrbs.length - 1; i >= 0; i--) {
       const o = sim.expOrbs[i];
       o.life -= dt;
       if (o.life <= 0) {
-        sim.expOrbs.splice(i, 1);
+        if (ext) swapRemove(sim.expOrbs, i);
+        else sim.expOrbs.splice(i, 1);
         continue;
       }
       const dx = player.x - o.x;
       const dy = player.y - o.y;
-      const d = Math.hypot(dx, dy);
-      const mag = getMagnetRange();
-      if (d < SIM_CONFIG.PICKUP_DISTANCE) {
+      const d2 = dx * dx + dy * dy;
+      if (ext ? (d2 < pickOrb2) : (Math.hypot(dx, dy) < SIM_CONFIG.PICKUP_DISTANCE)) {
         gainExp(o.value);
-        // Soul Prism Relic: every 6th XP crystal grants +1 Soul & releases a homing soul spark
-        if (ext && hasRelic("soul_prism")) {
+        if (ext && prismCnt > 0) {
           ext.prismXpCount++;
-          if (ext.prismXpCount >= 6) {
+          if (ext.prismXpCount >= prismReq) {
             ext.prismXpCount = 0;
             const g = addSouls(1);
             emitExt({ type: "soul_pickup", x: player.x, y: player.y, amount: g });
@@ -3963,26 +4869,31 @@ export function createSim({
               ext.prismIcd = 0.4;
               const tgt = spatial.findNearest(player.x, player.y, 480);
               const ang = tgt ? Math.atan2(tgt.y - player.y, tgt.x - player.x) : Math.atan2(ext.lastFacingY, ext.lastFacingX);
-              sim.projectiles.push({
+              pushExtProj(sim.projectiles, {
                 uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
-                angle: ang, def: { id: "soul_spark" }, damage: 22 * getDamageMult(), level: 1,
+                angle: ang, def: { id: "soul_spark" }, damage: 22 * (1 + 0.45 * (prismCnt - 1)) * getDamageMult(), level: 1,
                 size: 7, speed: 500, piercing: false, homing: true, arc: false, boomerang: false,
                 explode: false, explodeRadius: 0, vx: Math.cos(ang) * 500, vy: Math.sin(ang) * 500,
                 life: 2.2, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 520, id: "soul_spark",
-              });
+              }, MAX_EXT_PLAYER_PROJ);
             }
           }
         }
-        sim.expOrbs.splice(i, 1);
+        if (ext) swapRemove(sim.expOrbs, i);
+        else sim.expOrbs.splice(i, 1);
         continue;
       }
-      if (d < mag || (ext && o.harvested)) {
+      if (ext ? (d2 < magOrb2 || o.harvested) : (Math.hypot(dx, dy) < magOrb)) {
+        const d = ext ? (Math.sqrt(d2) || 1) : Math.hypot(dx, dy);
         const maxPull = ext && o.harvested ? 820 : 560;
         const accel = ext && o.harvested ? 1200 : 600;
         o.magnetSpeed = Math.min(o.magnetSpeed + accel * dt, maxPull);
         o.x += (dx / d) * o.magnetSpeed * dt;
         o.y += (dy / d) * o.magnetSpeed * dt;
       }
+    }
+    if (ext && sim.expOrbs.length > 90) {
+      condenseOrbArray(sim.expOrbs, 180, 380);
     }
 
     // 8b. Extended Buff Altars (strictly inactive when extended === false)
@@ -4007,7 +4918,8 @@ export function createSim({
       }
 
       ext.channelingAltarUid = null;
-      const channelSec = hasRelic("ashen_hourglass") ? 1.2 : 2.0;
+      const ahCnt = relicCount("ashen_hourglass");
+      const channelSec = ahCnt > 0 ? (2.0 / (1 + 0.65 * ahCnt)) : 2.0;
       for (let i = ext.altars.length - 1; i >= 0; i--) {
         const a = ext.altars[i];
         const d = Math.hypot(player.x - a.x, player.y - a.y);
@@ -4030,7 +4942,8 @@ export function createSim({
 
     // 10. Spawning
     const waveMult = sim.currentWave.spawnMult || 1;
-    const descentSpawn = ext ? (1 + ext.descentLevel * 0.15) : 1;
+    const pactAggro = ext ? (1 + 0.2 * relicCount("gamblers_pact")) : 1;
+    const descentSpawn = ext ? (1 + ext.descentLevel * 0.15) * pactAggro : 1;
     const maxEnemies = Math.min(SIM_CONFIG.MAX_ENEMIES, 20 + Math.floor(sim.gameTime / 10));
     const interval = Math.max(0.2, 1.2 - sim.gameTime / 200) / (diffDef.spawnMult * waveMult * descentSpawn);
     sim.spawnAccumulator += dt;
@@ -4060,7 +4973,17 @@ export function createSim({
       const def = ENEMY_DEFS[pick] || ENEMY_DEFS.bat;
       const angle = rng() * Math.PI * 2;
       const dist = SIM_CONFIG.SPAWN_RADIUS + rng() * 120;
-      sim.enemies.push(createEnemy(player.x + crCos(angle) * dist, player.y + crSin(angle) * dist, def, hpMult, dmgMult));
+      const spawned = createEnemy(player.x + crCos(angle) * dist, player.y + crSin(angle) * dist, def, hpMult, dmgMult);
+      // Night Escalation Champions (strictly extended: true using extRng!)
+      if (ext && sim.gameTime >= 45 && extRng() < (ext.nightTier?.championChance || 0.05)) {
+        spawned.champion = true;
+        spawned.maxHp *= 1.75;
+        spawned.hp = spawned.maxHp;
+        spawned.damage *= 1.2;
+        spawned.size = Math.round(spawned.size * 1.22);
+        spawned.expValue = Math.round(spawned.expValue * 1.8);
+      }
+      sim.enemies.push(spawned);
     }
 
     // Boss schedule (per-stage offsets & overrides)
@@ -4093,11 +5016,15 @@ export function createSim({
   // Initial camera snap at run start
   updateCamera();
 
-  function step({ dt = 0, keys = "", moveVec = null, pick = null, dash = false } = {}) {
+  function step({ dt = 0, keys = "", moveVec = null, pick = null, dash = false, interact: doInteract = false, fast = false } = {}) {
     now = now + dt;
     heldKeys = keys || "";
     analogVec = moveVec ? { x: moveVec.x || 0, y: moveVec.y || 0 } : { x: 0, y: 0 };
     if (ext) ext.events.length = 0;
+
+    if (ext && doInteract && sim.state === "playing" && !player.dead) {
+      interact();
+    }
 
     if (ext && dash && sim.state === "playing" && !player.dead && ext.dashCooldown <= 0 && ext.dashTimer <= 0) {
       const mv = getMoveVector();
@@ -4113,12 +5040,13 @@ export function createSim({
       ext.dashMaxCooldown = getDashMaxCooldown();
       ext.dashCooldown = ext.dashMaxCooldown;
       ext.perfectDodgeTriggered = false;
-      // Shadow Decoy Bell Relic: leave exploding spectral decoy on dash (8s ICD)
-      if (hasRelic("shadow_decoy_bell") && ext.decoyIcd <= 0) {
-        ext.decoyIcd = 8.0;
+      // Shadow Decoy Bell Relic: leave exploding spectral decoy on dash (stacked ICD & damage)
+      const decCnt = relicCount("shadow_decoy_bell");
+      if (decCnt > 0 && ext.decoyIcd <= 0) {
+        ext.decoyIcd = 8.0 / (1 + 0.35 * (decCnt - 1));
         ext.decoys.push({
           uid: nextUid++, x: player.x, y: player.y, life: 2.5, maxLife: 2.5,
-          radius: 78 * getAreaMult(), damage: 52 * getDamageMult(),
+          radius: 78 * getAreaMult(), damage: 52 * (1 + softLinear(decCnt - 1, 0.45)) * getDamageMult(),
         });
       }
       emitExt({ type: "dash", x: player.x, y: player.y, dx: ext.dashDirX, dy: ext.dashDirY });
@@ -4128,10 +5056,10 @@ export function createSim({
       applyUpgradeChoice(sim.levelUpChoices[pick]);
     }
 
-    if (sim.state !== "playing" && sim.state !== "levelup") return snapshot();
+    if (sim.state !== "playing" && sim.state !== "levelup") return (ext && fast) ? sim : snapshot();
     if (ext && (ext.pendingChest || ext.inShop)) {
       lastTime = now;
-      return snapshot();
+      return fast ? sim : snapshot();
     }
     const simDt = Math.min((now - lastTime) / 1000, SIM_CONFIG.DT_CLAMP);
     lastTime = now;
@@ -4152,7 +5080,7 @@ export function createSim({
       }
     }
 
-    return snapshot();
+    return (ext && fast) ? sim : snapshot();
   }
 
   function snapshot() {
@@ -4289,14 +5217,40 @@ export function createSim({
     if (!ext || !ext.inShop || !ext.shop) return { ok: false, reason: "closed" };
     const slot = ext.shop.relics[idx];
     if (!slot || slot.sold) return { ok: false, reason: "sold" };
-    if (ext.relics.length >= ext.maxRelics) return { ok: false, reason: "full" };
     if (ext.souls < slot.price) return { ok: false, reason: "souls" };
     const def = RELIC_BY_ID[slot.relicId];
-    if (!def || def.rarity === "mythic") return { ok: false, reason: "invalid" };
+    if (!def || def.rarity === "mythic" || def.rarity === "cursed") return { ok: false, reason: "invalid" };
     ext.souls -= slot.price;
     slot.sold = true;
     grantRelic(def.id);
-    return { ok: true, relic: def };
+    return { ok: true, relic: def, count: relicCount(def.id) };
+  }
+
+  function shopBuyCursed() {
+    if (!ext || !ext.inShop || !ext.shop || !ext.shop.cursed) return { ok: false, reason: "closed" };
+    const slot = ext.shop.cursed;
+    if (slot.sold) return { ok: false, reason: "sold" };
+    if (ext.souls < slot.price) return { ok: false, reason: "souls" };
+    const def = RELIC_BY_ID[slot.relicId];
+    if (!def || def.rarity !== "cursed") return { ok: false, reason: "invalid" };
+    ext.souls -= slot.price;
+    slot.sold = true;
+    grantRelic(def.id);
+    // Refresh prices on remaining items if Pact of the Gambler was just purchased!
+    if (def.id === "gamblers_pact") {
+      const infl = ext.shop.inflation;
+      const disc = getPriceDiscountMult();
+      for (const s of ext.shop.relics) {
+        if (!s.sold) {
+          const r = RELIC_BY_ID[s.relicId];
+          if (r) s.price = round5(r.price * infl * disc);
+        }
+      }
+      if (!ext.shop.healBought) ext.shop.healPrice = round5(65 * infl * disc);
+      ext.shop.whetstonePrice = round5(145 * infl * disc);
+      ext.shop.rerollPrice = round5((50 + ext.shop.rerollCount * 40) * infl * disc);
+    }
+    return { ok: true, relic: def, count: relicCount(def.id) };
   }
 
   function shopBuyHeal() {
@@ -4330,6 +5284,9 @@ export function createSim({
     ext.shop.rerollCount++;
     ext.shop.rerollPrice += (ext.shop.rerollStep || 40);
     ext.shop.relics = rollShopRelics();
+    if (ext.shop.cursed && !ext.shop.cursed.sold) {
+      ext.shop.cursed = rollShopCursed();
+    }
     return { ok: true };
   }
 
@@ -4353,6 +5310,7 @@ export function createSim({
       weapons: player.weapons.map((w) => ({ id: w.id, level: w.level })),
       passives,
       relics: ext ? ext.relics.slice() : [],
+      relicCounts: ext ? { ...ext.relicCounts } : {},
       souls: ext ? ext.souls : 0,
       totalSoulsEarned: ext ? ext.totalSoulsEarned : 0,
       stylePeakRankIdx: ext ? ext.stylePeakRankIdx : 0,
@@ -4375,10 +5333,14 @@ export function createSim({
     getDashMaxCooldown,
     isWeaponEvolved,
     claimPendingChest,
+    interact,
+    relicCount,
+    getInteractablePrice,
     rerollLevelUpChoices,
     addStylePoints,
     dropStyleOnDamage,
     shopBuyRelic,
+    shopBuyCursed,
     shopBuyHeal,
     shopBuyWhetstone,
     shopReroll,

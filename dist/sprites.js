@@ -163,7 +163,27 @@ export const GOTHIC_WEAPONS = Object.freeze({
   plague: Object.freeze({
     name: "Plague Lantern",
     evolveName: "Blight Apothecary",
-    desc: "Lobs wall-clearing alchemical flasks spreading contagious Blight on death. Evolves to chain-exploding golden-emerald clouds.",
+    desc: "Lobs wall-clearing alchemical flasks spreading contagious Blight on death.",
+  }),
+  railgun: Object.freeze({
+    name: "Witchfire Arquebus",
+    evolveName: "Judgment Cannon",
+    desc: "Locks a crimson sightline and blasts an instant piercing rail-slug across the arena.",
+  }),
+  sawblade: Object.freeze({
+    name: "Rusted Chakram",
+    evolveName: "Bloodmill Gyre",
+    desc: "Wall-bouncing serrated buzzsaw that shreds armor (+15% vulnerability).",
+  }),
+  tome: Object.freeze({
+    name: "Grimoire of Swarm",
+    evolveName: "Legion of Ash",
+    desc: "Unleashes curving homing ink-skulls that burst in dark splash rings.",
+  }),
+  totem: Object.freeze({
+    name: "Pyre Conduit",
+    evolveName: "Cathedral Spire",
+    desc: "Deploys glowing iron spires that zap foes and link searing laser fences.",
   }),
 });
 
@@ -181,10 +201,14 @@ export const GOTHIC_PASSIVES = Object.freeze({
   dodge: Object.freeze({ name: "Shadow Cloak", desc: "Grants +5% chance to evade incoming hits." }),
   magnet_plus: Object.freeze({ name: "Astral Magnet", desc: "Greatly expands XP gem pull radius by +35%." }),
   damage_reduction: Object.freeze({ name: "Stone Aegis", desc: "Reduces incoming damage taken by 8%." }),
-  multishot: Object.freeze({ name: "Split Sigil", desc: "+10% Projectile Speed per stack; +1 Bonus Projectile / Strike at Lv. 2 and Lv. 4." }),
-  execution: Object.freeze({ name: "Executioner's Mark", desc: "+14% bonus damage per stack against Bosses, Mini-Bosses, and foes below 50% HP." }),
-  rift_treads: Object.freeze({ name: "Rift Treads", desc: "-10% Shadowstep Dash cooldown per stack and leaves a damaging, slowing spectral wake." }),
-  gilded_tether: Object.freeze({ name: "Gilded Tether", desc: "+16% Souls gained from all drops and +12% XP/Soul magnet range per stack." }),
+  multishot: Object.freeze({ name: "Split Sigil", desc: "+10% Projectile Speed; +1 Projectile at Lv.2 & Lv.4." }),
+  execution: Object.freeze({ name: "Executioner's Mark", desc: "+14% dmg vs Bosses & wounded (<50% HP) foes." }),
+  rift_treads: Object.freeze({ name: "Rift Treads", desc: "-10% Dash cooldown & burning spectral dash wake." }),
+  gilded_tether: Object.freeze({ name: "Gilded Tether", desc: "+16% Souls & +12% XP/Soul magnet range." }),
+  proc_tome: Object.freeze({ name: "Resonance Seal", desc: "+12% Relic proc chance & +15% Relic proc damage." }),
+  momentum: Object.freeze({ name: "Gale Sigil", desc: "Continuous movement builds up to +12% weapon damage." }),
+  greed: Object.freeze({ name: "Tollkeeper's Coin", desc: "+10% Souls gained & -7% Chest / Market prices." }),
+  overkill: Object.freeze({ name: "Cinder Wake", desc: "22% of excess killing-blow damage erupts in a 75px blast." }),
 });
 
 export const GOTHIC_BOSSES = Object.freeze({
@@ -294,12 +318,28 @@ function bakeSolidMask(src, color) {
   return c;
 }
 
+function bakeFlipX(src) {
+  const c = document.createElement("canvas");
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(src.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(src, 0, 0);
+  return c;
+}
+
 function makeAnimatedPair(gridA, gridB, palette) {
   const f0 = bakeGrid(gridA, palette);
   const f1 = bakeGrid(gridB, palette);
+  const fl0 = bakeSolidMask(f0, "#FFFFFF");
+  const fl1 = bakeSolidMask(f1, "#FFFFFF");
   return {
     frames: [f0, f1],
-    flash: [bakeSolidMask(f0, "#FFFFFF"), bakeSolidMask(f1, "#FFFFFF")],
+    framesL: [bakeFlipX(f0), bakeFlipX(f1)],
+    flash: [fl0, fl1],
+    flashL: [bakeFlipX(fl0), bakeFlipX(fl1)],
     w: f0.width,
     h: f0.height,
   };
@@ -2165,6 +2205,351 @@ const ICON_GRIDS = {
     "................",
     "................",
   ],
+  // --- 4 New Weapons ---
+  railgun: [
+    "................",
+    "...........kk...",
+    ".........kkrrk..",
+    ".......kksswwrk.",
+    ".....kkssrrwwk..",
+    "....kssggsskk...",
+    "...kssssskk.....",
+    "..kGGsskk.......",
+    ".kGGGGk.........",
+    ".kGGkk..........",
+    "..kk............",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  sawblade: [
+    "......kk..kk....",
+    "....kksskkssk...",
+    "...ksswwwwssk...",
+    "..ksswksskwssk..",
+    ".ksswkrrrrkwssk.",
+    "..kswkrwwrkwsk..",
+    "..kswkrwwrkwsk..",
+    ".ksswkrrrrkwssk.",
+    "..ksswksskwssk..",
+    "...ksswwwwssk...",
+    "....kksskkssk...",
+    "......kk..kk....",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  tome: [
+    "................",
+    "...kkkkkkkkkk...",
+    "..kppggggggppk..",
+    "..kppkwwwwkppk..",
+    "..kppkwrwrkppk..",
+    "..kppkwwwwkppk..",
+    "..kppkkwwkkppk..",
+    "..kppggggggppk..",
+    "..kppppppppppk..",
+    "..kppggggggppk..",
+    "...kkkkkkkkkk...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  totem: [
+    ".......kk.......",
+    "......kttk......",
+    ".....ktwwtk.....",
+    "......kttk......",
+    ".....kkggkk.....",
+    "....kssggssk....",
+    ".....kssssk.....",
+    ".....ksttsk.....",
+    ".....kssssk.....",
+    "....kssggssk....",
+    "...kssssssssk...",
+    "..kGGGGGGGGGGk..",
+    "..kkkkkkkkkkkk..",
+    "................",
+    "................",
+    "................",
+  ],
+  // --- 4 New Charms ---
+  proc_tome: [
+    "................",
+    ".....kkkkkk.....",
+    "...kkttttttkk...",
+    "..kttkkwwkkttk..",
+    ".kttkwwggwwkttk.",
+    ".kttkwgwwgwkttk.",
+    ".kttkwwggwwkttk.",
+    "..kttkkwwkkttk..",
+    "...kkttttttkk...",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  momentum: [
+    "................",
+    "........kkkk....",
+    "......kkttttk...",
+    "....kkttwwwwk...",
+    "..kkttttkkkk....",
+    ".kttwwwwk.......",
+    "..kkkkttkkkk....",
+    ".....kttwwwwk...",
+    "....kttttkk.....",
+    "...kttkk........",
+    "....kk..........",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  greed: [
+    "................",
+    "....kkkkkkkk....",
+    "...kggggggggk...",
+    "..kggwwwwwwggk..",
+    "..kgwwGGGGwwgk..",
+    "..kgwGggggGwgk..",
+    "..kgwGggggGwgk..",
+    "..kgwwGGGGwwgk..",
+    "..kggwwwwwwggk..",
+    "...kggggggggk...",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  overkill: [
+    ".......kk.......",
+    "......krrk......",
+    "....kkrwwrkk....",
+    "...krrwggwrrk...",
+    "..krrwgwwgwrrk..",
+    ".krwwgwwwwgwwrk.",
+    "..krrwgwwgwrrk..",
+    "...krrwggwrrk...",
+    "....kkrwwrkk....",
+    "......krrk......",
+    ".......kk.......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  // --- 10 New RoR2 Stackable Relics ---
+  wisp_lantern: [
+    "......kkkk......",
+    ".....kggggk.....",
+    "....kssggssk....",
+    "...kssrrrrssk...",
+    "...ksrrwwrrsk...",
+    "...ksrwwwwrsk...",
+    "...ksrrggrrsk...",
+    "...kssrrrrssk...",
+    "....kssggssk....",
+    ".....kggggk.....",
+    "......kkkk......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  lute_of_ruin: [
+    "...........kk...",
+    "..........kggk..",
+    ".........kggk...",
+    "........kggk....",
+    ".....kkkggk.....",
+    "....kttggttk....",
+    "...kttwwwwttk...",
+    "...kttwttwttk...",
+    "...kttwwwwttk...",
+    "....kttttttk....",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  crows_talons: [
+    "................",
+    "....kk..kk..kk..",
+    "...kssk.kssk.kk.",
+    "..ksswk.ksswksk.",
+    "..ksswk.ksswksk.",
+    "...ksswk.ksswkk.",
+    "....krrwkkrrwk..",
+    ".....krrrrrrk...",
+    "......krrrrk....",
+    ".......kkkk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  barbed_halo: [
+    "......kkkk......",
+    "....kkwwwwkk....",
+    "...kwwkkkkwwk...",
+    "..kwwk....kwwk..",
+    ".krrwk....kwrrk.",
+    "..kwwk....kwwk..",
+    "...kwwkkkkwwk...",
+    "....kkwwwwkk....",
+    "......kkkk......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  hunters_glass: [
+    "................",
+    ".....kkkkkk.....",
+    "...kkggggggkk...",
+    "..kggkttttkggk..",
+    "..kgktwwwwtkggk.",
+    "..kgktwrrwtkggk.",
+    "..kgktwwwwtkggk.",
+    "..kggkttttkggk..",
+    "...kkggggggkk...",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  atg_bone_pod: [
+    "................",
+    "...kkkkkkkkkk...",
+    "..kssrrkkrrssk..",
+    "..ksrwwkkrwwsk..",
+    "..kssrrkkrrssk..",
+    "..kssssssssssk..",
+    "..ksrwwkkrwwsk..",
+    "..kssrrkkrrssk..",
+    "..kGGGGGGGGGGk..",
+    "...kkkkkkkkkk...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  executioners_bell: [
+    "......kkkk......",
+    ".....kggggk.....",
+    "....kssssssk....",
+    "...kssrrrrssk...",
+    "...kssrrrrssk...",
+    "..kssswwwwsssk..",
+    "..ksssrwwrsssk..",
+    "..kssssssssssk..",
+    ".kGGGGGGGGGGGGk.",
+    "......kggk......",
+    ".......kk.......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  ember_signet: [
+    "................",
+    "......kkkk......",
+    ".....krrrrk.....",
+    "....krrwwrrk....",
+    "...kggkrrkggk...",
+    "..kggk....kggk..",
+    "..kggk....kggk..",
+    "...kggkkkkggk...",
+    "....kkggggkk....",
+    "......kkkk......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  obsidian_glass: [
+    ".......kk.......",
+    "......kppk......",
+    ".....kpwwpk.....",
+    "....kppwwppk....",
+    "...kppptwpppk...",
+    "..kppptwwtpppk..",
+    "...kppptwpppk...",
+    "....kppwwppk....",
+    ".....kpwwpk.....",
+    "......kppk......",
+    ".......kk.......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  gamblers_pact: [
+    "................",
+    "...kkkkkkkkkk...",
+    "..kppggggggppk..",
+    "..kpggwwwwggpk..",
+    "..kpgwppppwgpk..",
+    "..kpgwpwwpwgpk..",
+    "..kpgwppppwgpk..",
+    "..kpggwwwwggpk..",
+    "..kppggggggppk..",
+    "...kkkkkkkkkk...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  mystery: [
+    "................",
+    ".....kkkkkk.....",
+    "....kggggggk....",
+    "...kggwwwwggk...",
+    "...kgwwkkwwgk...",
+    "....kk..kwwgk...",
+    ".......kwwgk....",
+    "......kwwgk.....",
+    "......kggk......",
+    ".......kk.......",
+    "......kwwk......",
+    "......kggk......",
+    ".......kk.......",
+    "................",
+    "................",
+    "................",
+  ],
 };
 
 // XP Gem Sprites (3 tiers)
@@ -2793,9 +3178,13 @@ export function getSpriteAtlas() {
   for (const bossId of Object.keys(GOTHIC_BOSSES)) {
     const f0 = buildBossSprite(bossId, 0);
     const f1 = buildBossSprite(bossId, 1);
+    const fl0 = bakeSolidMask(f0, "#FFFFFF");
+    const fl1 = bakeSolidMask(f1, "#FFFFFF");
     enemies[bossId] = {
       frames: [f0, f1],
-      flash: [bakeSolidMask(f0, "#FFFFFF"), bakeSolidMask(f1, "#FFFFFF")],
+      framesL: [bakeFlipX(f0), bakeFlipX(f1)],
+      flash: [fl0, fl1],
+      flashL: [bakeFlipX(fl0), bakeFlipX(fl1)],
       w: f0.width,
       h: f0.height,
     };
@@ -2804,9 +3193,13 @@ export function getSpriteAtlas() {
   for (const mbId of ["briar_warden", "bone_colossus", "rime_stalker", "blood_inquisitor", "cinder_archon", "glacial_juggernaut"]) {
     const f0 = buildMiniBossSprite(mbId, 0);
     const f1 = buildMiniBossSprite(mbId, 1);
+    const fl0 = bakeSolidMask(f0, "#FFFFFF");
+    const fl1 = bakeSolidMask(f1, "#FFFFFF");
     enemies[mbId] = {
       frames: [f0, f1],
-      flash: [bakeSolidMask(f0, "#FFFFFF"), bakeSolidMask(f1, "#FFFFFF")],
+      framesL: [bakeFlipX(f0), bakeFlipX(f1)],
+      flash: [fl0, fl1],
+      flashL: [bakeFlipX(fl0), bakeFlipX(fl1)],
       w: f0.width,
       h: f0.height,
     };
@@ -2861,6 +3254,205 @@ export function getSpriteAtlas() {
     tundra: buildStageProps("tundra"),
   };
 
-  cachedAtlas = { player, enemies, altars, chests, chestUrls, ravens, gems, icons, iconUrls, floorTiles, props };
+  // --- Pre-baked Offscreen Radial Glow Stamps (ZERO per-frame createRadialGradient or shadowBlur!) ---
+  const bakeGlow = (innerColor, midColor, outerColor = "rgba(0,0,0,0)", size = 64) => {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const gctx = c.getContext("2d");
+    const h = size * 0.5;
+    const g = gctx.createRadialGradient(h, h, size * 0.04, h, h, h);
+    g.addColorStop(0, innerColor);
+    g.addColorStop(0.45, midColor);
+    g.addColorStop(1, outerColor);
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, size, size);
+    return c;
+  };
+  const glows = {
+    crimson: bakeGlow("rgba(255, 92, 110, 0.95)", "rgba(224, 62, 79, 0.42)"),
+    teal: bakeGlow("rgba(155, 255, 240, 0.92)", "rgba(94, 234, 212, 0.38)"),
+    gold: bakeGlow("rgba(255, 232, 160, 0.95)", "rgba(245, 196, 81, 0.42)"),
+    violet: bakeGlow("rgba(216, 145, 255, 0.92)", "rgba(192, 86, 255, 0.40)"),
+    cyan: bakeGlow("rgba(200, 248, 255, 0.95)", "rgba(122, 234, 255, 0.42)"),
+    white: bakeGlow("rgba(255, 255, 255, 0.95)", "rgba(242, 234, 216, 0.38)"),
+    emerald: bakeGlow("rgba(130, 255, 190, 0.92)", "rgba(52, 211, 153, 0.38)"),
+    amber: bakeGlow("rgba(255, 188, 108, 0.95)", "rgba(255, 122, 61, 0.40)"),
+    lanternWarm: bakeGlow("rgba(255, 216, 148, 0.85)", "rgba(245, 184, 102, 0.28)", "rgba(0,0,0,0)", 128),
+    darkCutout: bakeGlow("rgba(0, 0, 0, 1.0)", "rgba(0, 0, 0, 0.65)", "rgba(0,0,0,0)", 128),
+  };
+
+  // --- Pre-baked Pixel Projectile Stamps (200+ simultaneous projectiles via fast drawImage!) ---
+  const bakeProjStamp = (w, h, drawFn) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const pctx = c.getContext("2d");
+    pctx.imageSmoothingEnabled = false;
+    drawFn(pctx, w, h);
+    return c;
+  };
+  const projSprites = {
+    enemy_orb: bakeProjStamp(18, 18, (c) => {
+      c.drawImage(glows.crimson, 0, 0, 18, 18);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(6, 6, 6, 6);
+      c.fillStyle = "#FFE5EA";
+      c.fillRect(8, 8, 2, 2);
+    }),
+    enemy_void: bakeProjStamp(18, 18, (c) => {
+      c.drawImage(glows.violet, 0, 0, 18, 18);
+      c.fillStyle = "#C056FF";
+      c.fillRect(6, 6, 6, 6);
+      c.fillStyle = "#F5E1FF";
+      c.fillRect(8, 8, 2, 2);
+    }),
+    enemy_chrono: bakeProjStamp(18, 18, (c) => {
+      c.drawImage(glows.gold, 0, 0, 18, 18);
+      c.fillStyle = "#F5C451";
+      c.fillRect(6, 6, 6, 6);
+      c.fillStyle = "#FFFBE6";
+      c.fillRect(8, 8, 2, 2);
+    }),
+    magic_wand: bakeProjStamp(20, 20, (c) => {
+      c.drawImage(glows.teal, 0, 0, 20, 20);
+      c.fillStyle = "#5EEAD4";
+      c.fillRect(6, 8, 8, 4);
+      c.fillRect(8, 6, 4, 8);
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(8, 8, 4, 4);
+    }),
+    magic_wand_evo: bakeProjStamp(22, 22, (c) => {
+      c.drawImage(glows.gold, 0, 0, 22, 22);
+      c.fillStyle = "#F5C451";
+      c.fillRect(6, 9, 10, 4);
+      c.fillRect(9, 6, 4, 10);
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(9, 9, 4, 4);
+    }),
+    soul_shard: bakeProjStamp(16, 16, (c) => {
+      c.drawImage(glows.gold, 0, 0, 16, 16);
+      c.fillStyle = "#F5C451";
+      c.fillRect(6, 4, 4, 8);
+      c.fillRect(4, 6, 8, 4);
+      c.fillStyle = "#FFF9DB";
+      c.fillRect(7, 6, 2, 4);
+    }),
+    condensed_xp: bakeProjStamp(22, 22, (c) => {
+      c.drawImage(glows.teal, 0, 0, 22, 22);
+      c.fillStyle = "#F5C451";
+      c.fillRect(7, 4, 8, 14);
+      c.fillRect(4, 7, 14, 8);
+      c.fillStyle = "#5EEAD4";
+      c.fillRect(8, 6, 6, 10);
+      c.fillRect(6, 8, 10, 6);
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(9, 9, 4, 4);
+    }),
+    atg_missile: bakeProjStamp(22, 14, (c) => {
+      c.drawImage(glows.crimson, 0, 0, 16, 14);
+      c.fillStyle = "#F2EAD8";
+      c.fillRect(6, 4, 11, 6);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(15, 5, 5, 4);
+      c.fillStyle = "#F5C451";
+      c.fillRect(3, 5, 4, 4);
+    }),
+    tome_skull: bakeProjStamp(18, 18, (c) => {
+      c.drawImage(glows.violet, 0, 0, 18, 18);
+      c.fillStyle = "#F2EAD8";
+      c.fillRect(5, 4, 8, 8);
+      c.fillRect(6, 12, 6, 2);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(6, 7, 2, 2);
+      c.fillRect(10, 7, 2, 2);
+    }),
+    tome_skull_evo: bakeProjStamp(20, 20, (c) => {
+      c.drawImage(glows.gold, 0, 0, 20, 20);
+      c.fillStyle = "#F5C451";
+      c.fillRect(6, 2, 8, 3);
+      c.fillStyle = "#FFF7E2";
+      c.fillRect(6, 5, 8, 8);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(7, 8, 2, 2);
+      c.fillRect(11, 8, 2, 2);
+    }),
+    bone_needle: bakeProjStamp(18, 8, (c) => {
+      c.fillStyle = "#F2EAD8";
+      c.fillRect(2, 3, 13, 2);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(13, 3, 4, 2);
+    }),
+    sawblade: bakeProjStamp(26, 26, (c) => {
+      c.fillStyle = "#9AA7B8";
+      c.fillRect(6, 6, 14, 14);
+      c.fillStyle = "#F2EAD8";
+      c.fillRect(11, 2, 4, 22);
+      c.fillRect(2, 11, 22, 4);
+      c.fillStyle = "#3B4758";
+      c.fillRect(9, 9, 8, 8);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(11, 11, 4, 4);
+    }),
+    sawblade_evo: bakeProjStamp(28, 28, (c) => {
+      c.drawImage(glows.crimson, 0, 0, 28, 28);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(6, 6, 16, 16);
+      c.fillStyle = "#F5C451";
+      c.fillRect(12, 2, 4, 24);
+      c.fillRect(2, 12, 24, 4);
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(11, 11, 6, 6);
+    }),
+  };
+
+  // --- RoR2 Shrine of Chance & Pedestal Sprites ---
+  const buildChanceShrine = (dormant) => {
+    const c = document.createElement("canvas");
+    c.width = 32;
+    c.height = 40;
+    const s = c.getContext("2d");
+    s.imageSmoothingEnabled = false;
+    s.fillStyle = "rgba(0,0,0,0.45)";
+    s.fillRect(4, 34, 24, 5);
+    s.fillStyle = "#2A3240";
+    s.fillRect(6, 26, 20, 10);
+    s.fillStyle = "#485468";
+    s.fillRect(8, 12, 16, 16);
+    s.fillStyle = "#181F2B";
+    s.fillRect(10, 14, 12, 12);
+    s.fillStyle = dormant ? "#5C6878" : "#F5C451";
+    s.fillRect(13, 6, 6, 6);
+    s.fillRect(11, 16, 10, 2);
+    s.fillRect(15, 18, 2, 6);
+    if (!dormant) {
+      s.fillStyle = "#E03E4F";
+      s.fillRect(14, 8, 4, 2);
+    }
+    return c;
+  };
+  const buildPedestal = () => {
+    const c = document.createElement("canvas");
+    c.width = 28;
+    c.height = 24;
+    const s = c.getContext("2d");
+    s.imageSmoothingEnabled = false;
+    s.fillStyle = "rgba(0,0,0,0.4)";
+    s.fillRect(2, 19, 24, 4);
+    s.fillStyle = "#252E3C";
+    s.fillRect(4, 10, 20, 10);
+    s.fillStyle = "#4A586E";
+    s.fillRect(2, 6, 24, 5);
+    s.fillStyle = "#F5C451";
+    s.fillRect(6, 7, 16, 1);
+    return c;
+  };
+  const interactables = {
+    chanceActive: buildChanceShrine(false),
+    chanceDormant: buildChanceShrine(true),
+    pedestal: buildPedestal(),
+  };
+
+  cachedAtlas = { player, enemies, altars, chests, chestUrls, ravens, gems, icons, iconUrls, floorTiles, props, glows, projSprites, interactables };
   return cachedAtlas;
 }

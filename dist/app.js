@@ -11,6 +11,7 @@ import {
   STAGE_DEFS,
 } from "./sim.js";
 import {
+  getRelicStackSummary,
   getUpgradePreview,
   PEDDLER_QUIPS,
   RELIC_BY_ID,
@@ -72,6 +73,7 @@ const relicSlotsEl = document.getElementById("relicSlots");
 const buffRowEl = document.getElementById("buffRow");
 
 const hudTimerEl = document.getElementById("hudTimer");
+const hudNightTierEl = document.getElementById("hudNightTier");
 const hudWaveEl = document.getElementById("hudWave");
 const hudKillsEl = document.getElementById("hudKills");
 const soulReadoutEl = document.getElementById("soulReadout");
@@ -89,13 +91,12 @@ const btnMute = document.getElementById("btnMute");
 const muteSvgOn = document.getElementById("muteSvgOn");
 const muteSvgOff = document.getElementById("muteSvgOff");
 
-// DMC Style Rank Crest DOM
+// DMC Style Rank Crest DOM (100% borderless, no stat pills in combat)
 const styleHudEl = document.getElementById("styleHud");
 const styleRingFillEl = document.getElementById("styleRingFill");
 const styleShockwaveEl = document.getElementById("styleShockwave");
 const styleLetterEl = document.getElementById("styleLetter");
 const styleNameEl = document.getElementById("styleName");
-const styleBonusesEl = document.getElementById("styleBonuses");
 
 const ribbonBannerEl = document.getElementById("ribbonBanner");
 const ribbonTitleEl = document.getElementById("ribbonTitle");
@@ -151,7 +152,6 @@ const chestIconFrameEl = document.getElementById("chestIconFrame");
 const chestRelicIconEl = document.getElementById("chestRelicIcon");
 const chestRelicNameEl = document.getElementById("chestRelicName");
 const chestRelicHookEl = document.getElementById("chestRelicHook");
-const chestRelicTagsEl = document.getElementById("chestRelicTags");
 const chestRelicDescEl = document.getElementById("chestRelicDesc");
 const chestJackpotDetailEl = document.getElementById("chestJackpotDetail");
 const btnClaimChest = document.getElementById("btnClaimChest");
@@ -165,6 +165,7 @@ const shopHpStatEl = document.getElementById("shopHpStat");
 const shopRelicStatEl = document.getElementById("shopRelicStat");
 const shopLoopBadgeEl = document.getElementById("shopLoopBadge");
 const shopRelicGridEl = document.getElementById("shopRelicGrid");
+const shopCursedSlotEl = document.getElementById("shopCursedSlot");
 const btnShopHeal = document.getElementById("btnShopHeal");
 const shopHealPriceEl = document.getElementById("shopHealPrice");
 const btnShopWhetstone = document.getElementById("btnShopWhetstone");
@@ -211,6 +212,36 @@ const touchJoystickEl = document.getElementById("touchJoystick");
 const touchKnobEl = document.getElementById("touchKnob");
 const btnTouchDash = document.getElementById("btnTouchDash");
 const touchDashCdEl = document.getElementById("touchDashCd");
+const btnTouchInteract = document.getElementById("btnTouchInteract");
+const touchInteractLabelEl = document.getElementById("touchInteractLabel");
+
+let pendingInteract = false;
+const hudCache = {
+  xpScale: "",
+  level: "",
+  timer: "",
+  nightId: "",
+  wave: "",
+  kills: "",
+  souls: "",
+  hpScale: "",
+  hpText: "",
+  frostVis: null,
+  frostScale: "",
+  buffKey: "",
+  bossVis: null,
+  bossPhase2: null,
+  bossName: "",
+  bossHpText: "",
+  bossScale: "",
+  styleVis: null,
+  styleRank: "",
+  styleDash: "",
+  dashCdText: "",
+  touchIntVis: null,
+  touchIntText: "",
+  touchIntShort: null,
+};
 
 const atlas = getSpriteAtlas();
 hudHeartIconEl.src = atlas.iconUrls.ui_heart;
@@ -377,23 +408,32 @@ function renderCodexModal(tab = "trophies") {
   }
 
   relicCodexListEl.innerHTML = "";
-  for (const r of RELIC_DEFS) {
-    const found = discoveredRelics.has(r.id);
-    const isMythicHidden = r.rarity === "mythic" && !found;
-    const el = document.createElement("div");
-    el.className = found
-      ? `trophy-card unlocked ${r.rarity === "mythic" ? "rarity-mythic" : ""}`
-      : `trophy-card ${isMythicHidden ? "silhouette" : ""}`;
-    const name = isMythicHidden ? "??? [Boss Mythic]" : r.name;
-    const desc = isMythicHidden ? `Slay ${r.bossSource} to claim this exclusive Mythic Relic.` : r.desc;
-    el.innerHTML = `
-      <img class="px-icon" src="${atlas.iconUrls[r.id] || atlas.iconUrls.ui_chest}" alt="" />
-      <div>
-        <div class="trophy-card-name">${name}</div>
-        <div class="trophy-card-desc">${desc}</div>
-      </div>
-    `;
-    relicCodexListEl.appendChild(el);
+  const groups = [
+    { key: "common", label: "Common Relics" },
+    { key: "rare", label: "Rare Relics" },
+    { key: "cursed", label: "Cursed Offerings" },
+    { key: "mythic", label: "Boss Mythics" },
+  ];
+  for (const grp of groups) {
+    const list = RELIC_DEFS.filter((r) => r.rarity === grp.key);
+    for (const r of list) {
+      const found = discoveredRelics.has(r.id);
+      const isMythicHidden = r.rarity === "mythic" && !found;
+      const el = document.createElement("div");
+      el.className = found
+        ? `trophy-card unlocked ${r.rarity === "mythic" ? "rarity-mythic" : r.rarity === "cursed" ? "rarity-cursed" : ""}`
+        : `trophy-card ${isMythicHidden ? "silhouette" : ""}`;
+      const name = isMythicHidden ? "??? [Boss Mythic]" : `${r.name} · ${grp.key.toUpperCase()}`;
+      const desc = isMythicHidden ? `Slay ${r.bossSource} to claim this Mythic Relic.` : r.shortHook;
+      el.innerHTML = `
+        <img class="px-icon" src="${atlas.iconUrls[r.id] || atlas.iconUrls.ui_chest}" alt="" />
+        <div>
+          <div class="trophy-card-name">${name}</div>
+          <div class="trophy-card-desc">${desc}</div>
+        </div>
+      `;
+      relicCodexListEl.appendChild(el);
+    }
   }
 }
 
@@ -659,25 +699,24 @@ function openChestModal(pc) {
   `).join("");
   casinoReelTrackEl.style.transform = "translateX(0px)";
 
-  // Populate Prize Showcase Card (revealed at Stage 4 or on skip)
+  // Populate Prize Showcase Card (revealed at Stage 4 or on skip — zero filler tags, exact stack math!)
+  const nextCount = pc.nextCount || (relic ? ((core.sim.ext?.relicCounts?.[relic.id] || 0) + 1) : 1);
+  const stackInfo = relic ? getRelicStackSummary(relic.id, nextCount) : null;
   chestCardEl.className = `gothic-modal chest-modal ${rarity}`;
   chestJackpotBannerEl.classList.toggle("visible", Boolean(pc.jackpot));
   chestRarityPillEl.className = `rarity-pill ${rarity}`;
   chestRarityPillEl.textContent = relic
-    ? (rarity === "mythic" ? "✦ BOSS MYTHIC RELIC ✦" : rarity === "rare" ? "★ RARE RELIC ★" : "COMMON RELIC")
+    ? (rarity === "mythic" ? "✦ BOSS MYTHIC RELIC ✦" : rarity === "cursed" ? "☽ CURSED RELIC ☾" : rarity === "rare" ? "★ RARE RELIC ★" : "COMMON RELIC")
     : "SOUL TREASURY";
   chestHeadingEl.textContent = relic
-    ? (rarity === "mythic" ? "SOVEREIGN'S SPOIL" : pc.jackpot ? "DOUBLE BLESSING!" : "RELIC UNSEALED")
+    ? (rarity === "mythic" ? "SOVEREIGN'S SPOIL" : pc.jackpot ? "DOUBLE BLESSING!" : nextCount > 1 ? `STACK ×${nextCount} UNSEALED` : "RELIC UNSEALED")
     : "SOUL CACHE";
-  chestSoulsSubEl.textContent = `+${pc.soulsGained} ✦ Souls`;
+  chestSoulsSubEl.textContent = pc.soulsGained > 0 ? `+${pc.soulsGained} ✦ Bonus Souls` : (pc.costPaid ? `Opened for ${pc.costPaid} ✦` : "Boss Reward");
   chestIconFrameEl.className = `chest-icon-frame ${rarity}`;
   chestRelicIconEl.src = relic ? (atlas.iconUrls[relic.id] || atlas.iconUrls.ui_chest) : atlas.iconUrls.ui_soul;
-  chestRelicNameEl.textContent = relic ? relic.name : "Relic Satchel Full";
-  chestRelicHookEl.textContent = relic ? (relic.shortHook || relic.desc) : "All 8 Relic slots filled";
-  chestRelicTagsEl.innerHTML = relic && relic.tags
-    ? relic.tags.map((t) => `<span class="diff-chip ${rarity === "mythic" ? "gold" : rarity === "rare" ? "pos" : ""}">${t}</span>`).join("")
-    : "";
-  chestRelicDescEl.textContent = relic ? relic.desc : "Your 8 Relic slots are full—claim the bonus Souls instead.";
+  chestRelicNameEl.textContent = relic ? (nextCount > 1 ? `${relic.name} ×${nextCount}` : relic.name) : "Soul Cache";
+  chestRelicHookEl.textContent = stackInfo ? stackInfo.current : "Bonus Souls claimed.";
+  chestRelicDescEl.textContent = relic ? (nextCount > 1 ? stackInfo.next : (relic.stackNote || "")) : "";
   if (pc.jackpot && pc.jackpotWeapon) {
     const wName = GOTHIC_WEAPONS[pc.jackpotWeapon.id]?.name || pc.jackpotWeapon.id;
     chestJackpotDetailEl.textContent = `BONUS UPGRADE: ${wName} LV. ${pc.jackpotWeapon.fromLevel} → ${pc.jackpotWeapon.toLevel}!`;
@@ -896,7 +935,8 @@ function renderShopModal() {
 
   shopSoulsEl.textContent = String(ext.souls);
   shopHpStatEl.textContent = `HP ${Math.ceil(sim.player.hp)} / ${Math.ceil(sim.player.maxHp)}`;
-  shopRelicStatEl.textContent = `RELICS ${ext.relics.length} / ${ext.maxRelics}`;
+  const totalStacks = ext.relics.reduce((acc, id) => acc + (ext.relicCounts?.[id] || 1), 0);
+  shopRelicStatEl.textContent = `RELICS ${totalStacks}`;
 
   const curIdx = STAGE_ORDER.indexOf(sim.stageId);
   const nextStageId = STAGE_ORDER[(curIdx + 1) % STAGE_ORDER.length];
@@ -910,28 +950,30 @@ function renderShopModal() {
     ? `ENDLESS DESCENT: ${nextStage.name.toUpperCase()}`
     : `DESCEND TO ${nextStage.name.toUpperCase()}`;
 
-  // 3 Curated Relic Pedestals (strictly Common & Rare — never Boss Mythics!)
+  // 3 Curated Relic Pedestals (infinite stacking allowed; strictly excludes Boss Mythics & Cursed!)
   shopRelicGridEl.innerHTML = "";
   shop.relics.forEach((slot, idx) => {
     const def = RELIC_BY_ID[slot.relicId];
     if (!def) return;
-    const isFull = ext.relics.length >= ext.maxRelics;
-    const unaffordable = !slot.sold && !isFull && ext.souls < slot.price;
+    const owned = ext.relicCounts?.[def.id] || 0;
+    const stackPreview = getRelicStackSummary(def.id, owned + 1);
+    const unaffordable = !slot.sold && ext.souls < slot.price;
     const card = document.createElement("button");
     card.type = "button";
     card.className = `shop-relic-card ${def.rarity} ${slot.sold ? "sold" : ""} ${unaffordable ? "unaffordable" : ""}`;
-    card.disabled = slot.sold || isFull;
+    card.disabled = slot.sold;
     card.innerHTML = `
+      ${owned > 0 ? `<span class="shop-owned-badge">×${owned}</span>` : ""}
       <span class="rarity-pill ${def.rarity}">${def.rarity}</span>
       <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
       <div class="shop-relic-name">${def.name}</div>
-      <div class="shop-relic-desc">${def.shortHook || def.desc}</div>
+      <div class="shop-relic-desc">${def.shortHook}</div>
       <div class="card-drawer">
         <div class="card-drawer-inner">
-          <div class="card-drawer-body">${def.desc}</div>
+          <div class="card-drawer-body">${owned > 0 ? stackPreview.current : (def.stackNote || stackPreview.next)}</div>
         </div>
       </div>
-      <span class="shop-price-pill">${slot.sold ? "CLAIMED" : isFull ? "FULL" : `${slot.price} ✦`}</span>
+      <span class="shop-price-pill">${slot.sold ? "CLAIMED" : `${slot.price} ✦`}</span>
     `;
     card.addEventListener("click", () => {
       const r = core.shopBuyRelic(idx);
@@ -940,7 +982,7 @@ function renderShopModal() {
         discoverRelic(r.relic.id);
         audio.playShopBuy();
         if (shopPurchasesInRun >= 3) unlockTrophy("hollow_patron");
-        shopFeedbackEl.textContent = `Claimed ${r.relic.name}!`;
+        shopFeedbackEl.textContent = r.count > 1 ? `Stacked ${r.relic.name} (×${r.count})!` : `Claimed ${r.relic.name}!`;
         renderedRelicKey = "";
         renderShopModal();
       } else if (r.reason === "souls") {
@@ -949,6 +991,50 @@ function renderShopModal() {
     });
     shopRelicGridEl.appendChild(card);
   });
+
+  // Dedicated Cursed Offering Pedestal (Lunar/Cursed relics ONLY!)
+  shopCursedSlotEl.innerHTML = "";
+  if (shop.cursed) {
+    const cSlot = shop.cursed;
+    const def = RELIC_BY_ID[cSlot.relicId];
+    if (def) {
+      const owned = ext.relicCounts?.[def.id] || 0;
+      const stackPreview = getRelicStackSummary(def.id, owned + 1);
+      const unaffordable = !cSlot.sold && ext.souls < cSlot.price;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `shop-relic-card cursed ${cSlot.sold ? "sold" : ""} ${unaffordable ? "unaffordable" : ""}`;
+      card.disabled = cSlot.sold;
+      card.innerHTML = `
+        ${owned > 0 ? `<span class="shop-owned-badge">×${owned}</span>` : ""}
+        <span class="rarity-pill cursed">CURSED</span>
+        <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
+        <div class="shop-relic-name">${def.name}</div>
+        <div class="shop-relic-desc">${def.shortHook}</div>
+        <div class="card-drawer">
+          <div class="card-drawer-inner">
+            <div class="card-drawer-body">${owned > 0 ? stackPreview.current : def.stackNote}</div>
+          </div>
+        </div>
+        <span class="shop-price-pill">${cSlot.sold ? "BOUND" : `${cSlot.price} ✦`}</span>
+      `;
+      card.addEventListener("click", () => {
+        const r = core.shopBuyCursed();
+        if (r.ok) {
+          shopPurchasesInRun++;
+          discoverRelic(r.relic.id);
+          audio.playJackpot("cursed", false);
+          if (shopPurchasesInRun >= 3) unlockTrophy("hollow_patron");
+          shopFeedbackEl.textContent = `Bound Cursed Relic: ${r.relic.name}${r.count > 1 ? ` ×${r.count}` : ""}!`;
+          renderedRelicKey = "";
+          renderShopModal();
+        } else if (r.reason === "souls") {
+          triggerDenyShake(card, `Need ${cSlot.price - ext.souls} more ✦ Souls.`);
+        }
+      });
+      shopCursedSlotEl.appendChild(card);
+    }
+  }
 
   // 3 Utility Services (unaffordable stays clickable to trigger rejection shake!)
   const fullHp = sim.player.hp >= sim.player.maxHp - 0.5;
@@ -993,6 +1079,13 @@ function descendToNextStage() {
   renderedChoicesKey = "";
   renderedLoadoutKey = "";
   renderedRelicKey = "";
+  for (const k in hudCache) hudCache[k] = null;
+  prevWeaponLvMap.clear();
+  for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
+  prevKillsCount = core.sim.kills;
+  prevPlayerExp = core.sim.player.exp;
+  prevPlayerLevel = core.sim.player.level;
+  prevSimState = core.sim.state;
   prevColdTicks = 0;
   prevWaveLabel = core.sim.currentWave.label;
   lastStyleRankIdx = 0;
@@ -1060,6 +1153,13 @@ function startRun({ skipIntro = false } = {}) {
   renderedChoicesKey = "";
   renderedLoadoutKey = "";
   renderedRelicKey = "";
+  for (const k in hudCache) hudCache[k] = null;
+  prevWeaponLvMap.clear();
+  for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
+  prevKillsCount = core.sim.kills;
+  prevPlayerExp = core.sim.player.exp;
+  prevPlayerLevel = core.sim.player.level;
+  prevSimState = core.sim.state;
   prevColdTicks = 0;
   prevWaveLabel = core.sim.currentWave.label;
   lastStyleRankIdx = 0;
@@ -1109,16 +1209,17 @@ function renderBuildList(container, items, kind) {
     if (kind === "relic") {
       const def = RELIC_BY_ID[item];
       if (!def) continue;
+      const cnt = core.sim.ext?.relicCounts?.[def.id] || 1;
+      const sum = getRelicStackSummary(def.id, cnt);
       el.className = `build-item rarity-${def.rarity}`;
-      el.title = def.desc;
       el.innerHTML = `
         <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
         <div class="build-item-info">
-          <span class="build-item-name">${def.name}</span>
+          <span class="build-item-name">${def.name}${cnt > 1 ? ` ×${cnt}` : ""}</span>
           <span class="build-item-lv">${def.rarity.toUpperCase()}</span>
         </div>
       `;
-      bindTooltip(el, () => ({ name: def.name, tag: def.rarity.toUpperCase(), stats: (def.tags || []).join(" · "), desc: def.desc }));
+      bindTooltip(el, () => ({ name: `${def.name}${cnt > 1 ? ` (×${cnt})` : ""}`, tag: def.rarity.toUpperCase(), stats: sum.current, desc: sum.next }));
     } else {
       const isWeapon = kind === "weapon";
       const meta = isWeapon ? GOTHIC_WEAPONS[item.id] : GOTHIC_PASSIVES[item.id];
@@ -1289,10 +1390,12 @@ function showEndRunModal({ retired = false } = {}) {
   for (const rid of relics) {
     const def = RELIC_BY_ID[rid];
     if (!def) continue;
+    const cnt = ext?.relicCounts?.[def.id] || 1;
+    const sum = getRelicStackSummary(def.id, cnt);
     const slot = document.createElement("div");
-    slot.className = `relic-slot ${def.rarity}`;
-    slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />`;
-    bindTooltip(slot, () => ({ name: def.name, tag: def.rarity.toUpperCase(), stats: (def.tags || []).join(" · "), desc: def.desc }));
+    slot.className = `item-slot relic-slot ${def.rarity}`;
+    slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />${cnt > 1 ? `<span class="relic-stack-badge">×${cnt}</span>` : ""}`;
+    bindTooltip(slot, () => ({ name: `${def.name}${cnt > 1 ? ` (×${cnt})` : ""}`, tag: def.rarity.toUpperCase(), stats: sum.current, desc: sum.next }));
     finalRelicsEl.appendChild(slot);
   }
 
@@ -1431,7 +1534,7 @@ function renderLevelUpModal(snap) {
       <div class="card-drawer">
         <div class="card-drawer-inner">
           <div class="card-drawer-body">
-            <div>${pv.fullDesc}</div>
+            <div>${pv.hoverDetail || ""}</div>
             ${evolvePreviewHtml}
           </div>
         </div>
@@ -1451,24 +1554,27 @@ function updateStyleHud(ext) {
   const rIdx = ext.styleRankIdx || 0;
   const rank = STYLE_RANKS[rIdx] || STYLE_RANKS[0];
   const visible = pts > 1 || rIdx > 0;
-  styleHudEl.classList.toggle("visible", visible);
+  if (hudCache.styleVis !== visible) {
+    hudCache.styleVis = visible;
+    styleHudEl.classList.toggle("visible", visible);
+  }
   if (!visible) return;
 
-  styleHudEl.dataset.rank = rank.id;
-  styleHudEl.style.setProperty("--rank-color", rank.color);
-  styleLetterEl.textContent = rank.id;
-  styleNameEl.textContent = rank.name;
+  if (hudCache.styleRank !== rank.id) {
+    hudCache.styleRank = rank.id;
+    styleHudEl.dataset.rank = rank.id;
+    styleHudEl.style.setProperty("--rank-color", rank.color);
+    styleLetterEl.textContent = rank.id;
+    styleNameEl.textContent = rank.name;
+  }
 
   const span = Math.max(1, rank.max - rank.min);
   const frac = Math.max(0.04, Math.min(1, (pts - rank.min) / span));
-  styleRingFillEl.style.strokeDashoffset = (STYLE_RING_CIRCUM * (1 - frac)).toFixed(1);
-
-  const pills = [];
-  if (rank.xpMult > 1) pills.push(`<span class="style-bonus-pill">+${Math.round((rank.xpMult - 1) * 100)}% XP</span>`);
-  if (rank.soulMult > 1) pills.push(`<span class="style-bonus-pill gold">+${Math.round((rank.soulMult - 1) * 100)}% ✦</span>`);
-  if (rank.speedMult > 1) pills.push(`<span class="style-bonus-pill">+${Math.round((rank.speedMult - 1) * 100)}% SPD</span>`);
-  if (rank.atkSpeedMult > 1) pills.push(`<span class="style-bonus-pill gold">+${Math.round((rank.atkSpeedMult - 1) * 100)}% HASTE</span>`);
-  styleBonusesEl.innerHTML = pills.join("");
+  const dashOff = (STYLE_RING_CIRCUM * (1 - frac)).toFixed(1);
+  if (hudCache.styleDash !== dashOff) {
+    hudCache.styleDash = dashOff;
+    styleRingFillEl.style.strokeDashoffset = dashOff;
+  }
 }
 
 function triggerStyleRankUpAnim() {
@@ -1491,105 +1597,203 @@ function updateHud(snap) {
   const p = snap.player;
   const stDef = STAGE_DEFS[sim.stageId] || STAGE_DEFS.forest;
 
-  // XP bar & level pill
-  const xpPct = p.expToNext > 0 ? Math.min(100, (p.exp / p.expToNext) * 100) : 0;
-  xpFillEl.style.width = `${xpPct.toFixed(2)}%`;
-  levelPillEl.textContent = `LV. ${p.level}`;
-
-  // Top-center timer, wave label, kills, and Souls currency
-  hudTimerEl.textContent = formatTime(snap.gameTime);
-  hudWaveEl.textContent = snap.waveLabel || "Wave 1";
-  hudKillsEl.textContent = String(snap.kills);
-  if (ext) hudSoulsEl.textContent = String(ext.souls);
-
-  // Top-left crimson HP bar (0 / maxHp on gameover/dead)
-  const isDead = snap.state === "gameover" || p.dead || p.hp <= 0;
-  const dispHp = isDead ? 0 : Math.ceil(p.hp);
-  const hpPct = isDead ? 0 : (p.maxHp > 0 ? Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100)) : 0);
-  hpFillEl.style.width = `${hpPct.toFixed(1)}%`;
-  hpTextEl.textContent = `${dispHp} / ${Math.ceil(p.maxHp)}`;
-
-  // Frost gauge visible only on Frost Tundra
-  if (stDef.coldTickInterval > 0) {
-    frostWrapEl.classList.add("visible");
-    const cpct = Math.min(100, (sim.coldTickAccum / stDef.coldTickInterval) * 100);
-    frostFillEl.style.width = `${cpct.toFixed(1)}%`;
-  } else {
-    frostWrapEl.classList.remove("visible");
+  // GPU-composited dirty-checked XP bar & level pill
+  const xpFrac = p.expToNext > 0 ? Math.max(0, Math.min(1, p.exp / p.expToNext)) : 0;
+  const xpScaleStr = `scaleX(${xpFrac.toFixed(4)})`;
+  if (hudCache.xpScale !== xpScaleStr) {
+    hudCache.xpScale = xpScaleStr;
+    xpFillEl.style.transform = xpScaleStr;
+  }
+  const lvStr = `LV. ${p.level}`;
+  if (hudCache.level !== lvStr) {
+    hudCache.level = lvStr;
+    levelPillEl.textContent = lvStr;
   }
 
-  // Active timed Altar Buff pills + Kill-Streak + Relic slots
+  // Top-center timer, Night Escalation tier, wave label, kills, and Souls currency
+  const timerStr = formatTime(snap.gameTime);
+  if (hudCache.timer !== timerStr) {
+    hudCache.timer = timerStr;
+    hudTimerEl.textContent = timerStr;
+  }
+  if (ext && ext.nightTier && hudCache.nightId !== ext.nightTier.id) {
+    hudCache.nightId = ext.nightTier.id;
+    hudNightTierEl.textContent = ext.nightTier.id;
+    hudNightTierEl.dataset.tier = ext.nightTier.id;
+    hudNightTierEl.style.color = ext.nightTier.color;
+  }
+  const waveStr = snap.waveLabel || snap.currentWave?.label || "Wave 1";
+  if (hudCache.wave !== waveStr) {
+    hudCache.wave = waveStr;
+    hudWaveEl.textContent = waveStr;
+  }
+  const killsStr = String(snap.kills);
+  if (hudCache.kills !== killsStr) {
+    hudCache.kills = killsStr;
+    hudKillsEl.textContent = killsStr;
+  }
   if (ext) {
+    const soulsStr = String(ext.souls);
+    if (hudCache.souls !== soulsStr) {
+      hudCache.souls = soulsStr;
+      hudSoulsEl.textContent = soulsStr;
+    }
+  }
+
+  // Top-left GPU-composited crimson HP bar (0 / maxHp on gameover/dead)
+  const isDead = snap.state === "gameover" || p.dead || p.hp <= 0;
+  const dispHp = isDead ? 0 : Math.ceil(p.hp);
+  const hpFrac = isDead ? 0 : (p.maxHp > 0 ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0);
+  const hpScaleStr = `scaleX(${hpFrac.toFixed(4)})`;
+  if (hudCache.hpScale !== hpScaleStr) {
+    hudCache.hpScale = hpScaleStr;
+    hpFillEl.style.transform = hpScaleStr;
+  }
+  const hpTextStr = `${dispHp} / ${Math.ceil(p.maxHp)}`;
+  if (hudCache.hpText !== hpTextStr) {
+    hudCache.hpText = hpTextStr;
+    hpTextEl.textContent = hpTextStr;
+  }
+
+  // Frost gauge visible only on Frost Tundra
+  const showFrost = stDef.coldTickInterval > 0;
+  if (hudCache.frostVis !== showFrost) {
+    hudCache.frostVis = showFrost;
+    frostWrapEl.classList.toggle("visible", showFrost);
+  }
+  if (showFrost) {
+    const cFrac = Math.min(1, sim.coldTickAccum / stDef.coldTickInterval);
+    const fScaleStr = `scaleX(${cFrac.toFixed(3)})`;
+    if (hudCache.frostScale !== fScaleStr) {
+      hudCache.frostScale = fScaleStr;
+      frostFillEl.style.transform = fScaleStr;
+    }
+  }
+
+  if (ext) {
+    // Active timed Altar Buff pills (dirty-checked by second!)
     const activeBuffs = [
       { id: "blood", left: ext.buffs.blood, max: 18 },
       { id: "sanctuary", left: ext.buffs.sanctuary, max: 3.5 },
       { id: "storm", left: ext.buffs.storm, max: 14 },
     ].filter((b) => b.left > 0.05);
-
-    buffRowEl.innerHTML = "";
-    for (const b of activeBuffs) {
-      const meta = GOTHIC_ALTARS[b.id];
-      const frac = Math.min(1, b.left / b.max);
-      const circum = 2 * Math.PI * 10;
-      const pill = document.createElement("div");
-      pill.className = "buff-pill";
-      pill.style.setProperty("--buff-color", meta.color);
-      pill.innerHTML = `
-        <div class="buff-ring-wrap">
-          <svg class="buff-ring-svg" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2" />
-            <circle cx="12" cy="12" r="10" fill="none" stroke="${meta.color}" stroke-width="2"
-              stroke-dasharray="${circum.toFixed(1)}" stroke-dashoffset="${(circum * (1 - frac)).toFixed(1)}" />
-          </svg>
-          <img class="px-icon" src="${atlas.iconUrls["altar_" + b.id]}" alt="" />
-        </div>
-        <span class="buff-sec">${Math.ceil(b.left)}s</span>
-      `;
-      buffRowEl.appendChild(pill);
+    const buffKey = activeBuffs.map((b) => `${b.id}:${Math.ceil(b.left)}`).join("|");
+    if (hudCache.buffKey !== buffKey) {
+      hudCache.buffKey = buffKey;
+      buffRowEl.innerHTML = "";
+      for (const b of activeBuffs) {
+        const meta = GOTHIC_ALTARS[b.id];
+        const frac = Math.min(1, b.left / b.max);
+        const circum = 2 * Math.PI * 10;
+        const pill = document.createElement("div");
+        pill.className = "buff-pill";
+        pill.style.setProperty("--buff-color", meta.color);
+        pill.innerHTML = `
+          <div class="buff-ring-wrap">
+            <svg class="buff-ring-svg" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2" />
+              <circle cx="12" cy="12" r="10" fill="none" stroke="${meta.color}" stroke-width="2"
+                stroke-dasharray="${circum.toFixed(1)}" stroke-dashoffset="${(circum * (1 - frac)).toFixed(1)}" />
+            </svg>
+            <img class="px-icon" src="${atlas.iconUrls["altar_" + b.id]}" alt="" />
+          </div>
+          <span class="buff-sec">${Math.ceil(b.left)}s</span>
+        `;
+        buffRowEl.appendChild(pill);
+      }
     }
 
-    // Dedicated Relics Row (with rarity frames & viewport-clamped gothic tooltips)
-    const relicKey = ext.relics.join(",");
+    // Bottom-Left RoR2 Infinite Stackable Relic Ribbon (with xN stack badges & stacked tooltips!)
+    const relicKey = ext.relics.map((rid) => `${rid}:${ext.relicCounts?.[rid] || 1}`).join(",");
     if (relicKey !== renderedRelicKey) {
       renderedRelicKey = relicKey;
       relicSlotsEl.innerHTML = "";
       for (const rid of ext.relics) {
         const def = RELIC_BY_ID[rid];
         if (!def) continue;
+        const cnt = ext.relicCounts?.[rid] || 1;
         const slot = document.createElement("div");
-        slot.className = `relic-slot ${def.rarity}`;
-        slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />`;
-        bindTooltip(slot, () => ({ name: def.name, tag: def.rarity.toUpperCase(), stats: (def.tags || []).join(" · "), desc: def.desc }));
+        slot.className = `item-slot relic-slot ${def.rarity}`;
+        slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />${cnt > 1 ? `<span class="relic-stack-badge">×${cnt}</span>` : ""}`;
+        bindTooltip(slot, () => {
+          const liveCnt = core.sim.ext?.relicCounts?.[def.id] || 1;
+          const sum = getRelicStackSummary(def.id, liveCnt);
+          return {
+            name: `${def.name}${liveCnt > 1 ? ` (×${liveCnt})` : ""}`,
+            tag: def.rarity.toUpperCase(),
+            stats: sum.current,
+            desc: sum.next,
+          };
+        });
         relicSlotsEl.appendChild(slot);
       }
     }
 
-    // DMC Gothic Style Rank Crest (replaces old Kill-Streak counter!)
+    // Borderless DMC Gothic Style Rank Crest
     updateStyleHud(ext);
     lastStyleRankIdx = ext.styleRankIdx || 0;
 
-    if (ext.dashCooldown > 0.05) {
-      btnTouchDash.classList.add("cooldown");
-      touchDashCdEl.textContent = `${ext.dashCooldown.toFixed(1)}s`;
-    } else {
-      btnTouchDash.classList.remove("cooldown");
-      touchDashCdEl.textContent = "";
+    // Mobile touch Dash & [E] Interact button
+    const dashCdStr = ext.dashCooldown > 0.05 ? `${ext.dashCooldown.toFixed(1)}s` : "";
+    if (hudCache.dashCdText !== dashCdStr) {
+      hudCache.dashCdText = dashCdStr;
+      btnTouchDash.classList.toggle("cooldown", dashCdStr.length > 0);
+      touchDashCdEl.textContent = dashCdStr;
+    }
+
+    const nb = ext.nearbyInteractable;
+    const showTouchInt = Boolean(nb && touchJoy.active !== null && (window.matchMedia?.("(hover: none)").matches || touchJoy.active));
+    if (hudCache.touchIntVis !== showTouchInt) {
+      hudCache.touchIntVis = showTouchInt;
+      btnTouchInteract.classList.toggle("visible", showTouchInt);
+    }
+    if (showTouchInt && nb) {
+      const txt = `${nb.label} · ${nb.cost} ✦`;
+      if (hudCache.touchIntText !== txt) {
+        hudCache.touchIntText = txt;
+        touchInteractLabelEl.textContent = txt;
+      }
+      const isShort = !nb.affordable;
+      if (hudCache.touchIntShort !== isShort) {
+        hudCache.touchIntShort = isShort;
+        btnTouchInteract.classList.toggle("short", isShort);
+      }
     }
   }
 
-  // Boss & Mini-Boss HP Bar (+ Phase II Shimmer Badge!)
+  // Boss & Mini-Boss GPU-composited HP Bar (+ Phase II Shimmer Badge!)
   const liveBoss = sim.enemies.find((e) => e.boss) || sim.enemies.find((e) => e.miniboss);
+  const hasBoss = Boolean(liveBoss);
+  if (hudCache.bossVis !== hasBoss) {
+    hudCache.bossVis = hasBoss;
+    bossHudEl.classList.toggle("visible", hasBoss);
+  }
   if (liveBoss) {
-    bossHudEl.classList.add("visible");
-    bossHudEl.classList.toggle("phase2", Boolean(liveBoss.boss && liveBoss.phase === 2));
-    bossNameEl.textContent = liveBoss.boss
+    const isP2 = Boolean(liveBoss.boss && liveBoss.phase === 2);
+    if (hudCache.bossPhase2 !== isP2) {
+      hudCache.bossPhase2 = isP2;
+      bossHudEl.classList.toggle("phase2", isP2);
+    }
+    const bName = liveBoss.boss
       ? (GOTHIC_BOSSES[liveBoss.id] || liveBoss.type?.name || "Boss")
       : `MINI-BOSS · ${liveBoss.type?.name || liveBoss.id}`;
-    bossHpTextEl.textContent = `${Math.ceil(liveBoss.hp)} / ${Math.ceil(liveBoss.maxHp)}`;
-    const bpct = Math.max(0, Math.min(100, (liveBoss.hp / Math.max(1, liveBoss.maxHp)) * 100));
-    bossBarFillEl.style.width = `${bpct.toFixed(1)}%`;
-  } else {
-    bossHudEl.classList.remove("visible");
+    if (hudCache.bossName !== bName) {
+      hudCache.bossName = bName;
+      bossNameEl.textContent = bName;
+    }
+    const bHpStr = `${Math.ceil(liveBoss.hp)} / ${Math.ceil(liveBoss.maxHp)}`;
+    if (hudCache.bossHpText !== bHpStr) {
+      hudCache.bossHpText = bHpStr;
+      bossHpTextEl.textContent = bHpStr;
+    }
+    const bFrac = Math.max(0, Math.min(1, liveBoss.hp / Math.max(1, liveBoss.maxHp)));
+    const bScaleStr = `scaleX(${bFrac.toFixed(4)})`;
+    if (hudCache.bossScale !== bScaleStr) {
+      hudCache.bossScale = bScaleStr;
+      bossBarFillEl.style.transform = bScaleStr;
+    }
+  } else if (hudCache.bossPhase2) {
+    hudCache.bossPhase2 = false;
     bossHudEl.classList.remove("phase2");
   }
 
@@ -1597,7 +1801,7 @@ function updateHud(snap) {
   const loadoutKey =
     p.weapons.map((w) => `${w.id}:${w.level}`).join(",") +
     "|" +
-    Object.entries(p.passives).map(([k, v]) => `${k}:${v}`).join(",");
+    Object.entries(p.passives).map(([k, v]) => `${k}:${typeof v === "object" ? v.count : v}`).join(",");
   if (loadoutKey !== renderedLoadoutKey) {
     renderedLoadoutKey = loadoutKey;
     weaponSlotsEl.innerHTML = "";
@@ -1627,7 +1831,8 @@ function updateHud(snap) {
     }
 
     passiveSlotsEl.innerHTML = "";
-    for (const [id, count] of Object.entries(p.passives)) {
+    for (const [id, rawVal] of Object.entries(p.passives)) {
+      const count = typeof rawVal === "object" ? rawVal.count : rawVal;
       const meta = GOTHIC_PASSIVES[id];
       const maxS = ALL_PASSIVE_BY_ID[id]?.maxStack || 5;
       const slot = document.createElement("div");
@@ -1648,33 +1853,38 @@ function updateHud(snap) {
 }
 
 // --- State-Diff & Extended Event Processing ---
+let prevWeaponLvMap = new Map();
+let prevKillsCount = 0;
+let prevPlayerExp = 0;
+let prevPlayerLevel = 1;
+let prevSimState = "playing";
+
 function processStateDiff(prev, curr) {
   if (!prev) return;
   const sim = core.sim;
   const ext = sim.ext;
-  const currEnemyMap = snapshotEnemyMap(sim);
-  const currOrbMap = snapshotOrbMap(sim);
+  const waveLabel = curr.waveLabel || curr.currentWave?.label || "";
 
   // 1. Wave transition ribbon
-  if (curr.waveLabel && curr.waveLabel !== prevWaveLabel) {
-    prevWaveLabel = curr.waveLabel;
-    showRibbon(curr.waveLabel.toUpperCase(), "The night deepens", "#F2EAD8", 2.0);
+  if (waveLabel && waveLabel !== prevWaveLabel) {
+    prevWaveLabel = waveLabel;
+    showRibbon(waveLabel.toUpperCase(), "The night deepens", "#F2EAD8", 2.0);
   }
 
-  // 2. Lv.5 weapon evolution detection (across all 16 weapons!)
-  const prevWeaponsById = new Map(prev.player.weapons.map((w) => [w.id, w]));
-  for (let i = 0; i < curr.player.weapons.length; i++) {
-    const cw = curr.player.weapons[i];
-    const pw = prevWeaponsById.get(cw.id);
+  // 2. Lv.5 weapon evolution detection (zero-allocation scalar map diff!)
+  for (let i = 0; i < sim.player.weapons.length; i++) {
+    const cw = sim.player.weapons[i];
+    const prevLv = prevWeaponLvMap.get(cw.id) || 0;
     const def = ALL_WEAPON_BY_ID[cw.id];
-    if (def?.evolveLevel && cw.level >= def.evolveLevel && (!pw || pw.level < def.evolveLevel)) {
+    if (def?.evolveLevel && cw.level >= def.evolveLevel && prevLv < def.evolveLevel) {
       const meta = GOTHIC_WEAPONS[cw.id];
-      renderer.onEvolution(curr.player.x, curr.player.y);
+      renderer.onEvolution(sim.player.x, sim.player.y);
       audio.playEvolution();
       hitstopSec = Math.max(hitstopSec, 0.025);
       showRibbon(`EVOLVED — ${(meta?.evolveName || cw.id).toUpperCase()}`, `${meta?.name || cw.id} ascended to Level 5`, "#F5C451", 3.2);
       unlockTrophy("ascended_armament");
     }
+    prevWeaponLvMap.set(cw.id, cw.level);
   }
 
   // 3. Main Boss spawn detection -> Boss Entrance Cutscene
@@ -1700,7 +1910,9 @@ function processStateDiff(prev, curr) {
       const ev = ext.events[i];
       if (ev.type === "weapon_fire") {
         renderer.onWeaponFire(ev);
-        if (ev.weaponId !== "garlic") audio.playWeaponFire(ev.weaponId, ev.evolved);
+        if (ev.weaponId === "sawblade") audio.playSawblade();
+        else if (ev.weaponId === "tome") audio.playTome();
+        else if (ev.weaponId !== "garlic") audio.playWeaponFire(ev.weaponId, ev.evolved);
       } else if (ev.type === "enemy_hit") {
         renderer.onEnemyHit(ev.uid, ev.x, ev.y, ev.damage, ev.crit, ev.fromX, ev.fromY);
         anyHit = true;
@@ -1816,6 +2028,51 @@ function processStateDiff(prev, curr) {
       } else if (ev.type === "style_drop") {
         triggerStyleDropAnim();
         audio.playStyleDrop();
+      } else if (ev.type === "railgun_fire") {
+        renderer.onRailgunFire(ev.sx, ev.sy, ev.ex, ev.ey, ev.angle, ev.evolved);
+        audio.playRailgun(ev.evolved);
+      } else if (ev.type === "lute_arc") {
+        renderer.onLuteArc(ev.pts);
+        audio.playLuteArc();
+      } else if (ev.type === "wisp_lantern_blast") {
+        renderer.onWispLanternBlast(ev.x, ev.y, ev.radius);
+        audio.playWispBlast();
+      } else if (ev.type === "atg_launch") {
+        audio.playAtgLaunch();
+      } else if (ev.type === "exec_bell") {
+        renderer.onExecBell(ev.x, ev.y);
+        audio.playExecBell();
+      } else if (ev.type === "totem_plant") {
+        audio.playTotem();
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: 44, life: 0.25, color: ev.evolved ? "#F5C451" : "#5EEAD4" });
+      } else if (ev.type === "totem_zap") {
+        renderer.onTotemZap(ev.x1, ev.y1, ev.x2, ev.y2, ev.evolved);
+      } else if (ev.type === "multishop_buy") {
+        audio.playPurchaseOpen();
+        const def = RELIC_BY_ID[ev.relicId];
+        if (def) {
+          discoverRelic(def.id);
+          showRibbon(`${def.name.toUpperCase()}${ev.count > 1 ? ` ×${ev.count}` : ""}`, def.shortHook, def.rarity === "rare" ? "#C056FF" : "#F5C451", 2.6);
+        }
+        for (const off of (ev.shatteredOffsets || [])) {
+          renderer._spawnWeaponFx({ kind: "ring", x: ev.cx + off, y: ev.cy, range: 36, life: 0.3, color: "#9AA7B8" });
+        }
+      } else if (ev.type === "shrine_chance_win") {
+        audio.playJackpot(ev.rarity || "common", false);
+        const def = RELIC_BY_ID[ev.relicId];
+        if (def) {
+          discoverRelic(def.id);
+          const col = def.rarity === "cursed" ? "#93C5FD" : def.rarity === "rare" ? "#C056FF" : "#F5C451";
+          showRibbon(`FORTUNE SMILES — ${def.name.toUpperCase()}${ev.count > 1 ? ` ×${ev.count}` : ""}`, def.shortHook, col, 2.8);
+        }
+      } else if (ev.type === "shrine_chance_fail") {
+        audio.playShrineFail();
+        renderer.spawnFloatingText("The dark offers nothing...", ev.x, ev.y - 34, "hurt");
+      } else if (ev.type === "interact_deny") {
+        audio.playErrorBuzz();
+        renderer.spawnFloatingText(`NEED ${ev.cost} ✦`, ev.x, ev.y - 34, "hurt");
+      } else if (ev.type === "enemy_kill") {
+        renderer.onEnemyKill(ev.x, ev.y, ev.elite, ev.boss, sim.player.x, sim.player.y);
       }
     }
   }
@@ -1826,51 +2083,29 @@ function processStateDiff(prev, curr) {
     if (ch) audio.playAltarChannelTick(ch.progress);
   }
 
-  // 5. Enemy kill spectacle & trophies
-  if (curr.kills > prev.kills) {
-    if (curr.kills >= 1) unlockTrophy("first_blood");
-    if (curr.kills >= 300) unlockTrophy("blood_harvest");
+  // 5. Enemy kill trophies & audio (zero 250-entry Map rebuilds!)
+  if (sim.kills > prevKillsCount) {
+    prevKillsCount = sim.kills;
+    if (sim.kills >= 1) unlockTrophy("first_blood");
+    if (sim.kills >= 300) unlockTrophy("blood_harvest");
     if (ext && ext.styleRankIdx >= 6) unlockTrophy("sovereign_of_dusk");
-
-    let emitted = 0;
-    for (const [uid, pe] of prevEnemyMap) {
-      if (!currEnemyMap.has(uid)) {
-        const d = Math.hypot(pe.x - curr.player.x, pe.y - curr.player.y);
-        if (d < SIM_CONFIG.DESPAWN_RADIUS - 30) {
-          renderer.onEnemyKill(pe.x, pe.y, ELITE_IDS.has(pe.id) || pe.miniboss, pe.boss, curr.player.x, curr.player.y);
-          emitted++;
-        }
-      }
-    }
-    if (emitted === 0) renderer.onEnemyKill(curr.player.x, curr.player.y, false, false, curr.player.x, curr.player.y);
     audio.playEnemyKill();
   }
 
-  if (curr.gameTime >= 180) {
+  if (sim.gameTime >= 180) {
     if (sim.stageId === "crypt") unlockTrophy("crypt_survivor");
     if (sim.stageId === "tundra") unlockTrophy("tundra_conqueror");
   }
 
-  // 6. XP crystal pickup sparks & bar glow
-  const xpGained = curr.player.exp > prev.player.exp || curr.player.level > prev.player.level;
+  // 6. XP crystal pickup sparks & bar glow (zero per-frame Orb Map rebuilds!)
+  const xpGained = sim.player.exp > prevPlayerExp || sim.player.level > prevPlayerLevel;
+  prevPlayerExp = sim.player.exp;
+  prevPlayerLevel = sim.player.level;
   if (xpGained) {
     xpFillEl.classList.add("pulse");
     xpPulseTimer = 0.18;
-    let rings = 0;
-    for (const [uid, po] of prevOrbMap) {
-      if (!currOrbMap.has(uid)) {
-        const d = Math.hypot(po.x - curr.player.x, po.y - curr.player.y);
-        if (d < SIM_CONFIG.PICKUP_DISTANCE + 80) {
-          renderer.onXpPickup(po.x, po.y);
-          audio.playXpPickup();
-          rings++;
-        }
-      }
-    }
-    if (rings === 0) {
-      renderer.onXpPickup(curr.player.x, curr.player.y);
-      audio.playXpPickup();
-    }
+    renderer.onXpPickup(sim.player.x, sim.player.y);
+    audio.playXpPickup();
   }
 
   // 7. Tundra frostbite
@@ -1882,19 +2117,18 @@ function processStateDiff(prev, curr) {
   }
 
   // 8. Level-up Grimoire modal
-  if (curr.state === "levelup" && prev.state !== "levelup") {
-    renderer.onLevelUp(curr.player.x, curr.player.y);
+  if (sim.state === "levelup" && prevSimState !== "levelup") {
+    renderer.onLevelUp(sim.player.x, sim.player.y);
     audio.playLevelUp();
-    renderLevelUpModal(curr);
+    renderLevelUpModal(sim);
   }
 
   // 9. Cinematic Death Sequence (~2.1s -> Game Over modal)
-  if (curr.state === "gameover" && prev.state !== "gameover") {
+  if (sim.state === "gameover" && prevSimState !== "gameover") {
     startDeathSequence();
   }
 
-  prevEnemyMap = currEnemyMap;
-  prevOrbMap = currOrbMap;
+  prevSimState = sim.state;
 }
 
 // --- Main 60 FPS Loop ---
@@ -1969,8 +2203,10 @@ function frame(now) {
       pendingPick = null;
       const dash = pendingDash;
       pendingDash = false;
+      const doInteract = pendingInteract;
+      pendingInteract = false;
 
-      const currSnap = core.step({ dt: rawDtMs, keys, moveVec, pick, dash });
+      const currSnap = core.step({ dt: rawDtMs, keys, moveVec, pick, dash, interact: doInteract, fast: true });
       processStateDiff(prevSnap, currSnap);
       prevSnap = currSnap;
 
@@ -2075,6 +2311,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  if (mode === "active" && core.sim.state === "playing" && k === "e" && !e.repeat) {
+    e.preventDefault();
+    pendingInteract = true;
+    return;
+  }
+
   if (mode === "active" && ["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
     if (k.startsWith("arrow")) e.preventDefault();
     pressed.add(k);
@@ -2126,6 +2368,11 @@ btnTouchDash.addEventListener("pointerdown", (e) => {
   e.stopPropagation();
   audio.unlock();
   if (mode === "active" && core.sim.state === "playing") pendingDash = true;
+});
+btnTouchInteract.addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  audio.unlock();
+  if (mode === "active" && core.sim.state === "playing") pendingInteract = true;
 });
 
 btnPlay.addEventListener("click", () => startRun());
@@ -2206,6 +2453,78 @@ window.__DUSKWARD_QA__ = {
   finishDeathSequence: () => finishDeathSequence(),
   renderLevelUpNow: () => renderLevelUpModal(core.snapshot()),
   descendToNextStage: () => descendToNextStage(),
+  interactNow: () => { const r = core.interact(); updateHud(core.snapshot()); return r; },
+  spawnBulletHellStress: ({ enemyCount = 250, playerProj = 95, enemyProj = 95 } = {}) => {
+    const sim = core.sim;
+    const ext = sim.ext;
+    sim.player.invincible = true;
+    sim.player.invincibleTimer = 999;
+    // Equip high-cadence + RoR2 proc weapons & infinite stacked relics
+    const wantWeapons = ["whip", "sawblade", "tome", "railgun", "totem", "magic_wand"];
+    sim.player.weapons = wantWeapons.map((id) => ({
+      def: ALL_WEAPON_BY_ID[id], id, level: 5, cooldown: 0.05, shards: null,
+    }));
+    const stackRelics = ["wisp_lantern", "lute_of_ruin", "atg_bone_pod", "shatterglass_lens", "ember_signet", "obsidian_glass", "crows_talons", "hunters_glass"];
+    for (const rid of stackRelics) { core.grantRelic(rid); core.grantRelic(rid); }
+    ext.souls = 450;
+    ext.stylePoints = 980;
+    ext.styleRankIdx = 5;
+    // Spawn 250 enemies distributed around viewport + 1 Boss
+    const px = sim.player.x, py = sim.player.y;
+    const sample = sim.enemies[0] || {
+      type: { id: "skeleton", hp: 40, speed: 70, damage: 10, exp: 8, size: 14 },
+      id: "skeleton", size: 14, speed: 70, damage: 10, expValue: 8,
+    };
+    while (sim.enemies.length < enemyCount) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 110 + Math.random() * 440;
+      const isBoss = sim.enemies.length === 0;
+      sim.enemies.push({
+        uid: 50000 + sim.enemies.length,
+        x: Math.max(80, Math.min(2320, px + Math.cos(a) * d)),
+        y: Math.max(80, Math.min(1520, py + Math.sin(a) * d)),
+        type: sample.type,
+        size: isBoss ? 38 : 14,
+        maxHp: isBoss ? 4000 : 120,
+        hp: isBoss ? 3200 : 120,
+        speed: 55,
+        damage: 10,
+        expValue: 10,
+        id: isBoss ? "reaper" : (sim.enemies.length % 3 === 0 ? "bat" : sim.enemies.length % 3 === 1 ? "zombie" : "skeleton"),
+        boss: isBoss,
+        miniboss: false,
+        champion: sim.enemies.length % 9 === 0,
+        flashTimer: 0, ability: null, abilityTimer: 5, telegraphTimer: 0, telegraphAngle: 0, telegraphKind: null, spiralPhase: 0,
+        archetype: "chaser", ranged: false, splitter: false, dasher: false, shielded: false, bomber: false, illusionist: false,
+        fireTimer: 0, dashTimer: 0, dashActive: 0, dashAngle: 0, shieldHp: 0, fuseTimer: 0, fuseArmed: false, cloneTimer: 0,
+        slowTimer: 0, slowPct: 0, stunTimer: 0, blightTimer: 0, blightDmg: 0, blightTick: 0, blightEvolved: false,
+        vulnTimer: 0, vulnPct: 0, procIcd: 0, lastExcessDmg: 0, deathChainDepth: 0, phase: 1, bossAttackIdx: 0, bossSubTimer: 0,
+        bossChainLeft: 0, isBossEcho: false, isClone: false,
+      });
+    }
+    for (let i = 0; i < playerProj; i++) {
+      const a = (i / playerProj) * Math.PI * 2;
+      const ids = ["tome", "sawblade", "atg_missile", "magic_wand", "knife"];
+      const id = ids[i % ids.length];
+      sim.projectiles.push({
+        uid: 70000 + i, x: px + Math.cos(a) * 60, y: py + Math.sin(a) * 60, startX: px, startY: py,
+        angle: a, def: ALL_WEAPON_BY_ID[id] || { id }, damage: 25, level: 5, size: 9, speed: 320,
+        piercing: true, homing: id === "tome" || id === "atg_missile", arc: false, boomerang: false,
+        explode: false, explodeRadius: 0, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320,
+        life: 6.0, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 1600, id, bouncesLeft: 3,
+      });
+    }
+    for (let i = 0; i < enemyProj; i++) {
+      const a = (i / enemyProj) * Math.PI * 2;
+      const kinds = ["orb", "void", "chrono"];
+      sim.enemyProjectiles.push({
+        uid: 80000 + i, x: px + Math.cos(a) * 260, y: py + Math.sin(a) * 260,
+        vx: -Math.cos(a) * 90, vy: -Math.sin(a) * 90, damage: 8, life: 6.0, size: 7,
+        shouldRemove: false, kind: kinds[i % kinds.length],
+      });
+    }
+    return { enemies: sim.enemies.length, playerProj: sim.projectiles.length, enemyProj: sim.enemyProjectiles.length };
+  },
 };
 
 // --- Bootstrap ---

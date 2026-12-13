@@ -1,7 +1,103 @@
-// Expanded Roguelike Content Catalog & Exact Stat-Diff Engine for DUSKWARD (extended: true only).
+// Expanded Roguelike Content Catalog, RoR2 Stack Math & Exact Stat-Diff Engine for DUSKWARD (extended: true only).
 // Zero DOM dependencies. Imported by dist/sim.js, dist/sprites.js, dist/renderer.js, dist/app.js.
 
 export const STAGE_ORDER = Object.freeze(["forest", "crypt", "tundra"]);
+
+// ---------------------------------------------------------------------------
+// Risk of Rain 2 Anti-Breakage Scaling Helpers
+// ---------------------------------------------------------------------------
+export function hyperbolic(n, k) {
+  if (!n || n <= 0) return 0;
+  return 1 - 1 / (1 + k * n);
+}
+
+export function softLinear(n, perStack, tailRatio = 0.55) {
+  if (!n || n <= 0) return 0;
+  if (n <= 3) return n * perStack;
+  return (3 + (n - 3) * tailRatio) * perStack;
+}
+
+export function sqrtScale(n, c) {
+  if (!n || n <= 0) return 1;
+  return 1 + c * Math.sqrt(n);
+}
+
+// ---------------------------------------------------------------------------
+// Continuous "Night Escalation" Difficulty Tiers (RoR2 Timer Pressure)
+// ---------------------------------------------------------------------------
+export const NIGHT_ESCALATION_TIERS = Object.freeze([
+  Object.freeze({ id: "DUSK", from: 0, color: "#9AA7B8" }),
+  Object.freeze({ id: "GLOAMING", from: 90, color: "#5EEAD4" }),
+  Object.freeze({ id: "DREAD", from: 180, color: "#F5C451" }),
+  Object.freeze({ id: "TORMENT", from: 270, color: "#FF7A3D" }),
+  Object.freeze({ id: "ABYSSAL", from: 390, color: "#E03E4F" }),
+  Object.freeze({ id: "ECLIPSE", from: 540, color: "#C056FF" }),
+]);
+
+export function getNightEscalation(totalTimeSec = 0) {
+  const t = Math.max(0, totalTimeSec || 0);
+  const steps30 = Math.floor(t / 30);
+  let tier = NIGHT_ESCALATION_TIERS[0];
+  for (let i = NIGHT_ESCALATION_TIERS.length - 1; i >= 0; i--) {
+    if (t >= NIGHT_ESCALATION_TIERS[i].from) {
+      tier = NIGHT_ESCALATION_TIERS[i];
+      break;
+    }
+  }
+  return {
+    id: tier.id,
+    color: tier.color,
+    steps30,
+    // +14% HP & +7% DMG per minute, stepping cleanly every 30s
+    hpMult: 1 + steps30 * 0.07,
+    dmgMult: 1 + steps30 * 0.035,
+    championChance: Math.min(0.26, 0.04 + steps30 * 0.014),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// RoR2 Weapon Proc Coefficients (0.25 - 1.0)
+// ---------------------------------------------------------------------------
+export const WEAPON_PROC_COEFFS = Object.freeze({
+  // Heavy / deliberate hits -> 1.0
+  whip: 1.0,
+  crossbow: 1.0,
+  mortar: 1.0,
+  guillotine: 1.0,
+  railgun: 1.0,
+  mine: 0.9,
+  bell: 0.9,
+  censer: 0.85,
+  // Medium cadence -> 0.6 - 0.8
+  lightning: 0.8,
+  frost_nova: 0.8,
+  magic_wand: 0.75,
+  boomerang: 0.75,
+  sawblade: 0.75,
+  knife: 0.7,
+  tome: 0.7,
+  chains: 0.65,
+  familiar: 0.6,
+  // Rapid ticks / auras / beams -> 0.25 - 0.45
+  totem: 0.45,
+  retro_blaster: 0.4,
+  mirror: 0.4,
+  orbit: 0.35,
+  plague: 0.35,
+  soul_drain: 0.3,
+  garlic: 0.25,
+  // Proc-born / utility hits
+  atg_missile: 0.0,
+  soul_spark: 0.35,
+  mirror_lance: 0.8,
+  bone_needle: 0.3,
+});
+
+export function getWeaponProcCoeff(weaponId) {
+  if (!weaponId) return 0.5;
+  const v = WEAPON_PROC_COEFFS[weaponId];
+  return v !== undefined ? v : 0.65;
+}
 
 // ---------------------------------------------------------------------------
 // Devil May Cry Gothic Style Ranks (D -> SSS)
@@ -24,15 +120,15 @@ export function getStyleRankIndex(pts) {
 }
 
 // ---------------------------------------------------------------------------
-// 9 Extended Weapons (5 Roguelike + 4 New Creative Weapons = 20 Weapons Total)
+// 13 Extended Weapons (+ 11 Base = 24 Weapons Total)
 // ---------------------------------------------------------------------------
 export const EXT_WEAPON_DEFS = Object.freeze([
   Object.freeze({
     id: "censer",
     name: "Cinder Censer",
     evolveName: "Purgatory Thurible",
-    shortHook: "Flaming chain arc leaving hellfire pools.",
-    desc: "Swings a blazing brass censer in an arc, leaving burning ground pools (3.0s) that sear foes.",
+    shortHook: "Flaming chain arc leaving burning hellfire pools.",
+    desc: "Swings a blazing brass censer leaving burning ground pools (3.0s) that sear foes.",
     evolveBullets: ["Twin 360° counter-swinging censers", "3 roaring blue-gold hellfire pools", "Pools slow foes by 30%"],
     baseDamage: 18,
     baseCooldown: 1.65,
@@ -42,6 +138,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     type: "censer",
     burnDuration: 3.0,
     evolveLevel: 5,
+    procCoeff: 0.85,
   }),
   Object.freeze({
     id: "crossbow",
@@ -60,13 +157,14 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     bounces: 2,
     evolveLevel: 5,
     evolveBonusCrit: 0.12,
+    procCoeff: 1.0,
   }),
   Object.freeze({
     id: "bell",
     name: "Graveyard Bells",
     evolveName: "Cathedral Requiem",
     shortHook: "Sonic bell toll that stuns & clears bullets.",
-    desc: "Manifests a ghostly bell above enemy clusters that stuns foes (0.4s) and vaporizes enemy bullets.",
+    desc: "Manifests a ghostly bell above clusters that stuns foes (0.4s) and vaporizes enemy bullets.",
     evolveBullets: ["Triple cascading golden bell tolls", "Massive intersecting sonic waves", "Executes non-boss foes below 15% HP"],
     baseDamage: 28,
     baseCooldown: 2.6,
@@ -76,6 +174,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     type: "bell",
     stunDuration: 0.4,
     evolveLevel: 5,
+    procCoeff: 0.9,
   }),
   Object.freeze({
     id: "mortar",
@@ -92,6 +191,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "mortar",
     evolveLevel: 5,
+    procCoeff: 1.0,
   }),
   Object.freeze({
     id: "familiar",
@@ -107,8 +207,8 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "familiar",
     evolveLevel: 5,
+    procCoeff: 0.6,
   }),
-  // --- 4 Brand-New Creative Weapons ---
   Object.freeze({
     id: "guillotine",
     name: "Spectral Guillotine",
@@ -124,13 +224,14 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "guillotine",
     evolveLevel: 5,
+    procCoeff: 1.0,
   }),
   Object.freeze({
     id: "chains",
     name: "Sanguine Chains",
     evolveName: "Binding of Agony",
     shortHook: "Harpoons foes to share 40% of all damage.",
-    desc: "Links up to 3 nearby enemies with taut crimson chains (4.0s); 40% of any hit echoes to all linked foes.",
+    desc: "Links up to 3 nearby enemies with crimson chains (4.0s); 40% of any hit echoes to linked foes.",
     evolveBullets: ["Links up to 6 enemies in a hex-web", "Slows linked foes by 30% & echoes 65% dmg", "Linked deaths detonate all chained corpses"],
     baseDamage: 16,
     baseCooldown: 2.8,
@@ -142,13 +243,14 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "chains",
     evolveLevel: 5,
+    procCoeff: 0.65,
   }),
   Object.freeze({
     id: "mirror",
     name: "Phantom Mirrors",
     evolveName: "Hall of Reflections",
     shortHook: "Laser turrets that duplicate passing bolts.",
-    desc: "Conjures 2 ornate mirrors (8.0s) firing laser rays between them and duplicating passing player projectiles.",
+    desc: "Conjures 2 ornate mirrors (8.0s) firing laser rays between them and duplicating passing projectiles.",
     evolveBullets: ["Conjures 4 rotating prism mirrors", "Geometric crimson-gold laser cathedral", "Doubles refraction & duplication coverage"],
     baseDamage: 20,
     baseCooldown: 4.2,
@@ -159,13 +261,14 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "mirror",
     evolveLevel: 5,
+    procCoeff: 0.4,
   }),
   Object.freeze({
     id: "plague",
     name: "Plague Lantern",
     evolveName: "Blight Apothecary",
     shortHook: "Alchemical flasks spreading contagious Blight.",
-    desc: "Lobs emerald flasks over walls into miasma pools (3.5s) inflicting Blight; Blighted deaths spread fresh clouds.",
+    desc: "Lobs emerald flasks over walls into miasma pools (3.5s); Blighted deaths spread fresh clouds.",
     evolveBullets: ["Golden-emerald volatile inferno clouds", "Blighted deaths trigger toxic micro-explosions", "Cascading swarm contagion"],
     baseDamage: 19,
     baseCooldown: 2.1,
@@ -176,11 +279,84 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "plague",
     evolveLevel: 5,
+    procCoeff: 0.35,
+  }),
+  // --- 4 Brand-New v1.0 Weapons ---
+  Object.freeze({
+    id: "railgun",
+    name: "Witchfire Arquebus",
+    evolveName: "Judgment Cannon",
+    shortHook: "Piercing rail-shot through foes & haze.",
+    desc: "Locks a brief 0.22s crimson sightline on the strongest foe, then blasts an instant piercing rail-slug.",
+    evolveBullets: ["Blinding golden-crimson Judgment beam", "Pierces infinite foes & shatters shields", "Massive beam width & +15% Crit Chance"],
+    baseDamage: 48,
+    baseCooldown: 1.95,
+    baseRange: 720,
+    projectileCount: 1,
+    piercing: true,
+    type: "railgun",
+    evolveLevel: 5,
+    evolveBonusCrit: 0.15,
+    procCoeff: 1.0,
+  }),
+  Object.freeze({
+    id: "sawblade",
+    name: "Rusted Chakram",
+    evolveName: "Bloodmill Gyre",
+    shortHook: "Wall-bouncing buzzsaw that shreds armor.",
+    desc: "Launches a serrated sawblade bouncing up to 3× off walls and applying +15% vulnerability (3s).",
+    evolveBullets: ["Each wall bounce splits a fast mini-saw", "Bounces up to 5× off cover walls", "Shreds foe armor for +25% dmg taken"],
+    baseDamage: 24,
+    baseCooldown: 1.55,
+    baseRange: 640,
+    speed: 520,
+    bounces: 3,
+    projectileCount: 1,
+    piercing: true,
+    type: "sawblade",
+    evolveLevel: 5,
+    procCoeff: 0.75,
+  }),
+  Object.freeze({
+    id: "tome",
+    name: "Grimoire of Swarm",
+    evolveName: "Legion of Ash",
+    shortHook: "Homing salvo of explosive ink-skulls.",
+    desc: "Fires curving homing spectral skulls at elites and wounded foes that burst in dark splash rings.",
+    evolveBullets: ["Rapid salvo of crimson-gold crowned skulls", "+2 bonus skulls per cast", "Expanded splash detonation radius"],
+    baseDamage: 21,
+    baseCooldown: 1.45,
+    baseRange: 500,
+    speed: 400,
+    explodeRadius: 54,
+    projectileCount: 2,
+    piercing: false,
+    type: "tome",
+    evolveLevel: 5,
+    procCoeff: 0.7,
+  }),
+  Object.freeze({
+    id: "totem",
+    name: "Pyre Conduit",
+    evolveName: "Cathedral Spire",
+    shortHook: "Deploys linked lightning-flame spires.",
+    desc: "Plants glowing iron spires (10s, max 3) that zap nearby foes and stretch searing laser fences between pairs.",
+    evolveBullets: ["Up to 4 overcharged Cathedral Spires", "Pulsing shockwaves along connecting fences", "+30% beam thickness & zap cadence"],
+    baseDamage: 16,
+    baseCooldown: 3.4,
+    baseRange: 360,
+    duration: 10.0,
+    maxSpires: 3,
+    projectileCount: 1,
+    piercing: true,
+    type: "totem",
+    evolveLevel: 5,
+    procCoeff: 0.45,
   }),
 ]);
 
 // ---------------------------------------------------------------------------
-// 4 Brand-New Charms (Level-Up Passives -> Total 17 Charms in extended: true)
+// 8 Extended Charms (+ 13 Base = 21 Charms Total in extended: true)
 // ---------------------------------------------------------------------------
 export const EXT_CHARM_DEFS = Object.freeze([
   Object.freeze({
@@ -215,171 +391,271 @@ export const EXT_CHARM_DEFS = Object.freeze([
     description: "Increases Souls gained by +16% and extends XP & Soul pickup pull radius by +12% per rank.",
     effect: Object.freeze({ soulMult: 0.16, magnetMult: 0.12 }),
   }),
+  // --- 4 Brand-New v1.0 Charms ---
+  Object.freeze({
+    id: "proc_tome",
+    name: "Resonance Seal",
+    maxStack: 5,
+    shortHook: "+12% Relic proc chance & +15% proc damage.",
+    description: "Amplifies all on-hit Relic proc chances by +12% and Relic proc damage by +15% per rank.",
+    effect: Object.freeze({ procChanceMult: 0.12, procDmgMult: 0.15 }),
+  }),
+  Object.freeze({
+    id: "momentum",
+    name: "Gale Sigil",
+    maxStack: 5,
+    shortHook: "Moving builds up to +12% weapon damage.",
+    description: "Continuous movement charges momentum up to +12% weapon damage per rank (decays when still).",
+    effect: Object.freeze({ momentumDmg: 0.12 }),
+  }),
+  Object.freeze({
+    id: "greed",
+    name: "Tollkeeper's Coin",
+    maxStack: 4,
+    shortHook: "+10% Souls & -7% Chest / Market prices.",
+    description: "Grants +10% Souls gained and discounts all Arena Chests, Shrines, and Hollow Market prices by 7% per rank.",
+    effect: Object.freeze({ soulMult: 0.1, shopDiscount: 0.07 }),
+  }),
+  Object.freeze({
+    id: "overkill",
+    name: "Cinder Wake",
+    maxStack: 5,
+    shortHook: "22% of overkill dmg erupts in a 75px blast.",
+    description: "Excess killing-blow damage erupts as a crimson explosion (22% per rank in a 75px radius).",
+    effect: Object.freeze({ overkillPct: 0.22 }),
+  }),
 ]);
 
 // ---------------------------------------------------------------------------
-// 21 Balanced 3-Tier Relics (9 Common, 8 Rare, 4 Main Boss Exclusive Mythics)
-// Rebalanced Higher Hollow Market Prices: Common 95-125, Rare 185-235
+// 31 Infinite-Stackable Relics (14 Common, 11 Rare, 2 Cursed, 4 Boss Mythics)
+// Zero filler tags! Concise 1-line shortHook + explicit stack formula in tooltip.
 // ---------------------------------------------------------------------------
 export const RELIC_DEFS = Object.freeze([
-  // --- COMMON RELICS (95 - 125 Souls) ---
+  // --- COMMON RELICS (14) ---
   Object.freeze({
     id: "obsidian_buckler",
     name: "Obsidian Buckler",
     rarity: "common",
-    price: 120,
+    price: 95,
     shortHook: "Blocks 1 incoming hit every 22s.",
-    tags: ["22s CD", "DEFENSE"],
-    desc: "Generates a dark stone ward around the hunter that completely negates 1 incoming hit (22s recharge).",
+    stackNote: "Additional stacks shorten recharge hyperbolically.",
   }),
   Object.freeze({
     id: "vampire_fang",
     name: "Vampire Fang",
     rarity: "common",
-    price: 110,
+    price: 90,
     shortHook: "Every 14th kill restores +4 HP.",
-    tags: ["SUSTAIN", "ON-KILL"],
-    desc: "Every 14th enemy slain restores +4 HP with a crimson blood spark.",
+    stackNote: "Stacks lower kill threshold & add +2 HP healed.",
   }),
   Object.freeze({
     id: "gilded_lantern",
     name: "Gilded Lantern",
     rarity: "common",
-    price: 95,
+    price: 85,
     shortHook: "+25% Souls & +20% wider lantern radius.",
-    tags: ["ECONOMY", "VISION"],
-    desc: "+25% Souls gained from all sources and +20% wider dynamic lantern spotlight.",
+    stackNote: "Soft-linear Souls gain & √n lantern expansion.",
   }),
   Object.freeze({
     id: "iron_bulwark",
     name: "Iron Bulwark",
     rarity: "common",
-    price: 105,
+    price: 90,
     shortHook: "Near cover walls: +2 Armor & +15% haste.",
-    tags: ["COVER", "HASTE"],
-    desc: "Standing within 95px of any arena wall or pillar grants +2 Armor and +15% weapon attack speed.",
+    stackNote: "Soft-linear Armor & attack haste near walls.",
   }),
   Object.freeze({
     id: "ashen_hourglass",
     name: "Ashen Hourglass",
     rarity: "common",
-    price: 100,
+    price: 85,
     shortHook: "Altars channel 40% faster & last 25% longer.",
-    tags: ["ALTARS", "UTILITY"],
-    desc: "Buff Altars channel in 1.2s (40% faster) and all timed Altar blessings last 25% longer.",
+    stackNote: "Hyperbolic channel speed & soft-linear duration.",
   }),
   Object.freeze({
     id: "quicksilver_spur",
     name: "Quick-Silver Spur",
     rarity: "common",
-    price: 125,
-    shortHook: "-0.6s Dash cooldown & +20% dash range.",
-    tags: ["MOBILITY", "DASH"],
-    desc: "Reduces Shadowstep Dash cooldown by 0.6s and extends dash travel distance by +20%.",
+    price: 100,
+    shortHook: "-20% Dash cooldown & +15% dash distance.",
+    stackNote: "Hyperbolic Dash cooldown reduction & extra reach.",
   }),
   Object.freeze({
     id: "alchemist_coin",
     name: "Alchemist's Coin",
     rarity: "common",
-    price: 115,
-    shortHook: "Soul pickups stack +3% haste (up to +24%).",
-    tags: ["5s BUFF", "HASTE"],
-    desc: "Collecting Soul Shards grants a stacking +3% attack speed rush for 5s (max 8 stacks = +24%).",
+    price: 95,
+    shortHook: "Soul pickups stack +3% haste for 5s (up to 8×).",
+    stackNote: "Each stack adds +4 max haste stacks & deeper haste.",
   }),
   Object.freeze({
     id: "gargoyle_heart",
     name: "Gargoyle Heart",
     rarity: "common",
-    price: 110,
+    price: 90,
     shortHook: "Stand still 1s: +4 Armor & +22% Area.",
-    tags: ["STANCE", "COVER"],
-    desc: "Standing still for 1.0s encases you in stone runes granting +4 Armor and +22% Weapon Area until moving.",
+    stackNote: "Soft-linear Armor & √n Area while stationary.",
   }),
   Object.freeze({
     id: "gravedigger_shovel",
     name: "Gravedigger's Shovel",
     rarity: "common",
+    price: 90,
+    shortHook: "+1 extra Arena Chest per stage & +40% Chest Souls.",
+    stackNote: "Adds extra chests (up to +4) & more bonus Souls.",
+  }),
+  // --- 5 New Common RoR2 Relics ---
+  Object.freeze({
+    id: "wisp_lantern",
+    name: "Wisp Lantern",
+    rarity: "common",
     price: 105,
-    shortHook: "+1 extra Chest per stage & +40% Chest Souls.",
-    tags: ["CHESTS", "ECONOMY"],
-    desc: "Spawns +1 extra Dungeon Chest on every stage descended and boosts all Chest Soul payouts by +40%.",
+    shortHook: "Slain foes erupt in a 115% spectral flame blast.",
+    stackNote: "+45% blast dmg & √n radius per additional stack.",
+  }),
+  Object.freeze({
+    id: "lute_of_ruin",
+    name: "Lute of Ruin",
+    rarity: "common",
+    price: 110,
+    shortHook: "18% on-hit arcs chain-lightning to 2 nearby foes.",
+    stackNote: "Hyperbolic proc chance & +1 chain target per stack.",
+  }),
+  Object.freeze({
+    id: "crows_talons",
+    name: "Crow's Talons",
+    rarity: "common",
+    price: 95,
+    shortHook: "+35% damage against foes above 85% HP.",
+    stackNote: "+25% soft-linear opener damage per extra stack.",
+  }),
+  Object.freeze({
+    id: "barbed_halo",
+    name: "Barbed Halo",
+    rarity: "common",
+    price: 95,
+    shortHook: "Taking damage fires 5 piercing bone needles radially.",
+    stackNote: "+2 bone needles & +30% needle damage per stack.",
+  }),
+  Object.freeze({
+    id: "hunters_glass",
+    name: "Hunter's Glass",
+    rarity: "common",
+    price: 100,
+    shortHook: "+18% damage to Champions, Mini-Bosses & Bosses.",
+    stackNote: "+14% soft-linear boss damage per extra stack.",
   }),
 
-  // --- RARE RELICS (185 - 235 Souls) ---
+  // --- RARE RELICS (11) ---
   Object.freeze({
     id: "shatterglass_lens",
     name: "Shatterglass Lens",
     rarity: "rare",
-    price: 225,
+    price: 195,
     shortHook: "Crits deal +35% dmg & splash 30% in 65px.",
-    tags: ["0.25s ICD", "CRIT"],
-    desc: "Critical hits deal +35% bonus damage and shatter for 30% splash damage in a 65px glass burst.",
+    stackNote: "+15% splash & soft-linear crit power (0.25s ICD).",
   }),
   Object.freeze({
     id: "frostbite_signet",
     name: "Frostbite Signet",
     rarity: "rare",
-    price: 195,
+    price: 175,
     shortHook: "+25% damage against slowed or stunned foes.",
-    tags: ["SYNERGY", "CONTROL"],
-    desc: "Enemies affected by slow, freeze, or stun take +25% increased damage from all sources.",
+    stackNote: "+25% soft-linear bonus per stack vs chilled/stunned.",
   }),
   Object.freeze({
     id: "shadow_decoy_bell",
     name: "Shadow Decoy Bell",
     rarity: "rare",
-    price: 205,
-    shortHook: "Dash leaves exploding decoy (2.5s).",
-    tags: ["8s ICD", "DASH"],
-    desc: "Shadowstep Dash leaves behind a flickering spectral decoy (2.5s) that detonates when enemies touch it.",
+    price: 180,
+    shortHook: "Dash leaves exploding decoy (2.5s, 8s ICD).",
+    stackNote: "Shorter ICD & +45% blast damage per stack.",
   }),
   Object.freeze({
     id: "blood_pact_chalice",
     name: "Blood Pact Chalice",
     rarity: "rare",
-    price: 230,
+    price: 190,
     shortHook: "+22% weapon damage, -15% Max HP.",
-    tags: ["POWER", "RISK"],
-    desc: "High-risk blood pact: permanently increases all weapon damage by +22%, at the cost of -15% Max HP.",
+    stackNote: "Soft-linear damage boost; compounds -15% Max HP.",
   }),
   Object.freeze({
     id: "soul_prism",
     name: "Soul Prism",
     rarity: "rare",
-    price: 185,
+    price: 170,
     shortHook: "Every 6th XP gem gives +1 ✦ & homing spark.",
-    tags: ["0.4s ICD", "ECONOMY"],
-    desc: "Every 6th XP crystal collected grants +1 Soul and fires a homing arcane spark at the nearest foe.",
+    stackNote: "Fewer XP gems needed & +45% spark dmg per stack.",
   }),
   Object.freeze({
     id: "mirror_cloak",
     name: "Mirror Cloak",
     rarity: "rare",
-    price: 215,
-    shortHook: "Perfect Dodge fires 320% counter-lance.",
-    tags: ["2s ICD", "COUNTER"],
-    desc: "Triggering a Shadowstep Perfect Dodge fires a piercing 320%-damage spectral counter-lance straight back.",
+    price: 190,
+    shortHook: "Perfect Dodge fires 320% spectral counter-lance.",
+    stackNote: "Faster ICD & +140% counter-lance dmg per stack.",
   }),
   Object.freeze({
     id: "bloodied_metronome",
     name: "Bloodied Metronome",
     rarity: "rare",
-    price: 210,
+    price: 185,
     shortHook: "Every 4s beat window: +35% Crit Damage.",
-    tags: ["4s BEAT", "CRIT"],
-    desc: "Pulses crimson every 4.0s; all hits landing during the 1.0s beat window deal +35% bonus Crit Damage.",
+    stackNote: "Soft-linear crit & hit surge during 1.0s beat.",
   }),
   Object.freeze({
     id: "cursed_dice",
     name: "Cursed Dice",
     rarity: "rare",
-    price: 235,
-    shortHook: "+10% Crit & +1 Free Level-Up Reroll [R].",
-    tags: ["CRIT", "REROLL"],
-    desc: "Grants +10% Crit Chance and unlocks 1 Free Blessing Reroll [R] on every Level-Up screen.",
+    price: 205,
+    shortHook: "+11% Crit & +1 Free Level-Up Reroll [R].",
+    stackNote: "Hyperbolic Crit Chance & +1 Reroll per stack.",
+  }),
+  // --- 3 New Rare RoR2 Relics ---
+  Object.freeze({
+    id: "atg_bone_pod",
+    name: "AtG Bone-Pod",
+    rarity: "rare",
+    price: 215,
+    shortHook: "10% on-hit fires a homing missile for 240% dmg.",
+    stackNote: "Hyperbolic chance & +120% missile damage per stack.",
+  }),
+  Object.freeze({
+    id: "executioners_bell",
+    name: "Executioner's Bell",
+    rarity: "rare",
+    price: 210,
+    shortHook: "Instantly executes non-boss foes below 12% HP.",
+    stackNote: "Hyperbolic execute threshold (asymptote 28% HP).",
+  }),
+  Object.freeze({
+    id: "ember_signet",
+    name: "Ember Signet",
+    rarity: "rare",
+    price: 200,
+    shortHook: "Heavy hits (>=180% dmg) summon a roaring fire vortex.",
+    stackNote: "+65% vortex dmg & faster ICD per stack (8s base).",
   }),
 
-  // --- MAIN BOSS EXCLUSIVE MYTHIC RELICS (NEVER sold in Shop, NEVER in regular chests!) ---
+  // --- CURSED / LUNAR RELICS (2 — Sold ONLY on Cursed Offering pedestal or rare Shrine of Chance!) ---
+  Object.freeze({
+    id: "obsidian_glass",
+    name: "Shaped Obsidian Glass",
+    rarity: "cursed",
+    price: 165,
+    shortHook: "+100% Weapon Damage, but cuts Max HP in HALF.",
+    stackNote: "+100% dmg per stack; Max HP × 0.5^n.",
+  }),
+  Object.freeze({
+    id: "gamblers_pact",
+    name: "Pact of the Gambler",
+    rarity: "cursed",
+    price: 150,
+    shortHook: "-25% Chest & Market prices; +20% foe aggression.",
+    stackNote: "Hyperbolic price discount; +20% foe speed/spawns.",
+  }),
+
+  // --- MAIN BOSS EXCLUSIVE MYTHIC RELICS (4 — Main Boss Vault drops ONLY, stackable in Endless!) ---
   Object.freeze({
     id: "pale_scythe",
     name: "Pale Scythe of the Reaper",
@@ -388,8 +664,7 @@ export const RELIC_DEFS = Object.freeze([
     bossSource: "The Reaper (Whisperwood)",
     price: 0,
     shortHook: "Every 8th attack: 140% harvest wave & +12% Crit.",
-    tags: ["MYTHIC", "REAPER"],
-    desc: "Every 8th weapon attack unleashes a wide spectral harvest crescent (140% scaled dmg) + permanent +12% Crit Chance.",
+    stackNote: "Fewer attacks per wave, +45% wave dmg & hyperbolic Crit.",
   }),
   Object.freeze({
     id: "ash_crown",
@@ -398,9 +673,8 @@ export const RELIC_DEFS = Object.freeze([
     bossId: "necromancer",
     bossSource: "The Necromancer (Bone Crypt)",
     price: 0,
-    shortHook: "Kills have 14% chance to raise hunting wisps.",
-    tags: ["MYTHIC", "NECROMANCER"],
-    desc: "Slaying foes has a 14% chance to raise a loyal spectral wisp (4.5s, max 4, 0.5s ICD) that hunts and explodes.",
+    shortHook: "14% on-kill chance to raise hunting spectral wisps.",
+    stackNote: "Hyperbolic raise chance & +2 max active wisps per stack.",
   }),
   Object.freeze({
     id: "void_heart",
@@ -410,8 +684,7 @@ export const RELIC_DEFS = Object.freeze([
     bossSource: "Void Lord (Frost Tundra)",
     price: 0,
     shortHook: "11s gravity well pull & permanent +18% Area.",
-    tags: ["MYTHIC", "VOID LORD"],
-    desc: "Every 11s pulses a dark gravity well pulling nearby foes inward, slowing 40% with void damage + permanent +18% Area.",
+    stackNote: "Faster gravity pulse & √n Area scaling per stack.",
   }),
   Object.freeze({
     id: "chrono_pendulum",
@@ -421,8 +694,7 @@ export const RELIC_DEFS = Object.freeze([
     bossSource: "Chrono Lich (Endless Descent)",
     price: 0,
     shortHook: "Fatal hit triggers Temporal Rewind & -12% CD.",
-    tags: ["MYTHIC", "CHRONO LICH"],
-    desc: "Fatal damage once per stage triggers Temporal Rewind (50% HP, 3s freeze) + permanent -12% weapon cooldowns.",
+    stackNote: "+1 Rewind per stage & hyperbolic cooldown reduction.",
   }),
 ]);
 
@@ -434,6 +706,166 @@ export const BOSS_MYTHIC_BY_BOSS = Object.freeze({
   ice_queen: "void_heart",
   chrono_lich: "chrono_pendulum",
 });
+
+// Exact current stacked math & next-stack preview for tooltips & chest reveals
+export function getRelicStackSummary(id, count = 1) {
+  const n = Math.max(1, count || 1);
+  const nxt = n + 1;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  switch (id) {
+    case "obsidian_buckler": {
+      const cd = (k) => (22 / (1 + 0.35 * (k - 1))).toFixed(1);
+      return { current: `Blocks 1 hit every ${cd(n)}s`, next: `Next stack (×${nxt}): ${cd(nxt)}s recharge` };
+    }
+    case "vampire_fang": {
+      const req = (k) => Math.max(4, Math.round(14 / (1 + 0.3 * (k - 1))));
+      const heal = (k) => 4 + (k - 1) * 2;
+      return { current: `Every ${req(n)} kills: +${heal(n)} HP`, next: `Next stack (×${nxt}): Every ${req(nxt)} kills (+${heal(nxt)} HP)` };
+    }
+    case "gilded_lantern": {
+      const s = (k) => pct(softLinear(k, 0.25));
+      const r = (k) => pct(sqrtScale(k, 0.2) - 1);
+      return { current: `+${s(n)} Souls · +${r(n)} Lantern`, next: `Next stack (×${nxt}): +${s(nxt)} Souls · +${r(nxt)} Lantern` };
+    }
+    case "iron_bulwark": {
+      const arm = (k) => Math.round(softLinear(k, 2));
+      const h = (k) => pct(softLinear(k, 0.15));
+      return { current: `Near cover: +${arm(n)} Armor · +${h(n)} Haste`, next: `Next stack (×${nxt}): +${arm(nxt)} Armor · +${h(nxt)} Haste` };
+    }
+    case "ashen_hourglass": {
+      const ch = (k) => (2.0 / (1 + 0.65 * k)).toFixed(2);
+      const dur = (k) => pct(softLinear(k, 0.25));
+      return { current: `Channel ${ch(n)}s · +${dur(n)} Altar duration`, next: `Next stack (×${nxt}): ${ch(nxt)}s · +${dur(nxt)} duration` };
+    }
+    case "quicksilver_spur": {
+      const cd = (k) => pct(hyperbolic(k, 0.25));
+      const d = (k) => pct(softLinear(k, 0.15));
+      return { current: `-${cd(n)} Dash CD · +${d(n)} Dash reach`, next: `Next stack (×${nxt}): -${cd(nxt)} CD · +${d(nxt)} reach` };
+    }
+    case "alchemist_coin": {
+      const cap = (k) => 8 + (k - 1) * 4;
+      return { current: `Up to ${cap(n)} stacks (+${pct(hyperbolic(cap(n), 0.045))} max haste)`, next: `Next stack (×${nxt}): up to ${cap(nxt)} stacks` };
+    }
+    case "gargoyle_heart": {
+      const arm = (k) => Math.round(softLinear(k, 4));
+      const area = (k) => pct(sqrtScale(k, 0.22) - 1);
+      return { current: `Stationary: +${arm(n)} Armor · +${area(n)} Area`, next: `Next stack (×${nxt}): +${arm(nxt)} Armor · +${area(nxt)} Area` };
+    }
+    case "gravedigger_shovel": {
+      const ex = (k) => Math.min(4, k);
+      const bonus = (k) => pct(softLinear(k, 0.4));
+      return { current: `+${ex(n)} Chest/stage · +${bonus(n)} Chest Souls`, next: `Next stack (×${nxt}): +${ex(nxt)} Chest · +${bonus(nxt)} Souls` };
+    }
+    case "wisp_lantern": {
+      const d = (k) => Math.round((1.15 + 0.45 * (k - 1)) * 100);
+      const r = (k) => Math.round(76 * sqrtScale(k, 0.24));
+      return { current: `On-kill blast: ${d(n)}% dmg (${r(n)}px)`, next: `Next stack (×${nxt}): ${d(nxt)}% dmg (${r(nxt)}px)` };
+    }
+    case "lute_of_ruin": {
+      const p = (k) => pct(hyperbolic(k, 0.22));
+      const tg = (k) => 2 + (k - 1);
+      return { current: `${p(n)} proc → arcs to ${tg(n)} foes`, next: `Next stack (×${nxt}): ${p(nxt)} proc → ${tg(nxt)} foes` };
+    }
+    case "crows_talons": {
+      const d = (k) => pct(0.35 + softLinear(k - 1, 0.25));
+      return { current: `+${d(n)} dmg vs >85% HP foes`, next: `Next stack (×${nxt}): +${d(nxt)} opener dmg` };
+    }
+    case "barbed_halo": {
+      const cnt = (k) => 5 + (k - 1) * 2;
+      const mul = (k) => Math.round((1 + 0.3 * (k - 1)) * 100);
+      return { current: `On hit: ${cnt(n)} needles (${mul(n)}% power)`, next: `Next stack (×${nxt}): ${cnt(nxt)} needles (${mul(nxt)}%)` };
+    }
+    case "hunters_glass": {
+      const d = (k) => pct(0.18 + softLinear(k - 1, 0.14));
+      return { current: `+${d(n)} dmg vs Champions & Bosses`, next: `Next stack (×${nxt}): +${d(nxt)} boss dmg` };
+    }
+    case "shatterglass_lens": {
+      const c = (k) => pct(softLinear(k, 0.35));
+      const sp = (k) => Math.round((0.3 + 0.15 * (k - 1)) * 100);
+      return { current: `+${c(n)} Crit dmg · ${sp(n)}% splash`, next: `Next stack (×${nxt}): +${c(nxt)} Crit · ${sp(nxt)}% splash` };
+    }
+    case "frostbite_signet": {
+      const d = (k) => pct(softLinear(k, 0.25));
+      return { current: `+${d(n)} dmg vs chilled/stunned`, next: `Next stack (×${nxt}): +${d(nxt)} dmg` };
+    }
+    case "shadow_decoy_bell": {
+      const cd = (k) => (8 / (1 + 0.35 * (k - 1))).toFixed(1);
+      const pw = (k) => Math.round((1 + softLinear(k - 1, 0.45)) * 100);
+      return { current: `Decoy blast ${pw(n)}% (${cd(n)}s ICD)`, next: `Next stack (×${nxt}): ${pw(nxt)}% (${cd(nxt)}s ICD)` };
+    }
+    case "blood_pact_chalice": {
+      const d = (k) => pct(softLinear(k, 0.22));
+      const hp = (k) => pct(1 - Math.pow(0.85, k));
+      return { current: `+${d(n)} Weapon DMG · -${hp(n)} Max HP`, next: `Next stack (×${nxt}): +${d(nxt)} DMG · -${hp(nxt)} HP` };
+    }
+    case "soul_prism": {
+      const req = (k) => Math.max(2, 7 - k);
+      const pw = (k) => Math.round((1 + 0.45 * (k - 1)) * 100);
+      return { current: `Every ${req(n)} XP gems: +1 ✦ & ${pw(n)}% spark`, next: `Next stack (×${nxt}): Every ${req(nxt)} gems (${pw(nxt)}%)` };
+    }
+    case "mirror_cloak": {
+      const pw = (k) => Math.round((3.2 + 1.4 * (k - 1)) * 100);
+      const cd = (k) => (2.0 / (1 + 0.35 * (k - 1))).toFixed(1);
+      return { current: `Counter-lance ${pw(n)}% (${cd(n)}s ICD)`, next: `Next stack (×${nxt}): ${pw(nxt)}% (${cd(nxt)}s ICD)` };
+    }
+    case "bloodied_metronome": {
+      const c = (k) => pct(softLinear(k, 0.35));
+      return { current: `4s beat window: +${c(n)} Crit dmg`, next: `Next stack (×${nxt}): +${c(nxt)} beat Crit dmg` };
+    }
+    case "cursed_dice": {
+      const cr = (k) => pct(hyperbolic(k, 0.12));
+      return { current: `+${cr(n)} Crit · +${n} Reroll${n > 1 ? "s" : ""}`, next: `Next stack (×${nxt}): +${cr(nxt)} Crit · +${nxt} Rerolls` };
+    }
+    case "atg_bone_pod": {
+      const ch = (k) => pct(hyperbolic(k, 0.11));
+      const d = (k) => Math.round((2.4 + 1.2 * (k - 1)) * 100);
+      return { current: `${ch(n)} proc → ${d(n)}% homing missile`, next: `Next stack (×${nxt}): ${ch(nxt)} proc → ${d(nxt)}% dmg` };
+    }
+    case "executioners_bell": {
+      const th = (k) => (28 * hyperbolic(k, 0.75)).toFixed(1);
+      return { current: `Executes non-boss foes < ${th(n)}% HP`, next: `Next stack (×${nxt}): < ${th(nxt)}% HP (cap 28%)` };
+    }
+    case "ember_signet": {
+      const d = (k) => Math.round((1 + 0.65 * (k - 1)) * 100);
+      const cd = (k) => (8 / (1 + 0.25 * (k - 1))).toFixed(1);
+      return { current: `Fire vortex ${d(n)}% power (${cd(n)}s ICD)`, next: `Next stack (×${nxt}): ${d(nxt)}% (${cd(nxt)}s ICD)` };
+    }
+    case "obsidian_glass": {
+      const d = (k) => `${k * 100}%`;
+      const hp = (k) => `${Math.max(1, Math.round(Math.pow(0.5, k) * 100))}%`;
+      return { current: `+${d(n)} Weapon DMG · Max HP reduced to ${hp(n)}`, next: `Next stack (×${nxt}): +${d(nxt)} DMG · Max HP ${hp(nxt)}` };
+    }
+    case "gamblers_pact": {
+      const disc = (k) => pct(0.55 * hyperbolic(k, 0.85));
+      const agg = (k) => `${k * 20}%`;
+      return { current: `-${disc(n)} Shop/Chest prices · +${agg(n)} foe aggression`, next: `Next stack (×${nxt}): -${disc(nxt)} prices · +${agg(nxt)} aggression` };
+    }
+    case "pale_scythe": {
+      const req = (k) => Math.max(4, 9 - k);
+      const pw = (k) => Math.round((1.4 + 0.45 * (k - 1)) * 100);
+      const cr = (k) => pct(hyperbolic(k, 0.14));
+      return { current: `Every ${req(n)}th atk: ${pw(n)}% wave · +${cr(n)} Crit`, next: `Next stack (×${nxt}): ${req(nxt)}th atk · ${pw(nxt)}% · +${cr(nxt)} Crit` };
+    }
+    case "ash_crown": {
+      const ch = (k) => pct(hyperbolic(k, 0.16));
+      const max = (k) => 4 + (k - 1) * 2;
+      return { current: `${ch(n)} wisp on kill (max ${max(n)})`, next: `Next stack (×${nxt}): ${ch(nxt)} chance (max ${max(nxt)})` };
+    }
+    case "void_heart": {
+      const cd = (k) => (11 / (1 + 0.25 * (k - 1))).toFixed(1);
+      const ar = (k) => pct(sqrtScale(k, 0.18) - 1);
+      return { current: `Gravity pulse ${cd(n)}s · +${ar(n)} Area`, next: `Next stack (×${nxt}): ${cd(nxt)}s pulse · +${ar(nxt)} Area` };
+    }
+    case "chrono_pendulum": {
+      const cd = (k) => pct(0.45 * hyperbolic(k, 0.36));
+      return { current: `${n} Rewind${n > 1 ? "s" : ""}/stage · -${cd(n)} Cooldowns`, next: `Next stack (×${nxt}): ${nxt} Rewinds · -${cd(nxt)} CD` };
+    }
+    default: {
+      const r = RELIC_BY_ID[id];
+      return { current: r?.shortHook || "", next: r?.stackNote || "" };
+    }
+  }
+}
 
 // Concise weapon short hooks + evolution bullets for the base 11 weapons (for hover-expand cards)
 export const BASE_WEAPON_UI_META = Object.freeze({
@@ -483,7 +915,7 @@ export const BASE_WEAPON_UI_META = Object.freeze({
   }),
 });
 
-// Exact Next-Level Stat-Diff Engine (Phase 1)
+// Exact Next-Level Stat-Diff Engine (Zero duplicate prose; hover reveals evolution/details)
 export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, gothicWeapons, gothicPassives) {
   const isWeapon = choice.type === "weapon";
   if (isWeapon) {
@@ -495,9 +927,9 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
     const nextLv = curLv + 1;
     const isEvolve = Boolean(def?.evolveLevel && nextLv === def.evolveLevel && !choice.maxed);
     const shortHook = def?.shortHook || baseUi?.shortHook || meta?.desc || "";
-    const fullDesc = def?.desc || meta?.desc || "";
     const evolveBullets = def?.evolveBullets || baseUi?.evolveBullets || [];
     const evolveName = meta?.evolveName || def?.evolveName || null;
+    const procCoeff = getWeaponProcCoeff(choice.id);
 
     const dmgAt = (lv) => Math.round(def.baseDamage * (1 + (lv - 1) * 0.2));
     const cdAt = (lv) => {
@@ -525,6 +957,9 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
       if (def.id === "chains") return lv >= 5 ? 6 : 3 + Math.floor((lv - 1) / 2);
       if (def.id === "mirror") return lv >= 5 ? 4 : 2;
       if (def.id === "lightning") return lv >= 5 ? 3 : 1;
+      if (def.id === "sawblade") return 1 + Math.floor((lv - 1) / 2);
+      if (def.id === "tome") return (lv >= 5 ? 4 : 2) + Math.floor((lv - 1) / 2);
+      if (def.id === "totem") return lv >= 5 ? 4 : 3;
       return 1;
     };
 
@@ -534,10 +969,7 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
       if (def.type !== "orbit" && def.type !== "familiar") {
         chips.push({ label: `CD ${cdAt(1).toFixed(2)}s`, tone: "base" });
       }
-      if (def.piercing) chips.push({ label: "PIERCING", tone: "teal" });
-      else if (def.id === "crossbow") chips.push({ label: "2× BOUNCE", tone: "teal" });
-      else if (def.id === "guillotine") chips.push({ label: "+60% EXEC", tone: "gold" });
-      else chips.push({ label: `RNG ${rangeAt(1)}`, tone: "base" });
+      chips.push({ label: `PROC ${procCoeff.toFixed(2)}×`, tone: "teal" });
     } else if (!choice.maxed) {
       const d0 = dmgAt(curLv), d1 = dmgAt(nextLv);
       if (d1 !== d0) chips.push({ label: `DMG ${d0} → ${d1}`, tone: "up" });
@@ -550,26 +982,27 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
 
       const p0 = projAt(curLv), p1 = projAt(nextLv);
       if (p1 > p0) {
-        const noun = def.id === "orbit" ? "SHARDS" : def.id === "chains" ? "LINKS" : def.id === "familiar" ? "RAVENS" : def.id === "mirror" ? "MIRRORS" : "PROJ";
+        const noun = def.id === "orbit" ? "SHARDS" : def.id === "chains" ? "LINKS" : def.id === "familiar" ? "RAVENS" : def.id === "mirror" ? "MIRRORS" : def.id === "totem" ? "SPIRES" : "PROJ";
         chips.push({ label: `${noun} ${p0} → ${p1} (+${p1 - p0})`, tone: "highlight" });
       }
       if (def.id === "lightning" && nextLv === 3) {
         chips.push({ label: "CHAINS 0 → 3", tone: "highlight" });
       }
-      if (def.id === "crossbow" && isEvolve) {
-        chips.push({ label: "BOUNCES 2 → 4", tone: "highlight" });
+      if ((def.id === "crossbow" || def.id === "sawblade") && isEvolve) {
+        chips.push({ label: def.id === "crossbow" ? "BOUNCES 2 → 4" : "BOUNCES 3 → 5", tone: "highlight" });
       }
     }
 
     return {
       shortHook,
-      fullDesc,
+      hoverDetail: evolveName ? `Proc Coeff ${procCoeff.toFixed(2)}× · Evolves at Lv.5 → ${evolveName}` : `Proc Coeff ${procCoeff.toFixed(2)}×`,
       chips,
       isEvolve,
       evolveName,
       evolveBullets,
       curLv,
       nextLv,
+      procCoeff,
     };
   }
 
@@ -614,10 +1047,19 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
   if (eff.executeDmg) linPctDiff("EXEC DMG", eff.executeDmg);
   if (eff.dashCdMult) linPctDiff("DASH CD", eff.dashCdMult);
   if (eff.soulMult) linPctDiff("SOULS", eff.soulMult);
+  if (eff.procChanceMult) linPctDiff("PROC %", eff.procChanceMult);
+  if (eff.procDmgMult) linPctDiff("PROC DMG", eff.procDmgMult);
+  if (eff.momentumDmg) linPctDiff("MOMENTUM", eff.momentumDmg);
+  if (eff.shopDiscount) {
+    const a = Math.round((1 - Math.pow(1 - eff.shopDiscount, curLv)) * 100);
+    const b = Math.round((1 - Math.pow(1 - eff.shopDiscount, nextLv)) * 100);
+    chips.push({ label: `PRICES -${a}% → -${b}%`, tone: "up" });
+  }
+  if (eff.overkillPct) linPctDiff("OVERKILL", eff.overkillPct);
 
   return {
     shortHook: def?.shortHook || meta?.desc || "",
-    fullDesc: def?.description || meta?.desc || "",
+    hoverDetail: `Max Rank ${def?.maxStack || 5}`,
     chips,
     isEvolve: false,
     evolveName: null,
@@ -634,34 +1076,34 @@ export const MINIBOSS_DEFS = Object.freeze({
   briar_warden: Object.freeze({
     id: "briar_warden", name: "Briar Warden", stage: "forest", wave: 5,
     hp: 680, speed: 88, damage: 24, exp: 160, size: 34, miniboss: true,
-    ability: "briar_lunge", soulsMin: 45, soulsMax: 58, rarityDrop: "common", color: "#5EEAD4",
+    ability: "briar_lunge", soulsMin: 35, soulsMax: 42, rarityDrop: "common", color: "#5EEAD4",
   }),
   bone_colossus: Object.freeze({
     id: "bone_colossus", name: "Bone Colossus", stage: "crypt", wave: 5,
     hp: 740, speed: 68, damage: 26, exp: 170, size: 36, miniboss: true,
     shielded: true, shieldHp: 220, damageReduction: 0.45,
-    ability: "bone_slam", soulsMin: 48, soulsMax: 60, rarityDrop: "common", color: "#F2EAD8",
+    ability: "bone_slam", soulsMin: 35, soulsMax: 42, rarityDrop: "common", color: "#F2EAD8",
   }),
   rime_stalker: Object.freeze({
     id: "rime_stalker", name: "Rime Stalker", stage: "tundra", wave: 5,
     hp: 710, speed: 122, damage: 25, exp: 175, size: 32, miniboss: true,
-    ability: "rime_dash", soulsMin: 48, soulsMax: 62, rarityDrop: "common", color: "#9AE6FF",
+    ability: "rime_dash", soulsMin: 35, soulsMax: 42, rarityDrop: "common", color: "#9AE6FF",
   }),
   blood_inquisitor: Object.freeze({
     id: "blood_inquisitor", name: "Blood Inquisitor", stage: "forest", wave: 8,
     hp: 1180, speed: 84, damage: 30, exp: 260, size: 34, miniboss: true,
-    ability: "blood_spiral", soulsMin: 55, soulsMax: 65, rarityDrop: "rare", color: "#E03E4F",
+    ability: "blood_spiral", soulsMin: 40, soulsMax: 45, rarityDrop: "rare", color: "#E03E4F",
   }),
   cinder_archon: Object.freeze({
     id: "cinder_archon", name: "Cinder Archon", stage: "crypt", wave: 8,
     hp: 1240, speed: 78, damage: 32, exp: 270, size: 36, miniboss: true, ghost: true,
-    ability: "cinder_mortar", soulsMin: 55, soulsMax: 65, rarityDrop: "rare", color: "#FF7A3D",
+    ability: "cinder_mortar", soulsMin: 40, soulsMax: 45, rarityDrop: "rare", color: "#FF7A3D",
   }),
   glacial_juggernaut: Object.freeze({
     id: "glacial_juggernaut", name: "Glacial Juggernaut", stage: "tundra", wave: 8,
     hp: 1420, speed: 62, damage: 34, exp: 280, size: 38, miniboss: true,
     shielded: true, shieldHp: 340, damageReduction: 0.5,
-    ability: "glacial_wave", soulsMin: 55, soulsMax: 65, rarityDrop: "rare", color: "#38BDF8",
+    ability: "glacial_wave", soulsMin: 40, soulsMax: 45, rarityDrop: "rare", color: "#38BDF8",
   }),
 });
 
@@ -692,8 +1134,8 @@ export const EXT_WAVE_DEFS = Object.freeze([
 
 export const PEDDLER_QUIPS = Object.freeze([
   "Souls weigh heavy in the dark... lighten your pockets, hunter.",
-  "My finest wares—none forged by the Lords above.",
+  "Stack enough relics and even the Eclipse begins to sweat.",
+  "Touch the Cursed Offering only if you welcome a sharper edge.",
   "Every wall casts a shadow; every shadow hides a bargain.",
-  "Quality costs dearly this deep in the night.",
   "Mythic relics? Ha! Those must be pried from dead Sovereigns.",
 ]);

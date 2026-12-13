@@ -84,10 +84,13 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 #xpFill {
   height: 100%;
-  width: 0%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
   background: linear-gradient(90deg, #27B5A5 0%, var(--teal) 100%);
   box-shadow: 0 0 10px rgba(94, 234, 212, 0.55);
-  transition: width 70ms linear, filter 120ms ease;
+  transition: transform 70ms linear, filter 120ms ease;
 }
 
 #xpFill.pulse {
@@ -166,8 +169,11 @@ body[data-mode="cutscene"] #btnTouchDash {
 .hp-bar-fill {
   height: 100%;
   width: 100%;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
   background: linear-gradient(180deg, #EF4B5C 0%, var(--crimson) 55%, var(--crimson-dark) 100%);
-  transition: width 90ms linear;
+  transition: transform 90ms linear;
 }
 
 .hp-text {
@@ -209,7 +215,10 @@ body[data-mode="cutscene"] #btnTouchDash {
 
 .frost-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
   background: linear-gradient(90deg, #5EEAD4, #9AE6FF);
 }
 
@@ -456,8 +465,11 @@ body[data-mode="cutscene"] #btnTouchDash {
 .boss-bar-fill {
   height: 100%;
   width: 100%;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
   background: linear-gradient(90deg, var(--crimson-dark), var(--crimson), #FF6B78);
-  transition: width 90ms linear;
+  transition: transform 90ms linear;
 }
 
 /* Top-Right: Minimal Subtle Icon Buttons (Pause, Music, Mute) */
@@ -522,26 +534,26 @@ body[data-mode="cutscene"] #btnTouchDash {
   color: var(--muted);
 }
 
-/* Right-Side Devil May Cry Gothic Style Rank Crest (D -> SSS) */
+/* Right-Side Devil May Cry Gothic Style Rank Crest — 100% Borderless, No Container Box or Stat Pills */
 .style-hud {
   --rank-color: #8E9AAB;
   position: absolute;
   top: 72px;
-  right: 18px;
-  width: 138px;
-  padding: 9px 10px 8px;
-  background: rgba(13, 17, 24, 0.86);
-  border: 1px solid rgba(242, 234, 216, 0.22);
-  outline: 1px solid rgba(40, 51, 69, 0.7);
-  outline-offset: -4px;
+  right: 22px;
+  width: 112px;
+  padding: 2px;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   text-align: center;
   opacity: 0;
   transform: translateX(16px);
-  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
@@ -553,13 +565,11 @@ body[data-mode="cutscene"] #btnTouchDash {
 .style-hud[data-rank="S"],
 .style-hud[data-rank="SS"],
 .style-hud[data-rank="SSS"] {
-  border-color: var(--rank-color);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--rank-color) 38%, transparent);
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--rank-color) 55%, transparent));
 }
 
 .style-hud[data-rank="SSS"] {
-  background: radial-gradient(circle at 50% 34%, rgba(255, 51, 85, 0.22) 0%, rgba(13, 17, 24, 0.92) 72%);
-  box-shadow: 0 0 28px rgba(255, 209, 102, 0.48), 0 0 16px rgba(255, 51, 85, 0.45);
+  filter: drop-shadow(0 0 16px rgba(255, 209, 102, 0.7)) drop-shadow(0 0 8px rgba(255, 51, 85, 0.55));
 }
 
 .style-crest-box {
@@ -2498,10 +2508,35 @@ body[data-mode="cutscene"] #btnTouchDash {
   color: var(--teal);
 }
 
+.shop-pedestals-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1.15fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.shop-standard-col,
+.shop-cursed-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cursed-label {
+  color: #93C5FD !important;
+  text-shadow: 0 0 8px rgba(147, 197, 253, 0.4);
+}
+
+.shop-cursed-slot {
+  display: flex;
+  flex: 1;
+}
+
 .shop-relic-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 9px;
+  flex: 1;
 }
 
 .shop-relic-card {
@@ -2510,16 +2545,138 @@ body[data-mode="cutscene"] #btnTouchDash {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 7px;
-  padding: 12px 10px 10px;
+  gap: 6px;
+  padding: 11px 9px 9px;
   background: #0D1118;
   border: 1px solid var(--border-subtle);
   color: var(--bone);
   cursor: pointer;
+  width: 100%;
   transition: transform 100ms ease, border-color 120ms ease, background-color 120ms ease;
 }
 
 .shop-relic-card.rare { border-color: rgba(168, 85, 247, 0.65); }
+.shop-relic-card.cursed {
+  border-color: rgba(147, 197, 253, 0.72);
+  background: linear-gradient(180deg, rgba(24, 34, 58, 0.95) 0%, rgba(28, 14, 32, 0.95) 100%);
+  box-shadow: inset 0 0 18px rgba(96, 165, 250, 0.16);
+}
+.shop-relic-card.cursed:hover:not(:disabled) {
+  border-color: #E03E4F;
+  box-shadow: 0 0 16px rgba(147, 197, 253, 0.32);
+}
+
+.shop-owned-badge {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--teal);
+}
+
+/* RoR2 Bottom-Left Infinite Stackable Relic Ribbon */
+.relic-tray {
+  position: absolute;
+  left: 18px;
+  bottom: 16px;
+  max-width: calc(100vw - 220px);
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: auto;
+  z-index: 16;
+}
+
+.relic-tray .item-slot.relic-slot {
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  background: rgba(13, 17, 24, 0.88);
+  border: 1px solid rgba(242, 234, 216, 0.42);
+}
+
+.relic-tray .item-slot.relic-slot img {
+  width: 22px;
+  height: 22px;
+}
+
+.relic-tray .item-slot.relic-slot.rare { border-color: #C056FF; }
+.relic-tray .item-slot.relic-slot.cursed {
+  border-color: #93C5FD;
+  box-shadow: 0 0 8px rgba(147, 197, 253, 0.35);
+}
+.relic-tray .item-slot.relic-slot.mythic {
+  border-color: #F5C451;
+  box-shadow: 0 0 9px rgba(245, 196, 81, 0.42);
+}
+
+.relic-stack-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 0 3px;
+  background: #090C12;
+  border: 1px solid rgba(242, 234, 216, 0.4);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  line-height: 11px;
+  color: var(--bone);
+}
+
+/* Continuous Night Escalation Tier Label (borderless below timer) */
+.night-tier {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: #9AA7B8;
+  text-shadow: 0 1px 4px #090C12;
+  margin-top: -2px;
+  margin-bottom: 2px;
+}
+
+/* Mobile Touch Interact Button (shown near paid RoR2 interactables) */
+#btnTouchInteract {
+  position: fixed;
+  right: 112px;
+  bottom: 36px;
+  z-index: 18;
+  display: none;
+  padding: 10px 14px;
+  background: rgba(13, 17, 24, 0.92);
+  border: 1.5px solid var(--gold);
+  color: var(--gold);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+#btnTouchInteract.visible { display: inline-flex; align-items: center; }
+#btnTouchInteract.short { border-color: var(--crimson); color: var(--crimson); }
+
+.rarity-pill.cursed {
+  background: rgba(147, 197, 253, 0.14);
+  border-color: rgba(147, 197, 253, 0.72);
+  color: #93C5FD;
+}
+
+.chest-modal.cursed {
+  border-color: #93C5FD;
+  box-shadow: 0 0 32px rgba(147, 197, 253, 0.25);
+}
+
+/* Zero ugly native scrollbars on modals */
+.gothic-modal,
+.trophies-grid,
+.dmg-chart {
+  scrollbar-width: none;
+}
+.gothic-modal::-webkit-scrollbar,
+.trophies-grid::-webkit-scrollbar,
+.dmg-chart::-webkit-scrollbar {
+  display: none;
+}
 .shop-relic-card:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: var(--gold);

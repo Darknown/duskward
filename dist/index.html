@@ -40,12 +40,15 @@
         </div>
         <div id="weaponSlots" class="slot-strip" aria-label="Equipped weapons"></div>
         <div id="passiveSlots" class="slot-strip" aria-label="Equipped charms"></div>
-        <div id="relicSlots" class="slot-strip relic-strip" aria-label="Equipped relics"></div>
         <div id="buffRow" class="buff-strip" aria-label="Active shrine blessings"></div>
       </div>
 
+      <!-- RoR2-Style Bottom-Left Infinite Stackable Relic Ribbon -->
+      <div id="relicSlots" class="relic-tray" aria-label="Equipped relics"></div>
+
       <div id="hudCenter">
         <div id="hudTimer">00:00</div>
+        <div id="hudNightTier" class="night-tier" data-tier="DUSK">DUSK</div>
         <div class="center-sub">
           <span id="hudWave">Wave 1 · Duskfall</span>
           <span class="kill-readout">
@@ -96,7 +99,7 @@
         </button>
       </div>
 
-      <!-- Devil May Cry Gothic Style Rank Crest (D -> SSS) -->
+      <!-- Devil May Cry Gothic Style Rank Crest (100% Borderless, No Stat Pills in Combat) -->
       <div id="styleHud" class="style-hud" data-rank="D" aria-live="polite" aria-label="Combat style rank">
         <div class="style-crest-box">
           <svg class="style-ring-svg" viewBox="0 0 88 88" aria-hidden="true">
@@ -110,7 +113,6 @@
           <div id="styleLetter" class="style-letter">D</div>
         </div>
         <div id="styleName" class="style-name">DISMAL</div>
-        <div id="styleBonuses" class="style-bonuses"></div>
       </div>
 
       <!-- Non-Blocking Event Ribbon -->
@@ -158,6 +160,9 @@
       <span class="dash-btn-label">DASH</span>
       <span id="touchDashCd" class="dash-btn-cd"></span>
     </button>
+    <button id="btnTouchInteract" type="button" aria-label="Open Interactable">
+      <span id="touchInteractLabel">OPEN · 35 ✦</span>
+    </button>
 
     <!-- Full-Screen Atmospheric Title Screen -->
     <div id="startOverlay" class="overlay visible" role="dialog" aria-modal="true" aria-labelledby="titleHeading">
@@ -180,7 +185,7 @@
             <span id="trophyCountBadge" class="trophy-badge">0 / 11</span>
           </button>
         </div>
-        <div class="footer-hint">WASD / Arrows Move &middot; Space Dash &middot; Tab Map &middot; Esc Pause &middot; M Mute</div>
+        <div class="footer-hint">WASD Move &middot; Space Dash &middot; E Open &middot; Tab Map &middot; Esc Pause &middot; M Mute</div>
       </div>
     </div>
 
@@ -248,7 +253,6 @@
             </div>
             <div id="chestRelicName" class="chest-relic-name">Obsidian Buckler</div>
             <div id="chestRelicHook" class="chest-relic-hook">Negates 1 hit every 22s</div>
-            <div id="chestRelicTags" class="diff-chips-row"></div>
             <div id="chestRelicDesc" class="chest-relic-desc"></div>
             <div id="chestJackpotDetail" class="jackpot-detail"></div>
           </div>
@@ -273,12 +277,20 @@
         <div class="shop-status-bar">
           <div class="shop-wallet"><span class="soul-glyph">✦</span> <span id="shopSouls">0</span> SOULS</div>
           <div id="shopHpStat" class="shop-mini-stat">HP 100 / 100</div>
-          <div id="shopRelicStat" class="shop-mini-stat">RELICS 0 / 8</div>
+          <div id="shopRelicStat" class="shop-mini-stat">RELICS 0</div>
           <div id="shopLoopBadge" class="shop-loop-badge">STAGE 1 CLEARED</div>
         </div>
 
-        <div class="build-label">Curated Relics</div>
-        <div id="shopRelicGrid" class="shop-relic-grid"></div>
+        <div class="shop-pedestals-row">
+          <div class="shop-standard-col">
+            <div class="build-label">Curated Relics</div>
+            <div id="shopRelicGrid" class="shop-relic-grid"></div>
+          </div>
+          <div class="shop-cursed-col">
+            <div class="build-label cursed-label">Cursed Offering</div>
+            <div id="shopCursedSlot" class="shop-cursed-slot"></div>
+          </div>
+        </div>
 
         <div class="build-label" style="margin-top:14px">Sanctum Services</div>
         <div class="shop-services-grid">
