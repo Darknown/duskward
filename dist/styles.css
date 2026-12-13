@@ -1,0 +1,2769 @@
+/* DUSKWARD — AAA-Indie Gothic Dark-Fantasy Pixel-Art UI Styles */
+:root {
+  --bg: #0D1118;
+  --surface: #141923;
+  --surface-elevated: #1A2130;
+  --border-subtle: #283345;
+  --bone: #F2EAD8;
+  --muted: #9AA7B8;
+  --crimson: #E03E4F;
+  --crimson-dark: #9B2130;
+  --teal: #5EEAD4;
+  --gold: #F5C451;
+  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-pixel: "Silkscreen", "Consolas", ui-monospace, monospace;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--bone);
+  font-family: var(--font-ui);
+  touch-action: none;
+}
+
+#viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.px-icon {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+/* Completely hide in-run HUD, XP bar & level pill on Title Screen and during Cutscenes */
+body[data-mode="title"] #hud,
+body[data-mode="title"] #xpTrack,
+body[data-mode="title"] #levelPill,
+body[data-mode="title"] #btnTouchDash,
+body[data-mode="cutscene"] #hud,
+body[data-mode="cutscene"] #xpTrack,
+body[data-mode="cutscene"] #levelPill,
+body[data-mode="cutscene"] #btnTouchDash {
+  display: none !important;
+}
+
+/* Top Edge: Slim Full-Width XP Bar + LV Badge */
+#xpTrack {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 8px;
+  z-index: 20;
+  background: rgba(13, 17, 24, 0.92);
+  border-bottom: 1px solid var(--border-subtle);
+  pointer-events: none;
+}
+
+#xpFill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #27B5A5 0%, var(--teal) 100%);
+  box-shadow: 0 0 10px rgba(94, 234, 212, 0.55);
+  transition: width 70ms linear, filter 120ms ease;
+}
+
+#xpFill.pulse {
+  filter: brightness(1.45);
+  box-shadow: 0 0 18px rgba(94, 234, 212, 0.95);
+}
+
+#levelPill {
+  position: fixed;
+  top: 16px;
+  right: 158px;
+  z-index: 21;
+  padding: 4px 10px;
+  background: rgba(20, 25, 35, 0.92);
+  border: 1px solid rgba(94, 234, 212, 0.55);
+  border-radius: 999px;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--teal);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* In-Run HUD Container */
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+
+/* Top-Left: Crimson HP Bar, Tundra Frost Gauge, Equipped Slots & Active Altar Buffs */
+#hudLeft {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 290px;
+}
+
+.hp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  background: rgba(20, 25, 35, 0.86);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  min-width: 214px;
+}
+
+.hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hp-heart {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.hp-bar-outer {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  background: #0B0F17;
+  border: 1px solid rgba(242, 234, 216, 0.32);
+  overflow: hidden;
+}
+
+.hp-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(180deg, #EF4B5C 0%, var(--crimson) 55%, var(--crimson-dark) 100%);
+  transition: width 90ms linear;
+}
+
+.hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--bone);
+  text-shadow: 0 1px 2px #090C12;
+}
+
+#frostWrap {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding-left: 2px;
+}
+
+#frostWrap.visible {
+  display: flex;
+}
+
+.frost-label {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: #9AE6FF;
+  letter-spacing: 0.04em;
+}
+
+.frost-track {
+  flex: 1;
+  height: 5px;
+  background: #0B0F17;
+  border: 1px solid rgba(154, 230, 255, 0.35);
+}
+
+.frost-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #5EEAD4, #9AE6FF);
+}
+
+/* Compact Square Icon Slots for Weapons & Passives */
+.slot-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.item-slot {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  background: rgba(20, 25, 35, 0.88);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  cursor: help;
+}
+
+.item-slot.evolved {
+  border-color: var(--gold);
+  box-shadow: 0 0 10px rgba(245, 196, 81, 0.35);
+}
+
+.item-slot.passive {
+  width: 28px;
+  height: 28px;
+  border-color: rgba(94, 234, 212, 0.32);
+}
+
+.item-slot img {
+  width: 24px;
+  height: 24px;
+}
+
+.item-slot.passive img {
+  width: 20px;
+  height: 20px;
+}
+
+.slot-lv {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  line-height: 12px;
+  text-align: center;
+  color: var(--bone);
+}
+
+.item-slot.evolved .slot-lv {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+/* Active Altar Buff Pills with Circular Countdown Rings */
+.buff-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.buff-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 5px;
+  background: rgba(13, 17, 24, 0.88);
+  border: 1px solid var(--buff-color, var(--gold));
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.5);
+  border-radius: 999px;
+}
+
+.buff-ring-wrap {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.buff-ring-svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.buff-ring-wrap img {
+  width: 15px;
+  height: 15px;
+}
+
+.buff-sec {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--bone);
+}
+
+/* Top-Center: Large Timer, Clean Wave Label, Skull + Kill Count & Boss Bar */
+#hudCenter {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+#hudTimer {
+  font-family: var(--font-pixel);
+  font-size: 26px;
+  line-height: 1.05;
+  color: var(--bone);
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 1px #090C12;
+}
+
+.center-sub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+#hudWave {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--bone);
+  opacity: 0.85;
+}
+
+.kill-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  color: var(--bone);
+}
+
+.kill-readout img {
+  width: 15px;
+  height: 15px;
+}
+
+/* Ornate Crimson Boss HP Bar */
+#bossHud {
+  margin-top: 8px;
+  width: min(390px, 78vw);
+  padding: 7px 10px;
+  background: rgba(20, 25, 35, 0.94);
+  border: 1px solid var(--crimson);
+  outline: 1px solid rgba(242, 234, 216, 0.22);
+  outline-offset: -4px;
+  box-shadow: 0 0 24px rgba(224, 62, 79, 0.34);
+  display: none;
+}
+
+#bossHud.visible {
+  display: block;
+}
+
+.boss-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 5px;
+}
+
+.boss-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.boss-phase-badge {
+  display: none;
+  padding: 1px 7px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: #090C12;
+  background: linear-gradient(90deg, #F5C451, #FF5A36, #F5C451);
+  background-size: 200% 100%;
+  border: 1px solid #FFF2BE;
+  animation: phaseShimmer 1.6s linear infinite;
+}
+
+#bossHud.phase2 {
+  border-color: var(--gold);
+  box-shadow: 0 0 28px rgba(245, 196, 81, 0.42), 0 0 14px rgba(224, 62, 79, 0.45);
+}
+
+#bossHud.phase2 .boss-phase-badge {
+  display: inline-block;
+}
+
+@keyframes phaseShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+#bossName {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+#bossHpText {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--bone);
+}
+
+.boss-bar-outer {
+  height: 9px;
+  background: #090C12;
+  border: 1px solid rgba(242, 234, 216, 0.28);
+  overflow: hidden;
+}
+
+.boss-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--crimson-dark), var(--crimson), #FF6B78);
+  transition: width 90ms linear;
+}
+
+/* Top-Right: Minimal Subtle Icon Buttons (Pause, Music, Mute) */
+#hudRight {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.icon-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  background: rgba(20, 25, 35, 0.86);
+  border: 1px solid var(--border-subtle);
+  color: var(--bone);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 80ms ease;
+}
+
+.icon-btn:hover,
+.icon-btn:focus-visible {
+  border-color: var(--bone);
+  background: var(--surface-elevated);
+  outline: none;
+}
+
+.icon-btn:active {
+  transform: scale(0.96);
+}
+
+.icon-btn.muted {
+  color: var(--muted);
+  border-color: rgba(40, 51, 69, 0.7);
+  opacity: 0.65;
+}
+
+.icon-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+
+.icon-key {
+  position: absolute;
+  right: -3px;
+  bottom: -4px;
+  padding: 0 4px;
+  height: 14px;
+  line-height: 13px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--muted);
+}
+
+/* Right-Side Devil May Cry Gothic Style Rank Crest (D -> SSS) */
+.style-hud {
+  --rank-color: #8E9AAB;
+  position: absolute;
+  top: 72px;
+  right: 18px;
+  width: 138px;
+  padding: 9px 10px 8px;
+  background: rgba(13, 17, 24, 0.86);
+  border: 1px solid rgba(242, 234, 216, 0.22);
+  outline: 1px solid rgba(40, 51, 69, 0.7);
+  outline-offset: -4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(16px);
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+  pointer-events: none;
+}
+
+.style-hud.visible {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.style-hud[data-rank="S"],
+.style-hud[data-rank="SS"],
+.style-hud[data-rank="SSS"] {
+  border-color: var(--rank-color);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--rank-color) 38%, transparent);
+}
+
+.style-hud[data-rank="SSS"] {
+  background: radial-gradient(circle at 50% 34%, rgba(255, 51, 85, 0.22) 0%, rgba(13, 17, 24, 0.92) 72%);
+  box-shadow: 0 0 28px rgba(255, 209, 102, 0.48), 0 0 16px rgba(255, 51, 85, 0.45);
+}
+
+.style-crest-box {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.style-ring-svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.style-ring-bg {
+  fill: rgba(9, 12, 18, 0.78);
+  stroke: rgba(242, 234, 216, 0.14);
+  stroke-width: 5;
+}
+
+.style-ring-fill {
+  fill: none;
+  stroke: var(--rank-color);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 226.2;
+  stroke-dashoffset: 226.2;
+  transition: stroke-dashoffset 85ms linear, stroke 180ms ease;
+  filter: drop-shadow(0 0 5px var(--rank-color));
+}
+
+.style-letter {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--rank-color);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px color-mix(in srgb, var(--rank-color) 55%, transparent);
+}
+
+.style-hud[data-rank="SS"] .style-letter { font-size: 27px; }
+.style-hud[data-rank="SSS"] .style-letter {
+  font-size: 23px;
+  background: linear-gradient(180deg, #FFF7D6 0%, #FFD166 48%, #FF3355 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 8px rgba(255, 209, 102, 0.7));
+}
+
+.style-letter.slam {
+  animation: styleSlam 340ms cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+.style-shockwave {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--rank-color);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.style-shockwave.burst {
+  animation: styleShock 420ms ease-out forwards;
+}
+
+.style-crack-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.style-crack-svg path {
+  fill: none;
+  stroke: #FF4D6D;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px #FF4D6D);
+}
+
+.style-hud.cracked {
+  animation: shakeDeny 340ms ease;
+}
+
+.style-hud.cracked .style-crack-svg {
+  animation: styleCrackFade 620ms ease-out forwards;
+}
+
+.style-name {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--rank-color);
+  line-height: 1.2;
+}
+
+.style-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  min-height: 14px;
+}
+
+.style-bonus-pill {
+  padding: 1px 5px;
+  background: rgba(9, 12, 18, 0.85);
+  border: 1px solid rgba(242, 234, 216, 0.2);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--teal);
+}
+
+.style-bonus-pill.gold { color: var(--gold); border-color: rgba(245, 196, 81, 0.45); }
+
+@keyframes styleSlam {
+  0% { transform: scale(2.1) rotate(-8deg); filter: brightness(1.8); }
+  55% { transform: scale(0.92) rotate(2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes styleShock {
+  0% { transform: scale(0.7); opacity: 0.95; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+@keyframes styleCrackFade {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Non-Blocking Upper-Center Gothic Ribbon (Altars, Evolutions, Boss Vanquished) */
+#ribbonBanner {
+  position: absolute;
+  top: 126px;
+  left: 50%;
+  transform: translate(-50%, -10px);
+  padding: 9px 26px;
+  background: linear-gradient(90deg, rgba(13, 17, 24, 0) 0%, rgba(20, 25, 35, 0.94) 16%, rgba(20, 25, 35, 0.94) 84%, rgba(13, 17, 24, 0) 100%);
+  border-top: 1px solid var(--ribbon-color, var(--gold));
+  border-bottom: 1px solid var(--ribbon-color, var(--gold));
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+#ribbonBanner.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.ribbon-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--ribbon-color, var(--gold));
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+}
+
+.ribbon-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--bone);
+  opacity: 0.9;
+}
+
+/* Non-Blocking Trophy Toast */
+#trophyToast {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translate(-50%, -80px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: rgba(20, 25, 35, 0.95);
+  border: 1px solid var(--gold);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65), 0 0 18px rgba(245, 196, 81, 0.25);
+  z-index: 26;
+  opacity: 0;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+#trophyToast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#trophyToast img {
+  width: 24px;
+  height: 24px;
+}
+
+.trophy-toast-k {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+}
+
+.trophy-toast-v {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+/* Cinema Cutscene Typography Overlay */
+#cinemaOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 14vh;
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+#cinemaOverlay.visible {
+  opacity: 1;
+}
+
+.cinema-caption {
+  text-align: center;
+  padding: 12px 32px;
+  background: radial-gradient(ellipse at center, rgba(10, 14, 22, 0.72) 0%, rgba(10, 14, 22, 0) 75%);
+}
+
+.cinema-title {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 4.6vw, 44px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--bone);
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.95);
+}
+
+.cinema-title.boss {
+  color: var(--crimson);
+  text-shadow: 0 0 28px rgba(224, 62, 79, 0.6), 0 4px 18px rgba(0, 0, 0, 0.95);
+}
+
+.cinema-rule {
+  width: 140px;
+  height: 1px;
+  margin: 8px auto;
+  background: linear-gradient(90deg, transparent, var(--bone), transparent);
+  opacity: 0.65;
+}
+
+.cinema-sub {
+  font-family: var(--font-display);
+  font-size: clamp(13px, 2vw, 17px);
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.cinema-skip {
+  position: fixed;
+  right: 20px;
+  bottom: 2.8vh;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(242, 234, 216, 0.65);
+}
+
+/* Overlays with silky backdrop fade & modal spring entrance */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(13, 17, 24, 0.68);
+}
+
+.overlay.visible {
+  display: flex;
+  animation: backdropFade 180ms ease-out;
+}
+
+.overlay.visible .gothic-modal {
+  animation: modalPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes backdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalPopIn {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes cardFanIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes shakeDeny {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+}
+
+/* Cinematic Death Sequence Banner ("YOU HAVE FALLEN") */
+#deathBanner {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+#deathBanner.visible {
+  opacity: 1;
+}
+
+.death-banner-inner {
+  text-align: center;
+  padding: 24px 48px;
+  background: linear-gradient(90deg, rgba(8, 10, 16, 0) 0%, rgba(12, 10, 16, 0.86) 20%, rgba(12, 10, 16, 0.86) 80%, rgba(8, 10, 16, 0) 100%);
+}
+
+.death-title {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 5vw, 52px);
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  padding-left: 0.26em;
+  color: var(--crimson);
+  text-shadow: 0 0 32px rgba(224, 62, 79, 0.65), 0 4px 18px rgba(0, 0, 0, 0.95);
+  transform: scale(0.94);
+  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#deathBanner.visible .death-title {
+  transform: scale(1.04);
+}
+
+.death-sub {
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.death-rule {
+  width: min(360px, 65vw);
+  height: 1px;
+  margin: 12px auto;
+  background: linear-gradient(90deg, transparent, var(--crimson), var(--bone), var(--crimson), transparent);
+  opacity: 0.7;
+}
+
+/* Title Screen */
+#startOverlay {
+  background: radial-gradient(circle at 50% 42%, rgba(13, 17, 24, 0.22) 0%, rgba(13, 17, 24, 0.78) 100%);
+}
+
+.title-shell {
+  width: min(780px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.title-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-title {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 6.4vw, 64px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--bone);
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.9), 0 0 28px rgba(224, 62, 79, 0.24);
+  padding-left: 0.18em;
+}
+
+.title-divider {
+  width: 160px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--crimson), var(--bone), var(--crimson), transparent);
+}
+
+.game-tagline {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  max-width: 44ch;
+}
+
+.stage-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stage-card {
+  appearance: none;
+  text-align: left;
+  padding: 14px 14px 12px;
+  background: rgba(20, 25, 35, 0.88);
+  border: 1px solid var(--border-subtle);
+  outline: 1px solid transparent;
+  outline-offset: -4px;
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
+}
+
+.stage-card:hover,
+.stage-card:focus-visible {
+  border-color: var(--bone);
+  background: rgba(26, 33, 48, 0.94);
+  transform: translateY(-2px);
+}
+
+.stage-card.active {
+  border-color: var(--bone);
+  outline-color: rgba(242, 234, 216, 0.35);
+  background: rgba(26, 33, 48, 0.96);
+  box-shadow: 0 0 22px rgba(224, 62, 79, 0.24), inset 0 0 0 1px rgba(224, 62, 79, 0.35);
+}
+
+.stage-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--bone);
+}
+
+.stage-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(242, 234, 216, 0.5);
+}
+
+.stage-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.stat-pill {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  background: rgba(13, 17, 24, 0.72);
+  border: 1px solid var(--border-subtle);
+  color: var(--bone);
+}
+
+.stage-record {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(40, 51, 69, 0.7);
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--gold);
+}
+
+.diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.diff-pill {
+  appearance: none;
+  padding: 7px 16px;
+  background: rgba(20, 25, 35, 0.84);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.diff-pill:hover,
+.diff-pill:focus-visible {
+  border-color: var(--bone);
+  color: var(--bone);
+  outline: none;
+}
+
+.diff-pill.active {
+  background: rgba(224, 62, 79, 0.16);
+  border-color: var(--crimson);
+  color: var(--bone);
+  box-shadow: 0 0 14px rgba(224, 62, 79, 0.28);
+}
+
+.diff-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: -10px;
+}
+
+.title-cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.play-cta {
+  appearance: none;
+  min-width: 230px;
+  padding: 14px 36px;
+  background: linear-gradient(180deg, #EA4B5C 0%, var(--crimson) 55%, #B82737 100%);
+  border: 1px solid var(--bone);
+  box-shadow: 0 6px 26px rgba(224, 62, 79, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  padding-left: calc(36px + 0.2em);
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 140ms ease, filter 120ms ease;
+}
+
+.play-cta:hover,
+.play-cta:focus-visible {
+  filter: brightness(1.08);
+  box-shadow: 0 8px 32px rgba(224, 62, 79, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.trophy-cta {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  background: rgba(20, 25, 35, 0.9);
+  border: 1px solid var(--border-subtle);
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.trophy-cta:hover,
+.trophy-cta:focus-visible {
+  border-color: var(--gold);
+  background: var(--surface-elevated);
+  outline: none;
+}
+
+.trophy-badge {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  padding: 2px 7px;
+  background: rgba(245, 196, 81, 0.14);
+  border: 1px solid rgba(245, 196, 81, 0.5);
+  color: var(--gold);
+}
+
+.footer-hint {
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.85;
+  letter-spacing: 0.03em;
+}
+
+/* Gothic Double-Border Modal Frame */
+.gothic-modal {
+  width: min(580px, 100%);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--bone);
+  outline: 1px solid rgba(242, 234, 216, 0.25);
+  outline-offset: -5px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.78);
+  padding: 26px 26px 24px;
+}
+
+.gameover-modal,
+.trophies-modal {
+  width: min(660px, 100%);
+}
+
+.modal-head {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.modal-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--bone);
+}
+
+.modal-title.crimson {
+  color: var(--crimson);
+  text-shadow: 0 0 20px rgba(224, 62, 79, 0.35);
+}
+
+.modal-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Trophies Grid */
+.trophies-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.trophy-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  opacity: 0.52;
+}
+
+.trophy-card.unlocked {
+  opacity: 1;
+  border-color: var(--gold);
+  background: rgba(245, 196, 81, 0.06);
+}
+
+.trophy-card img {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.trophy-card-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.trophy-card.unlocked .trophy-card-name {
+  color: var(--gold);
+}
+
+.trophy-card-desc {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+/* Level-Up Grimoire Modal & Hover-Expand Stat-Diff Cards */
+.grimoire-shell {
+  width: min(880px, 100%);
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.grimoire-header {
+  text-align: center;
+}
+
+.grimoire-title {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3.6vw, 32px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--bone);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+}
+
+.grimoire-sub {
+  font-size: 12px;
+  color: var(--teal);
+  margin-top: 3px;
+  letter-spacing: 0.04em;
+}
+
+.grimoire-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.grimoire-card {
+  appearance: none;
+  background: var(--surface);
+  border: 1px solid var(--bone);
+  outline: 1px solid rgba(242, 234, 216, 0.25);
+  outline-offset: -5px;
+  padding: 16px 15px 14px;
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 9px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  animation: cardFanIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--card-idx, 0) * 55ms);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.grimoire-card:hover,
+.grimoire-card:focus-visible,
+.grimoire-card.expanded {
+  transform: translateY(-4px);
+  border-color: var(--crimson);
+  outline-color: rgba(224, 62, 79, 0.45);
+  background: var(--surface-elevated);
+  box-shadow: 0 14px 34px rgba(224, 62, 79, 0.28), 0 0 0 1px rgba(224, 62, 79, 0.4);
+  outline-style: solid;
+}
+
+.grimoire-card.evolve-card {
+  border-color: var(--gold);
+  outline-color: rgba(245, 196, 81, 0.45);
+  background: linear-gradient(180deg, rgba(245, 196, 81, 0.08) 0%, var(--surface) 45%);
+}
+
+.card-hook {
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--bone);
+  opacity: 0.92;
+  max-width: 26ch;
+}
+
+.evolve-banner-pill {
+  width: 100%;
+  padding: 4px 8px;
+  background: linear-gradient(90deg, rgba(245, 196, 81, 0.14), rgba(245, 196, 81, 0.26), rgba(245, 196, 81, 0.14));
+  border: 1px solid var(--gold);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.diff-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.diff-chip {
+  padding: 2px 7px;
+  background: rgba(9, 12, 18, 0.86);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--bone);
+  white-space: nowrap;
+}
+
+.diff-chip.pos {
+  border-color: rgba(94, 234, 212, 0.55);
+  color: var(--teal);
+  background: rgba(94, 234, 212, 0.09);
+}
+
+.diff-chip.gold,
+.diff-chip.evolve {
+  border-color: rgba(245, 196, 81, 0.72);
+  color: var(--gold);
+  background: rgba(245, 196, 81, 0.12);
+}
+
+/* Smooth Hover/Focus Expandable Detail Drawer (grid-template-rows: 0fr -> 1fr) */
+.card-drawer {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+.grimoire-card:hover .card-drawer,
+.grimoire-card:focus-visible .card-drawer,
+.grimoire-card.expanded .card-drawer,
+.shop-relic-card:hover .card-drawer,
+.shop-relic-card:focus-visible .card-drawer {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.card-drawer-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card-drawer-body {
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(242, 234, 216, 0.15);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: left;
+}
+
+.card-drawer-evolve {
+  margin-top: 4px;
+  padding: 5px 7px;
+  background: rgba(245, 196, 81, 0.08);
+  border-left: 2px solid var(--gold);
+  font-size: 10px;
+  color: var(--gold);
+  line-height: 1.4;
+}
+
+.card-drawer-scaling {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--teal);
+  margin-top: 4px;
+}
+
+.grimoire-reroll-wrap {
+  display: none;
+  justify-content: center;
+}
+
+.grimoire-reroll-wrap.visible {
+  display: flex;
+}
+
+.reroll-btn {
+  padding: 9px 22px;
+  border-color: #A855F7;
+  color: #E9D5FF;
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.reroll-btn:hover,
+.reroll-btn:focus-visible {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(168, 85, 247, 0.24);
+}
+
+.card-expand-hint {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--muted);
+  opacity: 0.65;
+  letter-spacing: 0.06em;
+}
+
+.grimoire-card:hover .card-expand-hint,
+.grimoire-card:focus-visible .card-expand-hint {
+  opacity: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.card-top {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  position: relative;
+}
+
+.card-icon-frame {
+  width: 68px;
+  height: 68px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  outline: 1px solid rgba(242, 234, 216, 0.22);
+  outline-offset: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.grimoire-card.evolve-card .card-icon-frame {
+  border-color: var(--gold);
+}
+
+.card-icon-frame img {
+  width: 48px;
+  height: 48px;
+}
+
+.card-key-pill {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.card-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-name {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--bone);
+}
+
+.card-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  background: rgba(94, 234, 212, 0.14);
+  border: 1px solid rgba(94, 234, 212, 0.5);
+  color: var(--teal);
+}
+
+.card-badge.upgrade {
+  background: rgba(242, 234, 216, 0.1);
+  border-color: rgba(242, 234, 216, 0.35);
+  color: var(--bone);
+}
+
+.card-badge.evolve {
+  background: rgba(245, 196, 81, 0.16);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.card-badge.maxed {
+  background: rgba(154, 167, 184, 0.12);
+  border-color: var(--border-subtle);
+  color: var(--muted);
+}
+
+.card-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 24ch;
+}
+
+/* Pause & Game Over Stats + Arsenal Performance Chart */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.stats-grid.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stat-tile {
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  padding: 10px 8px;
+  text-align: center;
+  position: relative;
+}
+
+.stat-tile .k {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.stat-tile .v {
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  color: var(--bone);
+}
+
+.new-best-tag {
+  display: none;
+  margin-top: 4px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--gold);
+  letter-spacing: 0.05em;
+}
+
+.new-best-tag.visible {
+  display: block;
+}
+
+.build-section {
+  margin-bottom: 16px;
+}
+
+.build-label {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.build-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.build-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+}
+
+.build-item.evolved {
+  border-color: var(--gold);
+}
+
+.build-item img {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.build-item-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.build-item-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bone);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.build-item-lv {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--teal);
+}
+
+.build-item.evolved .build-item-lv {
+  color: var(--gold);
+}
+
+.build-empty {
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Weapon Damage Breakdown Horizontal Bar Chart */
+.dmg-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dmg-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+}
+
+.dmg-row.evolved {
+  border-color: rgba(245, 196, 81, 0.55);
+}
+
+.dmg-row img {
+  width: 24px;
+  height: 24px;
+}
+
+.dmg-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dmg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+}
+
+.dmg-name {
+  font-weight: 600;
+  color: var(--bone);
+}
+
+.dmg-lv {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--teal);
+}
+
+.dmg-row.evolved .dmg-lv {
+  color: var(--gold);
+}
+
+.dmg-bar-track {
+  height: 6px;
+  background: #141923;
+  overflow: hidden;
+}
+
+.dmg-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--crimson-dark), var(--crimson));
+}
+
+.dmg-row.evolved .dmg-bar-fill {
+  background: linear-gradient(90deg, #B98324, var(--gold));
+}
+
+.dmg-nums {
+  text-align: right;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--bone);
+  min-width: 78px;
+}
+
+.dmg-pct {
+  display: block;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.modal-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.modal-actions.cols-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.modal-actions.cols-1 {
+  grid-template-columns: 1fr;
+}
+
+.gothic-btn {
+  appearance: none;
+  padding: 11px 14px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.gothic-btn:hover,
+.gothic-btn:focus-visible {
+  border-color: var(--bone);
+  background: #232D40;
+  outline: none;
+}
+
+.gothic-btn.primary {
+  background: linear-gradient(180deg, #EA4B5C 0%, var(--crimson) 55%, #B82737 100%);
+  border-color: var(--bone);
+  box-shadow: 0 4px 18px rgba(224, 62, 79, 0.35);
+}
+
+.gothic-btn.primary:hover,
+.gothic-btn.primary:focus-visible {
+  filter: brightness(1.08);
+}
+
+/* Mobile Floating Bone-White Touch Joystick & Dash Button */
+#touchJoystick {
+  position: fixed;
+  width: 118px;
+  height: 118px;
+  margin-left: -59px;
+  margin-top: -59px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(242, 234, 216, 0.45);
+  background: radial-gradient(circle, rgba(242, 234, 216, 0.08) 0%, rgba(13, 17, 24, 0.26) 72%, rgba(242, 234, 216, 0.14) 100%);
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 22;
+  opacity: 0;
+  transition: opacity 90ms ease;
+}
+
+#touchJoystick.active {
+  opacity: 1;
+}
+
+#touchKnob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(242, 234, 216, 0.85);
+  background: rgba(242, 234, 216, 0.22);
+}
+
+#btnTouchDash {
+  display: none;
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid rgba(242, 234, 216, 0.72);
+  background: radial-gradient(circle, rgba(224, 62, 79, 0.28) 0%, rgba(13, 17, 24, 0.82) 100%);
+  color: var(--bone);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  z-index: 23;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+#btnTouchDash.cooldown {
+  border-color: rgba(154, 167, 184, 0.45);
+  background: rgba(13, 17, 24, 0.75);
+  color: var(--muted);
+}
+
+.dash-btn-cd {
+  font-size: 10px;
+  color: var(--teal);
+}
+
+@media (pointer: coarse) {
+  #btnTouchDash {
+    display: flex;
+  }
+}
+
+@media (max-width: 760px) {
+  .stage-grid,
+  .grimoire-grid,
+  .trophies-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-grid.cols-5 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .grimoire-card {
+    flex-direction: row;
+    text-align: left;
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .card-top {
+    width: auto;
+  }
+  .card-icon-frame {
+    width: 54px;
+    height: 54px;
+  }
+  .card-icon-frame img {
+    width: 40px;
+    height: 40px;
+  }
+  .card-mid {
+    align-items: flex-start;
+  }
+  .card-key-pill {
+    position: static;
+    margin-left: auto;
+  }
+  .card-desc {
+    max-width: none;
+    font-size: 12px;
+  }
+  #hudLeft {
+    top: 14px;
+    left: 10px;
+    max-width: 172px;
+  }
+  .hp-panel {
+    min-width: 156px;
+    padding: 6px 8px;
+  }
+  #hudTimer {
+    font-size: 20px;
+  }
+  #levelPill {
+    right: 144px;
+    top: 14px;
+    font-size: 10px;
+    padding: 2px 8px;
+  }
+  #hudRight {
+    top: 14px;
+    right: 10px;
+    gap: 5px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .build-grid,
+  .modal-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- Roguelike Expansion: Souls, 3-Tier Relics, Treasure Chests, Hollow Market & Codex --- */
+.soul-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  color: var(--gold);
+  transition: transform 90ms ease;
+}
+
+.soul-readout.pulse {
+  transform: scale(1.24);
+  filter: brightness(1.3);
+}
+
+.soul-glyph {
+  color: var(--gold);
+  text-shadow: 0 0 8px rgba(245, 196, 81, 0.7);
+}
+
+/* Dedicated Relic Slot Frames (Common: Bone-Silver, Rare: Spectral-Violet, Mythic: Crimson-Gold) */
+.relic-strip {
+  gap: 5px;
+}
+
+.relic-slot {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  background: rgba(13, 17, 24, 0.92);
+  border: 1px solid #9AA7B8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+
+.relic-slot img {
+  width: 20px;
+  height: 20px;
+}
+
+.relic-slot.common {
+  border-color: #C9BFB0;
+}
+
+.relic-slot.rare {
+  border-color: #A855F7;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.35);
+}
+
+.relic-slot.mythic {
+  border-color: var(--gold);
+  box-shadow: 0 0 12px rgba(224, 62, 79, 0.5), inset 0 0 0 1px rgba(224, 62, 79, 0.65);
+}
+
+.build-item.rarity-rare { border-color: #A855F7; }
+.build-item.rarity-mythic { border-color: var(--gold); background: rgba(224, 62, 79, 0.08); }
+
+/* Rarity Pills */
+.rarity-pill {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rarity-pill.common {
+  background: rgba(242, 234, 216, 0.12);
+  border: 1px solid #C9BFB0;
+  color: var(--bone);
+}
+
+.rarity-pill.rare {
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid #A855F7;
+  color: #D8B4FE;
+}
+
+.rarity-pill.mythic {
+  background: linear-gradient(90deg, rgba(224, 62, 79, 0.25), rgba(245, 196, 81, 0.25));
+  border: 1px solid var(--gold);
+  color: var(--gold);
+}
+
+/* High-Octane Casino / Roulette Chest Reveal Modal */
+.chest-cinema-overlay {
+  background: transparent;
+}
+
+.casino-stage {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 4px;
+}
+
+.casino-chest-wrap {
+  position: relative;
+  width: 148px;
+  height: 128px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms ease;
+}
+
+.casino-chest-wrap.compact {
+  height: 92px;
+  transform: scale(0.76);
+}
+
+.casino-chest-img {
+  width: 128px;
+  height: 112px;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.85));
+}
+
+.casino-chest-wrap.shaking .casino-chest-img {
+  animation: chestTremble 110ms linear infinite;
+}
+
+.casino-chest-wrap.burst .casino-chest-img {
+  animation: styleSlam 340ms cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  filter: drop-shadow(0 0 28px rgba(245, 196, 81, 0.72));
+}
+
+.casino-pressure-ring {
+  position: absolute;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.casino-chest-wrap.shaking .casino-pressure-ring {
+  opacity: 0.85;
+  animation: pressureTighten 0.72s ease-in forwards;
+}
+
+@keyframes chestTremble {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-4px, -2px) rotate(-3deg); }
+  50% { transform: translate(4px, 1px) rotate(3deg); }
+  75% { transform: translate(-3px, 2px) rotate(-2deg); }
+  100% { transform: translate(3px, -1px) rotate(2deg); }
+}
+
+@keyframes pressureTighten {
+  0% { transform: scale(1.65); opacity: 0.15; border-color: #F5C451; }
+  80% { transform: scale(0.72); opacity: 0.95; border-color: #FF4D6D; }
+  100% { transform: scale(0.4); opacity: 0; border-color: #FFFFFF; }
+}
+
+/* Horizontal Gilded Gothic Slot-Reel */
+.casino-reel-wrap {
+  width: min(560px, 96vw);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: modalPopIn 180ms ease-out;
+}
+
+.casino-reel-wrap.visible {
+  display: flex;
+}
+
+.casino-reel-label {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.casino-reel-window {
+  position: relative;
+  width: 100%;
+  height: 98px;
+  overflow: hidden;
+  background: rgba(10, 14, 22, 0.94);
+  border: 2px solid var(--gold);
+  outline: 1px solid rgba(242, 234, 216, 0.3);
+  outline-offset: -5px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.82), inset 0 0 28px rgba(0, 0, 0, 0.85);
+}
+
+.casino-reel-window::before,
+.casino-reel-window::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 68px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.casino-reel-window::before {
+  left: 0;
+  background: linear-gradient(90deg, rgba(10, 14, 22, 0.96), transparent);
+}
+
+.casino-reel-window::after {
+  right: 0;
+  background: linear-gradient(-90deg, rgba(10, 14, 22, 0.96), transparent);
+}
+
+.casino-reel-needle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: linear-gradient(180deg, var(--gold), var(--crimson), var(--gold));
+  box-shadow: 0 0 12px rgba(245, 196, 81, 0.9);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.casino-reel-needle::before,
+.casino-reel-needle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  margin-left: -6px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+}
+
+.casino-reel-needle::before { top: 0; border-top: 8px solid var(--gold); }
+.casino-reel-needle::after { bottom: 0; border-bottom: 8px solid var(--gold); }
+
+.casino-reel-track {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  will-change: transform;
+}
+
+.reel-slot {
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  background: #141923;
+  border: 1px solid #4A5A70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+}
+
+.reel-slot.rare {
+  border-color: #A855F7;
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.reel-slot.mythic {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, rgba(224, 62, 79, 0.25), rgba(245, 196, 81, 0.16));
+}
+
+.reel-slot.winner {
+  border-width: 2px;
+  box-shadow: 0 0 20px rgba(245, 196, 81, 0.75);
+}
+
+.reel-slot img {
+  width: 38px;
+  height: 38px;
+}
+
+.reel-slot span {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: var(--bone);
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Treasure Chest Relic Prize Card */
+.chest-modal {
+  display: none;
+  width: min(460px, 100%);
+  text-align: center;
+  padding: 20px 22px 18px;
+}
+
+.chest-modal.revealed {
+  display: block;
+  animation: modalPopIn 280ms cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+.chest-modal.rare {
+  border-color: #C084FC;
+  box-shadow: 0 0 38px rgba(168, 85, 247, 0.45);
+}
+
+.chest-modal.mythic {
+  border-color: var(--gold);
+  box-shadow: 0 0 46px rgba(224, 62, 79, 0.55), 0 0 22px rgba(245, 196, 81, 0.45);
+}
+
+.jackpot-banner {
+  display: none;
+  margin-bottom: 10px;
+  padding: 5px 10px;
+  background: linear-gradient(90deg, rgba(224, 62, 79, 0.28), rgba(245, 196, 81, 0.35), rgba(224, 62, 79, 0.28));
+  border: 1px solid var(--gold);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  animation: phaseShimmer 1.5s linear infinite;
+}
+
+.jackpot-banner.visible {
+  display: block;
+}
+
+.chest-relic-hook {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--teal);
+}
+
+.jackpot-detail {
+  display: none;
+  margin-top: 6px;
+  padding: 5px 10px;
+  background: rgba(245, 196, 81, 0.12);
+  border: 1px solid rgba(245, 196, 81, 0.55);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--gold);
+}
+
+.jackpot-detail.visible {
+  display: block;
+}
+
+.claim-pulse {
+  animation: claimGlow 1.6s ease-in-out infinite;
+}
+
+@keyframes claimGlow {
+  0%, 100% { box-shadow: 0 4px 18px rgba(224, 62, 79, 0.35); }
+  50% { box-shadow: 0 4px 28px rgba(245, 196, 81, 0.65); }
+}
+
+.chest-souls {
+  margin-top: 4px;
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  color: var(--gold);
+}
+
+.chest-relic-showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 12px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+}
+
+.chest-icon-frame {
+  width: 72px;
+  height: 72px;
+  background: var(--surface);
+  border: 2px solid #C9BFB0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chest-icon-frame.rare { border-color: #A855F7; box-shadow: 0 0 18px rgba(168, 85, 247, 0.38); }
+.chest-icon-frame.mythic { border-color: var(--gold); box-shadow: 0 0 22px rgba(224, 62, 79, 0.5); }
+
+.chest-icon-frame img {
+  width: 48px;
+  height: 48px;
+}
+
+.chest-relic-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.chest-relic-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 34ch;
+}
+
+/* The Hollow Market (End-of-Level Shopkeeper) */
+.shop-modal {
+  width: min(740px, 100%);
+  padding: 20px 22px 20px;
+}
+
+.peddler-banner-wrap {
+  position: relative;
+  width: 100%;
+  height: 104px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  background: #0B0F17;
+}
+
+#peddlerCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.peddler-banner-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(90deg, rgba(11, 15, 23, 0.88) 0%, rgba(11, 15, 23, 0.25) 55%, rgba(11, 15, 23, 0.72) 100%);
+  pointer-events: none;
+}
+
+.shop-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.peddler-quip {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--bone);
+  max-width: 48ch;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.shop-status-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+}
+
+.shop-wallet {
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  color: var(--gold);
+}
+
+.shop-mini-stat {
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  color: var(--bone);
+}
+
+.shop-loop-badge {
+  margin-left: auto;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  padding: 2px 8px;
+  background: rgba(94, 234, 212, 0.12);
+  border: 1px solid rgba(94, 234, 212, 0.45);
+  color: var(--teal);
+}
+
+.shop-relic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.shop-relic-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  padding: 12px 10px 10px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  color: var(--bone);
+  cursor: pointer;
+  transition: transform 100ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.shop-relic-card.rare { border-color: rgba(168, 85, 247, 0.65); }
+.shop-relic-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+  background: #171F2E;
+}
+.shop-relic-card:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.shop-relic-card img {
+  width: 36px;
+  height: 36px;
+}
+
+.shop-relic-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.shop-relic-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  flex: 1;
+}
+
+.shop-price-pill {
+  margin-top: 4px;
+  padding: 3px 10px;
+  background: rgba(245, 196, 81, 0.12);
+  border: 1px solid rgba(245, 196, 81, 0.5);
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--gold);
+}
+
+.shop-relic-card.sold .shop-price-pill {
+  background: rgba(94, 234, 212, 0.14);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.shop-services-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.shop-service-btn {
+  appearance: none;
+  text-align: left;
+  padding: 10px 12px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  color: var(--bone);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.shop-service-btn:hover:not(:disabled) {
+  border-color: var(--bone);
+  background: #182132;
+}
+
+.shop-service-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.svc-title {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.svc-desc {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.svc-price {
+  margin-top: 2px;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--gold);
+}
+
+.shop-feedback {
+  min-height: 18px;
+  margin-top: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--teal);
+}
+
+/* Codex Tabs & Silhouettes */
+.codex-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.codex-tab {
+  appearance: none;
+  padding: 6px 18px;
+  background: #0D1118;
+  border: 1px solid var(--border-subtle);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.codex-tab.active {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(245, 196, 81, 0.08);
+}
+
+.trophy-card.silhouette img {
+  filter: brightness(0) invert(0.32);
+}
+
+/* Game Over 6-col stats & Final Relics Strip */
+.stats-grid.cols-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.final-relic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.shop-relic-card.unaffordable,
+.shop-service-btn.unaffordable {
+  border-color: rgba(224, 62, 79, 0.45);
+  opacity: 0.72;
+}
+
+.shop-relic-card.unaffordable .shop-price-pill,
+.shop-service-btn.unaffordable .svc-price {
+  border-color: rgba(224, 62, 79, 0.65);
+  color: #FF7A88;
+  background: rgba(224, 62, 79, 0.12);
+}
+
+.shake-deny {
+  animation: shakeDeny 320ms ease;
+}
+
+/* Shared Viewport-Clamped Floating Gothic Tooltip */
+.gothic-tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: 260px;
+  padding: 9px 11px;
+  background: rgba(13, 17, 24, 0.96);
+  border: 1px solid var(--bone);
+  outline: 1px solid rgba(242, 234, 216, 0.22);
+  outline-offset: -3px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.gothic-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.tt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.tt-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--bone);
+}
+
+.tt-tag {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--gold);
+}
+
+.tt-stats {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--teal);
+  margin-bottom: 4px;
+}
+
+.tt-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.stat-sub {
+  margin-top: 2px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .shop-relic-grid,
+  .shop-services-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-grid.cols-6 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .style-hud {
+    top: 60px;
+    right: 10px;
+    width: 110px;
+    padding: 6px;
+  }
+  .style-crest-box {
+    width: 56px;
+    height: 56px;
+  }
+  .style-letter {
+    font-size: 24px;
+  }
+}
