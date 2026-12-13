@@ -34,6 +34,13 @@ import {
 import { GothicRenderer } from "./renderer.js";
 import { GothicAudio } from "./audio.js";
 import { filigreeDivider, statIcon, titleEmblemSvg } from "./icons.js";
+import {
+  computeHunterScore,
+  fetchLeaderboard,
+  getOwnRunIds,
+  loadSavedHunterName,
+  submitLeaderboardRun,
+} from "./leaderboard.js";
 
 const JOYSTICK_MAX_R = 44;
 const JOYSTICK_DEADZONE = 0.14;
@@ -83,10 +90,7 @@ const soulReadoutEl = document.getElementById("soulReadout");
 const hudSoulsEl = document.getElementById("hudSouls");
 
 const bossHudEl = document.getElementById("bossHud");
-const bossNameEl = document.getElementById("bossName");
-const bossPhaseBadgeEl = document.getElementById("bossPhaseBadge");
-const bossHpTextEl = document.getElementById("bossHpText");
-const bossBarFillEl = document.getElementById("bossBarFill");
+const bossBarMap = new Map(); // uid -> { el, fillEl, ghostEl, hpEl, lastFrac, ghostFrac, ghostDelay, isPhase2 }
 
 const btnPause = document.getElementById("btnPause");
 const btnMusic = document.getElementById("btnMusic");
@@ -116,14 +120,25 @@ const deathBannerEl = document.getElementById("deathBanner");
 const deathSubEl = document.getElementById("deathSub");
 
 const startOverlay = document.getElementById("startOverlay");
+const reigningHunterEl = document.getElementById("reigningHunter");
 const titleEmblemWrapEl = document.getElementById("titleEmblemWrap");
 const titleDividerEl = document.getElementById("titleDivider");
 const stageGridEl = document.getElementById("stageGrid");
 const diffRowEl = document.getElementById("diffRow");
 const diffHintEl = document.getElementById("diffHint");
 const btnPlay = document.getElementById("btnPlay");
+const btnHallOfDusk = document.getElementById("btnHallOfDusk");
+const hallCrownIconEl = document.getElementById("hallCrownIcon");
 const btnTrophies = document.getElementById("btnTrophies");
 const trophyCountBadgeEl = document.getElementById("trophyCountBadge");
+
+const leaderboardOverlay = document.getElementById("leaderboardOverlay");
+const lbModeBadgeEl = document.getElementById("lbModeBadge");
+const lbFiligreeEl = document.getElementById("lbFiligree");
+const lbStageTabsEl = document.getElementById("lbStageTabs");
+const lbDiffTabsEl = document.getElementById("lbDiffTabs");
+const lbRowsEl = document.getElementById("lbRows");
+const btnLbClose = document.getElementById("btnLbClose");
 
 const armamentOverlay = document.getElementById("armamentOverlay");
 const armamentFiligreeEl = document.getElementById("armamentFiligree");
@@ -189,20 +204,28 @@ const btnShopDescend = document.getElementById("btnShopDescend");
 const btnShopRetire = document.getElementById("btnShopRetire");
 
 const pauseOverlay = document.getElementById("pauseOverlay");
+const pauseFiligreeEl = document.getElementById("pauseFiligree");
 const pauseSubEl = document.getElementById("pauseSub");
-const pauseTimeEl = document.getElementById("pauseTime");
-const pauseLevelEl = document.getElementById("pauseLevel");
-const pauseKillsEl = document.getElementById("pauseKills");
+const pauseTelemetryEl = document.getElementById("pauseTelemetry");
 const pauseWeaponsEl = document.getElementById("pauseWeapons");
 const pausePassivesEl = document.getElementById("pausePassives");
 const pauseRelicsEl = document.getElementById("pauseRelics");
 const btnResume = document.getElementById("btnResume");
 const btnPauseRestart = document.getElementById("btnPauseRestart");
 const btnPauseMenu = document.getElementById("btnPauseMenu");
+const btnPauseSfx = document.getElementById("btnPauseSfx");
+const btnPauseMusic = document.getElementById("btnPauseMusic");
 
 const gameOverOverlay = document.getElementById("gameOverOverlay");
 const gameOverHeadingEl = document.getElementById("gameOverHeading");
 const gameOverSubEl = document.getElementById("gameOverSub");
+const finalHunterScoreEl = document.getElementById("finalHunterScore");
+const scoreSubmitFormEl = document.getElementById("scoreSubmitForm");
+const hunterNameInputEl = document.getElementById("hunterNameInput");
+const btnSubmitScore = document.getElementById("btnSubmitScore");
+const scoreRecordedRowEl = document.getElementById("scoreRecordedRow");
+const scoreRecordedMsgEl = document.getElementById("scoreRecordedMsg");
+const btnViewHallFromEnd = document.getElementById("btnViewHallFromEnd");
 const finalTimeEl = document.getElementById("finalTime");
 const finalLevelEl = document.getElementById("finalLevel");
 const finalKillsEl = document.getElementById("finalKills");
@@ -260,7 +283,15 @@ hudSkullIconEl.src = atlas.iconUrls.ui_skull;
 if (titleEmblemWrapEl) titleEmblemWrapEl.innerHTML = titleEmblemSvg();
 if (titleDividerEl) titleDividerEl.innerHTML = filigreeDivider(210);
 if (armamentFiligreeEl) armamentFiligreeEl.innerHTML = filigreeDivider(220);
+if (pauseFiligreeEl) pauseFiligreeEl.innerHTML = filigreeDivider(180);
+if (lbFiligreeEl) lbFiligreeEl.innerHTML = filigreeDivider(220);
+if (hallCrownIconEl) hallCrownIconEl.innerHTML = statIcon("crown", { size: 12 });
 if (shuffleIconWrapEl) shuffleIconWrapEl.innerHTML = statIcon("shuffle", { size: 13 });
+
+let lbStageFilter = "all";
+let lbDiffFilter = "all";
+let currentRunScorePayload = null;
+let currentRunSubmitted = false;
 
 function loadDifficultyPref() {
   try {
@@ -380,6 +411,115 @@ function syncAudioButtons() {
   muteSvgOff.style.display = muted ? "block" : "none";
   btnMusic.classList.toggle("muted", muted || musicMuted);
   btnMusic.setAttribute("aria-pressed", String(musicMuted));
+  if (btnPauseSfx) btnPauseSfx.textContent = muted ? "AUDIO: OFF" : "AUDIO: ON";
+  if (btnPauseMusic) btnPauseMusic.textContent = (muted || musicMuted) ? "MUSIC: OFF" : "MUSIC: ON";
+}
+
+function getOwnedRelicEntries(ext) {
+  if (!ext) return [];
+  const seen = new Set();
+  const out = [];
+  const pushId = (rid) => {
+    if (!rid || seen.has(rid)) return;
+    const def = RELIC_BY_ID[rid];
+    if (!def) return;
+    const cnt = ext.relicCounts?.[rid] || (ext.relicSet?.has(rid) ? 1 : 0) || (Array.isArray(ext.relics) && ext.relics.includes(rid) ? 1 : 0);
+    if (cnt <= 0) return;
+    seen.add(rid);
+    out.push({ def, count: cnt });
+  };
+  if (Array.isArray(ext.relics)) {
+    for (let i = 0; i < ext.relics.length; i++) pushId(ext.relics[i]);
+  }
+  if (ext.relicCounts) {
+    for (const rid of Object.keys(ext.relicCounts)) pushId(rid);
+  }
+  return out;
+}
+
+function toRoman(n) {
+  const map = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+  return map[Math.max(0, Math.min(map.length - 1, (n || 1) - 1))] || String(n);
+}
+
+function getLiveHunterScore(sim) {
+  const ext = sim.ext;
+  return computeHunterScore({
+    timeSec: ext ? ext.totalRunTime : sim.gameTime,
+    kills: sim.kills,
+    mainBosses: ext ? (ext.bossesSlain || 0) : 0,
+    miniBosses: ext ? (ext.miniBossesSlain || 0) : 0,
+    descentLevel: ext ? (ext.descentLevel || 0) : 0,
+    peakStyleIdx: ext ? (ext.stylePeakRankIdx || 0) : 0,
+    difficulty: sim.difficultyId || "hard",
+  });
+}
+
+// --- Hall of Dusk Global Leaderboard ---
+async function refreshReigningHunter() {
+  if (!reigningHunterEl) return;
+  const res = await fetchLeaderboard({ stage: "all", difficulty: "all", limit: 1 });
+  const top = res.entries && res.entries[0];
+  if (top) {
+    reigningHunterEl.innerHTML = `${statIcon("crown", { size: 12 })}<span>#1 ${top.name.toUpperCase()}</span><span class="reigning-score">${top.score.toLocaleString()}</span>`;
+    reigningHunterEl.classList.add("visible");
+  } else {
+    reigningHunterEl.classList.remove("visible");
+  }
+}
+
+async function refreshLeaderboard() {
+  lbRowsEl.innerHTML = `<div class="lb-empty">Consulting the archives...</div>`;
+  const res = await fetchLeaderboard({ stage: lbStageFilter, difficulty: lbDiffFilter, limit: 50 });
+  const ownIds = getOwnRunIds();
+
+  lbModeBadgeEl.textContent = res.mode === "global" ? "GLOBAL" : "LOCAL ARCHIVE";
+  lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
+
+  if (!res.entries.length) {
+    lbRowsEl.innerHTML = `<div class="lb-empty">No hunts recorded for this chapter yet. Descend and claim the first crown.</div>`;
+    return;
+  }
+
+  const stageShort = { forest: "Wood", crypt: "Crypt", tundra: "Tundra" };
+  lbRowsEl.innerHTML = "";
+  for (const row of res.entries) {
+    const styleObj = STYLE_RANKS.find((s) => s.id === row.peakStyle) || STYLE_RANKS[0];
+    const isOwn = ownIds.has(row.id);
+    const rankCls = row.rank === 1 ? "r1" : row.rank === 2 ? "r2" : row.rank === 3 ? "r3" : "";
+    const rankHtml = row.rank === 1
+      ? `${statIcon("crown", { size: 12 })}<span>1</span>`
+      : `<span>#${row.rank}</span>`;
+    const wepIcons = (row.weapons || []).slice(0, 3)
+      .map((wid) => `<img class="px-icon" src="${atlas.iconUrls[wid] || ""}" alt="" title="${GOTHIC_WEAPONS[wid]?.name || wid}" />`)
+      .join("");
+    const diffTag = row.difficulty === "nightmare" ? " · NM" : "";
+    const el = document.createElement("div");
+    el.className = isOwn ? "lb-row own" : "lb-row";
+    el.innerHTML = `
+      <span class="lb-rank ${rankCls}">${rankHtml}</span>
+      <span class="lb-hunter">${row.name}</span>
+      <span class="lb-score num">${row.score.toLocaleString()}</span>
+      <span class="lb-style ctr" style="color:${styleObj.color}">${row.peakStyle}</span>
+      <span class="lb-stage">${stageShort[row.stage] || row.stage} · ${toRoman(row.descent || 1)}${diffTag}</span>
+      <span class="num">${formatTime(row.timeSec || 0)}</span>
+      <span class="num">${(row.kills || 0).toLocaleString()}</span>
+      <span class="lb-weapons rt">${wepIcons}</span>
+    `;
+    lbRowsEl.appendChild(el);
+  }
+}
+
+function openLeaderboardModal() {
+  hideTooltip();
+  trophiesOverlay.classList.remove("visible");
+  leaderboardOverlay.classList.add("visible");
+  refreshLeaderboard();
+}
+
+function clearBossBars() {
+  bossBarMap.clear();
+  bossHudEl.innerHTML = "";
 }
 
 function formatTime(sec) {
@@ -1170,7 +1310,8 @@ function returnToTitle() {
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
   trophiesOverlay.classList.remove("visible");
-  bossHudEl.classList.remove("visible");
+  leaderboardOverlay.classList.remove("visible");
+  clearBossBars();
   styleHudEl.classList.remove("visible");
   ribbonBannerEl.classList.remove("visible");
   startOverlay.classList.add("visible");
@@ -1178,6 +1319,7 @@ function returnToTitle() {
   renderer.resetJuice(core.sim.player.x, core.sim.player.y);
   buildTitleSelectors();
   syncTitleSelectors();
+  refreshReigningHunter();
 }
 
 function startRun({ skipIntro = false } = {}) {
@@ -1236,6 +1378,8 @@ function startRun({ skipIntro = false } = {}) {
 
   startOverlay.classList.remove("visible");
   trophiesOverlay.classList.remove("visible");
+  leaderboardOverlay.classList.remove("visible");
+  clearBossBars();
   pauseOverlay.classList.remove("visible");
   levelUpOverlay.classList.remove("visible");
   armamentOverlay.classList.remove("visible");
@@ -1414,6 +1558,7 @@ function showEndRunModal({ retired = false } = {}) {
   const clearedAll = (ext ? ext.stagesCleared : 0) + (retired ? 1 : 0) >= 3;
   const peakRank = STYLE_RANKS[ext ? ext.stylePeakRankIdx : 0] || STYLE_RANKS[0];
   const styleScore = ext ? ext.styleTotalScore : 0;
+  const hunterScore = getLiveHunterScore(sim);
 
   const prevRec = stageRecords[sim.stageId] || { bestTime: 0, bestKills: 0, bestRankIdx: 0 };
   const newBestTime = totalSec > (prevRec.bestTime || 0) && totalSec >= 1;
@@ -1428,6 +1573,29 @@ function showEndRunModal({ retired = false } = {}) {
   gameOverHeadingEl.textContent = clearedAll && retired ? "DAWN CLAIMED — VICTORY" : retired ? "DESCENT RECORDED" : "CLAIMED BY THE NIGHT";
   gameOverHeadingEl.className = clearedAll && retired ? "modal-title" : "modal-title crimson";
   gameOverSubEl.textContent = `${st.name} · ${df.name}${stagesReached > 1 ? ` · Stage ${stagesReached}` : ""}`;
+  animateCounter(finalHunterScoreEl, hunterScore, (v) => Math.round(v).toLocaleString(), 580);
+
+  // Prepare Hall of Dusk inline submission strip
+  const ownedRelics = getOwnedRelicEntries(ext);
+  const totalRelicStacks = ownedRelics.reduce((acc, r) => acc + r.count, 0);
+  currentRunSubmitted = false;
+  currentRunScorePayload = {
+    score: hunterScore,
+    stage: sim.stageId,
+    difficulty: sim.difficultyId === "nightmare" ? "nightmare" : "hard",
+    descent: stagesReached,
+    timeSec: Math.round(totalSec),
+    kills: sim.kills,
+    level: sim.player.level,
+    peakStyle: peakRank.id,
+    weapons: sim.player.weapons.map((w) => w.id).slice(0, 6),
+    relicCount: totalRelicStacks,
+  };
+  hunterNameInputEl.value = loadSavedHunterName();
+  btnSubmitScore.disabled = false;
+  btnSubmitScore.textContent = "RECORD RUN";
+  scoreSubmitFormEl.style.display = "flex";
+  scoreRecordedRowEl.style.display = "none";
 
   animateCounter(finalTimeEl, totalSec, (v) => formatTime(v), 480);
   animateCounter(finalLevelEl, sim.player.level, (v) => String(Math.max(1, Math.round(v))), 380);
@@ -1440,13 +1608,9 @@ function showEndRunModal({ retired = false } = {}) {
   bestTimeBadgeEl.classList.toggle("visible", newBestTime);
   bestKillsBadgeEl.classList.toggle("visible", newBestKills);
 
-  const relics = ext ? ext.relics : [];
-  finalRelicsSectionEl.style.display = relics.length ? "block" : "none";
+  finalRelicsSectionEl.style.display = ownedRelics.length ? "block" : "none";
   finalRelicsEl.innerHTML = "";
-  for (const rid of relics) {
-    const def = RELIC_BY_ID[rid];
-    if (!def) continue;
-    const cnt = ext?.relicCounts?.[def.id] || 1;
+  for (const { def, count: cnt } of ownedRelics) {
     const sum = getRelicStackSummary(def.id, cnt);
     const slot = document.createElement("div");
     slot.className = `item-slot relic-slot ${def.rarity}`;
@@ -1469,17 +1633,115 @@ function renderPauseModal() {
   const ext = sim.ext;
   const st = GOTHIC_STAGES[sim.stageId] || GOTHIC_STAGES.forest;
   const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.hard;
-  pauseSubEl.textContent = `${st.name} · ${df.name}`;
-  pauseTimeEl.textContent = formatTime(sim.gameTime);
-  pauseLevelEl.textContent = String(sim.player.level);
-  pauseKillsEl.textContent = String(sim.kills);
+  const descentIdx = (ext?.descentLevel || 0) + 1;
+  pauseSubEl.textContent = `${CHAPTER_NUMS[sim.stageId] || "I."} ${st.name} · ${df.name} · Descent ${toRoman(descentIdx)}`;
 
-  renderBuildList(pauseWeaponsEl, sim.player.weapons, "weapon");
+  // 1. Borderless Icon-Driven Run Telemetry Strip
+  const rank = STYLE_RANKS[ext ? (ext.styleRankIdx || 0) : 0] || STYLE_RANKS[0];
+  const bonusParts = [];
+  if (rank.xpMult > 1) bonusParts.push(`+${Math.round((rank.xpMult - 1) * 100)}% XP`);
+  if (rank.soulMult > 1) bonusParts.push(`+${Math.round((rank.soulMult - 1) * 100)}% Souls`);
+  if (rank.speedMult > 1) bonusParts.push(`+${Math.round((rank.speedMult - 1) * 100)}% Speed`);
+  if (rank.atkSpeedMult > 1) bonusParts.push(`+${Math.round((rank.atkSpeedMult - 1) * 100)}% Haste`);
+  const score = getLiveHunterScore(sim);
+
+  pauseTelemetryEl.innerHTML = `
+    <span class="stat-pair">${statIcon("clock", { size: 13 })}<span>${formatTime(sim.gameTime)}</span></span>
+    <span class="tele-sep"></span>
+    <span style="color:var(--teal)">LV. ${sim.player.level}</span>
+    <span class="tele-sep"></span>
+    <span class="stat-pair">${statIcon("skull", { size: 13 })}<span>${sim.kills.toLocaleString()}</span></span>
+    <span class="tele-sep"></span>
+    <span class="stat-pair" style="color:var(--gold)">${statIcon("soul", { size: 12 })}<span>${ext ? ext.souls : 0}</span></span>
+    <span class="tele-sep"></span>
+    <span class="stat-pair" style="color:var(--gold)">${statIcon("crown", { size: 12 })}<span>${score.toLocaleString()}</span></span>
+    <span class="tele-sep"></span>
+    <span class="tele-style-rank" style="color:${rank.color}">${rank.id}</span>
+    ${bonusParts.length ? `<span class="tele-style-bonus">${bonusParts.join(" · ")}</span>` : ""}
+  `;
+
+  // 2. Borderless 2-Column Weapons with Visual Level Pips & Hover Tooltips
+  pauseWeaponsEl.innerHTML = "";
+  if (!sim.player.weapons.length) {
+    pauseWeaponsEl.innerHTML = `<div class="pause-empty-muted">No armaments equipped.</div>`;
+  } else {
+    for (const w of sim.player.weapons) {
+      const def = ALL_WEAPON_BY_ID[w.id];
+      const meta = GOTHIC_WEAPONS[w.id];
+      const evolved = Boolean(def?.evolveLevel && w.level >= def.evolveLevel);
+      const pipsHtml = evolved
+        ? `<span class="lv-evolved-tag">${statIcon("crown", { size: 11 })}EVOLVED</span>`
+        : Array.from({ length: 5 }, (_, i) => `<span class="lv-pip ${i < w.level ? "on weapon" : ""}"></span>`).join("");
+      const row = document.createElement("div");
+      row.className = "pause-row";
+      row.innerHTML = `
+        <div class="pause-row-ico"><img class="px-icon" src="${atlas.iconUrls[w.id] || ""}" alt="" /></div>
+        <span class="pause-row-name">${evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id)}</span>
+        <span class="pause-row-pips">${pipsHtml}</span>
+      `;
+      bindTooltip(row, () => ({
+        name: evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id),
+        tag: evolved ? "★ EVOLVED" : `LV. ${w.level}/5`,
+        stats: `DMG ${Math.round(core.getWeaponDamage(w))} · CD ${core.getWeaponCooldown(w).toFixed(2)}s · RNG ${Math.round(core.getWeaponRange(w))}`,
+        desc: meta?.desc || "",
+      }));
+      pauseWeaponsEl.appendChild(row);
+    }
+  }
+
+  // 3. Borderless 2-Column Charms with Visual Level Pips & Hover Tooltips
+  pausePassivesEl.innerHTML = "";
   const passiveArr = Object.keys(sim.player.passives)
     .sort()
     .map((id) => ({ id, count: sim.player.passives[id].count }));
-  renderBuildList(pausePassivesEl, passiveArr, "passive");
-  renderBuildList(pauseRelicsEl, ext ? ext.relics : [], "relic");
+  if (!passiveArr.length) {
+    pausePassivesEl.innerHTML = `<div class="pause-empty-muted">No charms claimed yet.</div>`;
+  } else {
+    for (const item of passiveArr) {
+      const meta = GOTHIC_PASSIVES[item.id];
+      const maxS = ALL_PASSIVE_BY_ID[item.id]?.maxStack || 5;
+      const pipsHtml = Array.from({ length: maxS }, (_, i) => `<span class="lv-pip ${i < item.count ? "on charm" : ""}"></span>`).join("");
+      const row = document.createElement("div");
+      row.className = "pause-row";
+      row.innerHTML = `
+        <div class="pause-row-ico"><img class="px-icon" src="${atlas.iconUrls[item.id] || ""}" alt="" /></div>
+        <span class="pause-row-name">${meta?.name || item.id}</span>
+        <span class="pause-row-pips">${pipsHtml}</span>
+      `;
+      bindTooltip(row, () => ({
+        name: meta?.name || item.id,
+        tag: `LV. ${item.count}/${maxS}`,
+        stats: "CHARM",
+        desc: meta?.desc || "",
+      }));
+      pausePassivesEl.appendChild(row);
+    }
+  }
+
+  // 4. Fixed Relics Row (reads unified ext.relics + ext.relicCounts, floating rarity-glowing 28x28 icons!)
+  pauseRelicsEl.innerHTML = "";
+  const ownedRelics = getOwnedRelicEntries(ext);
+  if (!ownedRelics.length) {
+    pauseRelicsEl.innerHTML = `<div class="pause-empty-muted">No relics claimed yet.</div>`;
+  } else {
+    for (const { def, count } of ownedRelics) {
+      const sum = getRelicStackSummary(def.id, count);
+      const chip = document.createElement("div");
+      chip.className = `pause-relic-chip ${def.rarity}`;
+      chip.innerHTML = `
+        <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
+        ${count > 1 ? `<span class="pause-relic-stack">×${count}</span>` : ""}
+      `;
+      bindTooltip(chip, () => ({
+        name: `${def.name}${count > 1 ? ` (×${count})` : ""}`,
+        tag: def.rarity.toUpperCase(),
+        stats: sum.current,
+        desc: sum.next,
+      }));
+      pauseRelicsEl.appendChild(chip);
+    }
+  }
+  syncAudioButtons();
 }
 
 function pauseRun() {
@@ -1833,14 +2095,12 @@ function updateHud(snap) {
     }
 
     // Bottom-Left RoR2 Infinite Stackable Relic Ribbon (with xN stack badges & stacked tooltips!)
-    const relicKey = ext.relics.map((rid) => `${rid}:${ext.relicCounts?.[rid] || 1}`).join(",");
+    const ownedHudRelics = getOwnedRelicEntries(ext);
+    const relicKey = ownedHudRelics.map((r) => `${r.def.id}:${r.count}`).join(",");
     if (relicKey !== renderedRelicKey) {
       renderedRelicKey = relicKey;
       relicSlotsEl.innerHTML = "";
-      for (const rid of ext.relics) {
-        const def = RELIC_BY_ID[rid];
-        if (!def) continue;
-        const cnt = ext.relicCounts?.[rid] || 1;
+      for (const { def, count: cnt } of ownedHudRelics) {
         const slot = document.createElement("div");
         slot.className = `item-slot relic-slot ${def.rarity}`;
         slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />${cnt > 1 ? `<span class="relic-stack-badge">×${cnt}</span>` : ""}`;
@@ -1890,40 +2150,92 @@ function updateHud(snap) {
     }
   }
 
-  // Boss & Mini-Boss GPU-composited HP Bar (+ Phase II Shimmer Badge!)
-  const liveBoss = sim.enemies.find((e) => e.boss) || sim.enemies.find((e) => e.miniboss);
-  const hasBoss = Boolean(liveBoss);
-  if (hudCache.bossVis !== hasBoss) {
-    hudCache.bossVis = hasBoss;
-    bossHudEl.classList.toggle("visible", hasBoss);
+  // Borderless Dark Souls / Hades Sculpted Boss & Mini-Boss Health Bars (with 50% Phase II notch & trailing gold drain!)
+  const activeBosses = [];
+  for (let i = 0; i < sim.enemies.length; i++) {
+    const e = sim.enemies[i];
+    if (e.boss && !e.isBossEcho && e.hp > 0) activeBosses.push(e);
   }
-  if (liveBoss) {
-    const isP2 = Boolean(liveBoss.boss && liveBoss.phase === 2);
-    if (hudCache.bossPhase2 !== isP2) {
-      hudCache.bossPhase2 = isP2;
-      bossHudEl.classList.toggle("phase2", isP2);
+  for (let i = 0; i < sim.enemies.length; i++) {
+    const e = sim.enemies[i];
+    if (e.miniboss && e.hp > 0) activeBosses.push(e);
+  }
+  const activeSet = new Set();
+  for (let i = 0; i < activeBosses.length && i < 3; i++) {
+    const b = activeBosses[i];
+    activeSet.add(b.uid);
+    const frac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
+    const isMain = Boolean(b.boss);
+    const isP2 = Boolean(isMain && (b.phase === 2 || frac <= 0.5));
+    let entry = bossBarMap.get(b.uid);
+    if (!entry) {
+      const el = document.createElement("div");
+      el.className = `boss-entry ${isMain ? "main" : "mini"}${isP2 ? " phase2" : ""}`;
+      const bName = isMain
+        ? (GOTHIC_BOSSES[b.id] || b.type?.name || "Boss")
+        : (b.type?.name || b.id);
+      const meta = isMain ? GOTHIC_BOSS_META[b.id] : null;
+      const endcapL = `<svg class="boss-endcap" width="${isMain ? 16 : 12}" height="${isMain ? 14 : 10}" viewBox="0 0 16 14" aria-hidden="true"><path d="M1 7L8 2L15 7L8 12Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="7" r="1.8" fill="currentColor"/></svg>`;
+      const endcapR = `<svg class="boss-endcap" width="${isMain ? 16 : 12}" height="${isMain ? 14 : 10}" viewBox="0 0 16 14" aria-hidden="true"><path d="M1 7L8 2L15 7L8 12Z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="7" r="1.8" fill="currentColor"/></svg>`;
+      el.innerHTML = `
+        <div class="boss-head-row">
+          <span class="boss-title-wrap">
+            ${isMain ? statIcon("crown", { size: 12, color: "#E03E4F" }) : ""}
+            <span class="boss-title-name">${bName}</span>
+            ${isMain && meta?.subtitle ? `<span class="boss-epithet">${meta.subtitle}</span>` : ""}
+            ${isMain ? `<span class="boss-phase-crest">II</span>` : ""}
+          </span>
+          <span class="boss-hp-num">${Math.ceil(b.hp).toLocaleString()}</span>
+        </div>
+        <div class="boss-bar-rail">
+          ${endcapL}
+          <div class="boss-trough">
+            <div class="boss-trough-clip">
+              <div class="boss-ghost-fill"></div>
+              <div class="boss-bar-fill"></div>
+            </div>
+            ${isMain ? `<div class="boss-half-notch" aria-hidden="true"></div>` : ""}
+          </div>
+          ${endcapR}
+        </div>
+      `;
+      bossHudEl.appendChild(el);
+      entry = {
+        el,
+        fillEl: el.querySelector(".boss-bar-fill"),
+        ghostEl: el.querySelector(".boss-ghost-fill"),
+        hpEl: el.querySelector(".boss-hp-num"),
+        lastFrac: frac,
+        ghostFrac: frac,
+        ghostDelay: 0,
+        isPhase2: isP2,
+        lastHpStr: "",
+      };
+      bossBarMap.set(b.uid, entry);
     }
-    const bName = liveBoss.boss
-      ? (GOTHIC_BOSSES[liveBoss.id] || liveBoss.type?.name || "Boss")
-      : `MINI-BOSS · ${liveBoss.type?.name || liveBoss.id}`;
-    if (hudCache.bossName !== bName) {
-      hudCache.bossName = bName;
-      bossNameEl.textContent = bName;
+    if (frac < entry.lastFrac - 0.002) {
+      entry.ghostFrac = Math.max(entry.ghostFrac, entry.lastFrac);
+      entry.ghostDelay = 0.38;
+    } else if (frac > entry.ghostFrac) {
+      entry.ghostFrac = frac;
     }
-    const bHpStr = `${Math.ceil(liveBoss.hp)} / ${Math.ceil(liveBoss.maxHp)}`;
-    if (hudCache.bossHpText !== bHpStr) {
-      hudCache.bossHpText = bHpStr;
-      bossHpTextEl.textContent = bHpStr;
+    entry.lastFrac = frac;
+    entry.fillEl.style.transform = `scaleX(${frac.toFixed(4)})`;
+    const hpStr = Math.ceil(b.hp).toLocaleString();
+    if (entry.lastHpStr !== hpStr) {
+      entry.lastHpStr = hpStr;
+      entry.hpEl.textContent = hpStr;
     }
-    const bFrac = Math.max(0, Math.min(1, liveBoss.hp / Math.max(1, liveBoss.maxHp)));
-    const bScaleStr = `scaleX(${bFrac.toFixed(4)})`;
-    if (hudCache.bossScale !== bScaleStr) {
-      hudCache.bossScale = bScaleStr;
-      bossBarFillEl.style.transform = bScaleStr;
+    if (entry.isPhase2 !== isP2) {
+      entry.isPhase2 = isP2;
+      entry.el.classList.toggle("phase2", isP2);
     }
-  } else if (hudCache.bossPhase2) {
-    hudCache.bossPhase2 = false;
-    bossHudEl.classList.remove("phase2");
+  }
+  for (const [uid, entry] of bossBarMap) {
+    if (!activeSet.has(uid)) {
+      entry.el.remove();
+      bossBarMap.delete(uid);
+    }
   }
 
   // Equipped weapon & charm square icon slots (with viewport-clamped live stat tooltips!)
@@ -2291,6 +2603,17 @@ function frame(now) {
     }
     hpGhostEl.style.transform = `scaleX(${hpGhostFrac.toFixed(4)})`;
   }
+  // Boss & Mini-Boss trailing pale-gold damage bars
+  if (bossBarMap.size > 0) {
+    for (const entry of bossBarMap.values()) {
+      if (entry.ghostDelay > 0) {
+        entry.ghostDelay = Math.max(0, entry.ghostDelay - clampedSec);
+      } else if (entry.ghostFrac > entry.lastFrac) {
+        entry.ghostFrac = Math.max(entry.lastFrac, entry.ghostFrac - clampedSec * 0.72);
+      }
+      entry.ghostEl.style.transform = `scaleX(${entry.ghostFrac.toFixed(4)})`;
+    }
+  }
   if (trophyToastTimer > 0) {
     trophyToastTimer -= clampedSec;
     if (trophyToastTimer <= 0) trophyToastEl.classList.remove("visible");
@@ -2373,6 +2696,11 @@ function frame(now) {
 window.addEventListener("resize", () => renderer.resize());
 
 window.addEventListener("keydown", (e) => {
+  // Never hijack keyboard typing inside the Hunter Name leaderboard input!
+  if (document.activeElement === hunterNameInputEl) {
+    if (e.key === "Escape") hunterNameInputEl.blur();
+    return;
+  }
   audio.unlock();
   const k = e.key.toLowerCase();
 
@@ -2410,6 +2738,11 @@ window.addEventListener("keydown", (e) => {
   }
 
   if ((k === "escape" || k === "p") && !e.repeat) {
+    if (leaderboardOverlay.classList.contains("visible")) {
+      e.preventDefault();
+      leaderboardOverlay.classList.remove("visible");
+      return;
+    }
     if (trophiesOverlay.classList.contains("visible")) {
       e.preventDefault();
       trophiesOverlay.classList.remove("visible");
@@ -2422,7 +2755,7 @@ window.addEventListener("keydown", (e) => {
     }
   }
 
-  if (mode === "title" && !trophiesOverlay.classList.contains("visible") && (k === "enter" || k === " ")) {
+  if (mode === "title" && !trophiesOverlay.classList.contains("visible") && !leaderboardOverlay.classList.contains("visible") && (k === "enter" || k === " ")) {
     e.preventDefault();
     startRun();
     return;
@@ -2537,6 +2870,50 @@ btnTouchInteract.addEventListener("pointerdown", (e) => {
 });
 
 btnPlay.addEventListener("click", () => startRun());
+btnHallOfDusk.addEventListener("click", () => { audio.unlock(); audio.playUiTick(); openLeaderboardModal(); });
+reigningHunterEl.addEventListener("click", () => { audio.unlock(); audio.playUiTick(); openLeaderboardModal(); });
+btnLbClose.addEventListener("click", () => { audio.playUiTick(); leaderboardOverlay.classList.remove("visible"); });
+btnHallOfDusk.addEventListener("mouseenter", () => audio.playUiTick());
+lbStageTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    audio.playUiTick();
+    lbStageFilter = tab.dataset.stage || "all";
+    lbStageTabsEl.querySelectorAll(".lb-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    refreshLeaderboard();
+  });
+});
+lbDiffTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    audio.playUiTick();
+    lbDiffFilter = tab.dataset.diff || "all";
+    lbDiffTabsEl.querySelectorAll(".lb-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    refreshLeaderboard();
+  });
+});
+scoreSubmitFormEl.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (currentRunSubmitted || !currentRunScorePayload) return;
+  audio.unlock();
+  btnSubmitScore.disabled = true;
+  btnSubmitScore.textContent = "RECORDING...";
+  const res = await submitLeaderboardRun({
+    ...currentRunScorePayload,
+    name: hunterNameInputEl.value,
+  });
+  if (res && res.ok) {
+    currentRunSubmitted = true;
+    audio.playShopBuy();
+    scoreSubmitFormEl.style.display = "none";
+    scoreRecordedMsgEl.textContent = `✦ RANKED #${res.rank || 1} IN HALL OF DUSK`;
+    scoreRecordedRowEl.style.display = "flex";
+    refreshReigningHunter();
+  } else {
+    btnSubmitScore.disabled = false;
+    btnSubmitScore.textContent = "RECORD RUN";
+  }
+});
+btnViewHallFromEnd.addEventListener("click", () => { audio.playUiTick(); openLeaderboardModal(); });
+
 btnTrophies.addEventListener("click", () => { audio.unlock(); openTrophiesModal(); });
 tabTrophies.addEventListener("click", () => renderCodexModal("trophies"));
 tabRelics.addEventListener("click", () => renderCodexModal("relics"));
@@ -2589,6 +2966,9 @@ btnShopRetire.addEventListener("click", () => showEndRunModal({ retired: true })
 btnResume.addEventListener("click", resumeRun);
 btnPauseRestart.addEventListener("click", () => startRun({ skipIntro: true }));
 btnPauseMenu.addEventListener("click", returnToTitle);
+[btnResume, btnPauseRestart, btnPauseMenu].forEach((b) => b.addEventListener("mouseenter", () => audio.playUiTick()));
+if (btnPauseSfx) btnPauseSfx.addEventListener("click", () => { audio.unlock(); audio.toggleMute(); syncAudioButtons(); });
+if (btnPauseMusic) btnPauseMusic.addEventListener("click", () => { audio.unlock(); audio.toggleMusicMute(); syncAudioButtons(); });
 btnRetry.addEventListener("click", () => startRun({ skipIntro: true }));
 btnGameOverMenu.addEventListener("click", returnToTitle);
 btnPause.addEventListener("click", () => { audio.unlock(); togglePause(); });
@@ -2620,6 +3000,12 @@ window.__DUSKWARD_QA__ = {
   selectStarterArmament: (idx) => selectStarterArmament(idx),
   shuffleStarterArmament: () => shuffleStarterArmament(),
   descendToNextStage: () => descendToNextStage(),
+  pauseRun: () => pauseRun(),
+  resumeRun: () => resumeRun(),
+  openLeaderboardModal: () => openLeaderboardModal(),
+  showEndRunNow: () => showEndRunModal({ retired: false }),
+  refreshReigningHunter: () => refreshReigningHunter(),
+  updateHudNow: () => updateHud(core.snapshot()),
   interactNow: () => { const r = core.interact(); updateHud(core.snapshot()); return r; },
   spawnBulletHellStress: ({ enemyCount = 250, playerProj = 95, enemyProj = 95 } = {}) => {
     const sim = core.sim;
@@ -2698,5 +3084,6 @@ window.__DUSKWARD_QA__ = {
 buildTitleSelectors();
 syncTitleSelectors();
 syncAudioButtons();
+refreshReigningHunter();
 renderer.resetJuice(core.sim.player.x, core.sim.player.y);
 requestAnimationFrame(frame);

@@ -778,6 +778,7 @@ export function createSim({
       stagesCleared: carryOver ? (carryOver.stagesCleared || 0) : 0,
       totalRunTime: carryOver ? (carryOver.totalRunTime || 0) : 0,
       bossesSlain: carryOver ? (carryOver.bossesSlain || 0) : 0,
+      miniBossesSlain: carryOver ? (carryOver.miniBossesSlain || 0) : 0,
       walls: layout.walls,
       alcoves: layout.alcoves,
       nearWall: false,
@@ -4773,6 +4774,7 @@ export function createSim({
               bonusSouls: 15,
               alwaysVisible: true,
             });
+            ext.miniBossesSlain = (ext.miniBossesSlain || 0) + 1;
             emitExt({ type: "miniboss_kill", id: e.id, name: e.type.name, x: e.x, y: e.y });
           } else if (e.champion || e.id === "golem" || e.id === "bomber" || e.id === "illusionist") {
             spawnSoulBurst(e.x, e.y, 4 + Math.floor(extRng() * 3), 2);
@@ -5488,6 +5490,7 @@ export function createSim({
       stagesCleared: (ext ? ext.stagesCleared : 0) + 1,
       totalRunTime: ext ? ext.totalRunTime : sim.gameTime,
       bossesSlain: ext ? ext.bossesSlain : 0,
+      miniBossesSlain: ext ? (ext.miniBossesSlain || 0) : 0,
       level: player.level,
       exp: player.exp,
       expToNext: player.expToNext,

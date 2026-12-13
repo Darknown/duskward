@@ -62,18 +62,8 @@
             <span id="hudSouls">0</span>
           </span>
         </div>
-        <div id="bossHud" aria-label="Boss health">
-          <div class="boss-top">
-            <span class="boss-name-wrap">
-              <span id="bossName">The Reaper</span>
-              <span id="bossPhaseBadge" class="boss-phase-badge">PHASE II</span>
-            </span>
-            <span id="bossHpText">2500 / 2500</span>
-          </div>
-          <div class="boss-bar-outer">
-            <div id="bossBarFill" class="boss-bar-fill"></div>
-          </div>
-        </div>
+        <!-- Borderless Souls/Hades Floating Boss & Mini-Boss Health Bars -->
+        <div id="bossHud" class="boss-hud-stack" aria-label="Boss health"></div>
       </div>
 
       <div id="hudRight">
@@ -168,6 +158,7 @@
 
     <!-- Asymmetric Live-Diorama Title Screen (Left Editorial Rail + Right 60% Live Canvas) -->
     <div id="startOverlay" class="overlay title-overlay visible" role="dialog" aria-modal="true" aria-labelledby="titleHeading">
+      <button id="reigningHunter" class="reigning-hunter" type="button" title="Open Hall of Dusk"></button>
       <div class="title-rail">
         <div class="title-brand">
           <div id="titleEmblemWrap" class="title-emblem-wrap" aria-hidden="true"></div>
@@ -190,10 +181,61 @@
             <svg class="cta-bracket br" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 11H9L11 9V1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
             <span class="cta-label">DESCEND</span>
           </button>
-          <button id="btnTrophies" class="codex-link" type="button">
-            <span>CODEX</span>
-            <span id="trophyCountBadge" class="trophy-count">0/11</span>
-          </button>
+          <div class="title-sub-links">
+            <button id="btnHallOfDusk" class="codex-link" type="button">
+              <span id="hallCrownIcon" aria-hidden="true"></span>
+              <span>HALL OF DUSK</span>
+            </button>
+            <button id="btnTrophies" class="codex-link" type="button">
+              <span>CODEX</span>
+              <span id="trophyCountBadge" class="trophy-count">0/11</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hall of Dusk Global Leaderboard Overlay (Borderless Atmospheric Scrim) -->
+    <div id="leaderboardOverlay" class="overlay scrim-overlay" role="dialog" aria-modal="true" aria-labelledby="lbHeading">
+      <div class="lb-shell">
+        <div class="lb-header">
+          <div class="lb-title-row">
+            <h2 id="lbHeading" class="grimoire-title">HALL OF DUSK</h2>
+            <span id="lbModeBadge" class="lb-mode-badge">GLOBAL</span>
+          </div>
+          <div id="lbFiligree" class="header-filigree" aria-hidden="true"></div>
+        </div>
+
+        <div class="lb-filters">
+          <div id="lbStageTabs" class="lb-tab-group" role="tablist" aria-label="Filter by stage">
+            <button class="lb-tab active" type="button" data-stage="all">ALL</button>
+            <button class="lb-tab" type="button" data-stage="forest">WHISPERWOOD</button>
+            <button class="lb-tab" type="button" data-stage="crypt">BONE CRYPT</button>
+            <button class="lb-tab" type="button" data-stage="tundra">FROST TUNDRA</button>
+          </div>
+          <span class="lb-filter-sep" aria-hidden="true"></span>
+          <div id="lbDiffTabs" class="lb-tab-group" role="tablist" aria-label="Filter by difficulty">
+            <button class="lb-tab active" type="button" data-diff="all">ALL</button>
+            <button class="lb-tab" type="button" data-diff="hard">HARD</button>
+            <button class="lb-tab" type="button" data-diff="nightmare">NIGHTMARE</button>
+          </div>
+        </div>
+
+        <div class="lb-table-head">
+          <span>#</span>
+          <span>HUNTER</span>
+          <span class="num">SCORE</span>
+          <span class="ctr">STYLE</span>
+          <span>CHAPTER</span>
+          <span class="num">TIME</span>
+          <span class="num">KILLS</span>
+          <span class="rt">ARSENAL</span>
+        </div>
+
+        <div id="lbRows" class="lb-rows"></div>
+
+        <div class="lb-footer">
+          <button id="btnLbClose" class="codex-link" type="button">CLOSE [ESC]</button>
         </div>
       </div>
     </div>
@@ -347,42 +389,65 @@
       </div>
     </div>
 
-    <!-- Pause Modal -->
-    <div id="pauseOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseHeading">
-      <div class="gothic-modal">
-        <div class="modal-head">
-          <h2 id="pauseHeading" class="modal-title">PAUSED</h2>
-          <div id="pauseSub" class="modal-sub">Whisperwood &middot; Hard</div>
-        </div>
-        <div class="stats-grid">
-          <div class="stat-tile"><div class="k">Time</div><div id="pauseTime" class="v">00:00</div></div>
-          <div class="stat-tile"><div class="k">Level</div><div id="pauseLevel" class="v">1</div></div>
-          <div class="stat-tile"><div class="k">Kills</div><div id="pauseKills" class="v">0</div></div>
-        </div>
-        <div class="build-section">
-          <div class="build-label">Weapons</div>
-          <div id="pauseWeapons" class="build-grid"></div>
-        </div>
-        <div class="build-section">
-          <div class="build-label">Charms</div>
-          <div id="pausePassives" class="build-grid"></div>
-        </div>
-        <div class="build-section">
-          <div class="build-label">Relics</div>
-          <div id="pauseRelics" class="build-grid"></div>
-        </div>
-        <div class="pause-controls" aria-label="Controls">
-          <span><kbd class="keycap-mini">WASD</kbd> Move</span>
-          <span><kbd class="keycap-mini">SPACE</kbd> Dash</span>
-          <span><kbd class="keycap-mini">E</kbd> Interact</span>
-          <span><kbd class="keycap-mini">TAB</kbd> Map</span>
-          <span><kbd class="keycap-mini">M</kbd> Mute</span>
-        </div>
-        <div class="modal-actions">
-          <button id="btnResume" class="gothic-btn primary" type="button">RESUME</button>
-          <button id="btnPauseRestart" class="gothic-btn" type="button">RESTART</button>
-          <button id="btnPauseMenu" class="gothic-btn" type="button">MAIN MENU</button>
-        </div>
+    <!-- Redesigned Asymmetric Full-Scrim Pause Screen (Matches Title Screen Editorial Craft) -->
+    <div id="pauseOverlay" class="overlay scrim-overlay pause-screen" role="dialog" aria-modal="true" aria-labelledby="pauseHeading">
+      <div class="pause-layout">
+        <aside class="pause-rail">
+          <div class="pause-head">
+            <h2 id="pauseHeading" class="pause-title">PAUSED</h2>
+            <div id="pauseFiligree" class="title-filigree" aria-hidden="true"></div>
+            <div id="pauseSub" class="pause-sub">I. Whisperwood &middot; Hard &middot; Descent I</div>
+          </div>
+
+          <nav class="pause-nav" aria-label="Pause menu">
+            <button id="btnResume" class="pause-link active" type="button">
+              <span class="pause-pointer" aria-hidden="true"></span>
+              <span>RESUME</span>
+              <span class="pause-key-hint">ESC</span>
+            </button>
+            <button id="btnPauseRestart" class="pause-link" type="button">
+              <span class="pause-pointer" aria-hidden="true"></span>
+              <span>RESTART RUN</span>
+            </button>
+            <button id="btnPauseMenu" class="pause-link" type="button">
+              <span class="pause-pointer" aria-hidden="true"></span>
+              <span>RETURN TO TITLE</span>
+            </button>
+          </nav>
+
+          <div class="pause-foot">
+            <div class="pause-audio-row">
+              <button id="btnPauseSfx" class="pause-audio-btn" type="button">AUDIO: ON</button>
+              <button id="btnPauseMusic" class="pause-audio-btn" type="button">MUSIC: ON</button>
+            </div>
+            <div class="pause-keycaps" aria-label="Controls">
+              <span><kbd class="keycap-mini">WASD</kbd> Move</span>
+              <span><kbd class="keycap-mini">SPACE</kbd> Dash</span>
+              <span><kbd class="keycap-mini">E</kbd> Open</span>
+              <span><kbd class="keycap-mini">TAB</kbd> Map</span>
+              <span><kbd class="keycap-mini">M</kbd> Mute</span>
+            </div>
+          </div>
+        </aside>
+
+        <section class="pause-grimoire" aria-label="Active build">
+          <div id="pauseTelemetry" class="pause-telemetry"></div>
+
+          <div class="pause-section">
+            <div class="pause-sec-label">WEAPONS</div>
+            <div id="pauseWeapons" class="pause-item-grid"></div>
+          </div>
+
+          <div class="pause-section">
+            <div class="pause-sec-label">CHARMS</div>
+            <div id="pausePassives" class="pause-item-grid"></div>
+          </div>
+
+          <div class="pause-section">
+            <div class="pause-sec-label">RELICS</div>
+            <div id="pauseRelics" class="pause-relic-row"></div>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -392,7 +457,21 @@
         <div class="modal-head">
           <h2 id="gameOverHeading" class="modal-title crimson">CLAIMED BY THE NIGHT</h2>
           <div id="gameOverSub" class="modal-sub">Whisperwood &middot; Hard</div>
+          <div class="final-score-banner">
+            <span class="final-score-k">HUNTER SCORE</span>
+            <span id="finalHunterScore" class="final-score-v">0</span>
+          </div>
         </div>
+
+        <form id="scoreSubmitForm" class="score-submit-row" autocomplete="off">
+          <input id="hunterNameInput" class="hunter-name-input" type="text" maxlength="16" placeholder="Enter Hunter Name..." aria-label="Hunter Name" />
+          <button id="btnSubmitScore" class="gothic-btn primary submit-score-btn" type="submit">RECORD RUN</button>
+        </form>
+        <div id="scoreRecordedRow" class="score-recorded-row" style="display:none">
+          <span id="scoreRecordedMsg" class="score-recorded-msg">✦ RANKED #1 IN HALL OF DUSK</span>
+          <button id="btnViewHallFromEnd" class="codex-link" type="button">VIEW BOARD</button>
+        </div>
+
         <div class="stats-grid cols-6">
           <div class="stat-tile">
             <div class="k">Survived</div>
