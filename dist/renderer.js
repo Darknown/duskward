@@ -827,7 +827,7 @@ export class GothicRenderer {
   onSoulPickup(x, y, amount) {
     this._spawnWeaponFx({ kind: "ring", x, y, range: 22, life: 0.2, color: "#F5C451" });
     this._spawnLight(x, y, 42, 0.14, "rgba(245, 196, 81, 0.32)");
-    if (amount >= 5) this.spawnFloatingText(`+${amount} ✦`, x, y - 14, "crit");
+    if (amount >= 5) this.spawnFloatingText(`✦ +${amount}`, x, y - 14, "crit");
   }
 
   onBucklerBlock(x, y) {
@@ -1707,7 +1707,7 @@ export class GothicRenderer {
   }
 
   _drawInteractPrompt(ctx, nb) {
-    const text = nb.cost > 0 ? `[E] ${nb.cost}✦` : "[E]";
+    const text = nb.cost > 0 ? `[E] ✦ ${nb.cost}` : "[E]";
     const fade = nb.dist !== undefined ? Math.max(0.25, Math.min(1, (118 - nb.dist) / 36)) : 1;
     ctx.save();
     ctx.globalAlpha = fade;

@@ -869,33 +869,47 @@ function triggerDenyShake(el, msg = "") {
   if (msg) shopFeedbackEl.textContent = msg;
 }
 
-// Enhance concise relic stat strings with crisp inline SVG stat icons (single-pass, zero double-icons)
-function formatRelicStatHtml(text, iconSize = 12) {
+// Enhance concise relic stat strings with crisp inline SVG stat icons (no redundant words, crimson cursed downsides)
+function formatRelicStatHtml(text, iconSize = 12, { isCursed = false } = {}) {
   if (!text) return "";
-  const escaped = String(text)
+  const escapeHtml = (str) => String(str)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
-  return escaped.replace(
-    /\b(Armor|Area|Crit DMG|Crit|Max HP|HP|Weapon DMG|DMG|Haste|Dash CD|Souls)\b|✦/g,
-    (match) => {
-      switch (match) {
-        case "Armor": return statIcon("shield", { size: iconSize });
-        case "Area": return statIcon("target", { size: iconSize });
-        case "Crit DMG": return `${statIcon("star", { size: iconSize })} Crit DMG`;
-        case "Crit": return `${statIcon("star", { size: iconSize })} Crit`;
-        case "Max HP": return `${statIcon("heart", { size: iconSize })} Max HP`;
-        case "HP": return `${statIcon("heart", { size: iconSize })} HP`;
-        case "Weapon DMG": return `${statIcon("sword", { size: iconSize })} DMG`;
-        case "DMG": return `${statIcon("sword", { size: iconSize })} DMG`;
-        case "Haste": return `${statIcon("hourglass", { size: iconSize })} Haste`;
-        case "Dash CD": return `${statIcon("dodge", { size: iconSize })} Dash CD`;
-        case "Souls": return `${statIcon("soul", { size: iconSize })} Souls`;
-        case "✦": return statIcon("soul", { size: iconSize });
-        default: return match;
-      }
+
+  const iconize = (seg, riskMode = false) => {
+    const esc = escapeHtml(seg.trim());
+    if (riskMode) {
+      return esc
+        .replace(/\bMax HP\b/g, () => `${statIcon("heart", { size: iconSize, color: "#FF6B7A" })} Max HP`)
+        .replace(/✦/g, () => statIcon("soul", { size: iconSize }));
     }
-  );
+    return esc.replace(
+      /\b(Armor|Area|Crit DMG|Weapon DMG|DMG|Dash CD|Souls)\b|✦/g,
+      (match) => {
+        switch (match) {
+          case "Armor": return statIcon("shield", { size: iconSize });
+          case "Area": return statIcon("target", { size: iconSize });
+          case "Crit DMG": return "Crit DMG";
+          case "Weapon DMG": return statIcon("sword", { size: iconSize });
+          case "DMG": return statIcon("sword", { size: iconSize });
+          case "Dash CD": return `${statIcon("dodge", { size: iconSize })} CD`;
+          case "Souls": return statIcon("soul", { size: iconSize });
+          case "✦": return statIcon("soul", { size: iconSize });
+          default: return match;
+        }
+      }
+    );
+  };
+
+  const parts = String(text).split(/\s*·\s*/);
+  return parts.map((part, idx) => {
+    const looksDownside = (isCursed && idx > 0) || /^-\d+%\s*Max HP/i.test(part.trim()) || /halved|Aggression/i.test(part);
+    if (looksDownside) {
+      return `<span class="cursed-risk">${iconize(part, true)}</span>`;
+    }
+    return `<span>${iconize(part, false)}</span>`;
+  }).join('<span class="stat-mid-dot">&middot;</span>');
 }
 
 let lastShopPurchasedKey = "";
@@ -903,9 +917,10 @@ let lastShopPurchasedKey = "";
 // --- Atmospheric Reliquary Chest Cinematic (~2.4s, skippable via Space/Click) ---
 function openChestModal(pc) {
   hideTooltip();
-  const relic = pc.relic;
-  const rarity = relic ? relic.rarity : "common";
-  const tier = pc.tier || "standard";
+  // Always resolve authoritative rarity from RELIC_BY_ID so visual tier can never mismatch rolled Relic!
+  const relic = pc.relic?.id ? (RELIC_BY_ID[pc.relic.id] || pc.relic) : (pc.relic || null);
+  const rarity = relic ? (relic.rarity || "common") : "common";
+  const tier = pc.tier || (rarity === "mythic" ? "boss" : rarity === "rare" ? "rare" : "standard");
   const chestSet = atlas.chestUrls[tier] || atlas.chestUrls.standard;
 
   // Build 23-slot borderless horizontal roulette strip with winner placed at slot 18
@@ -955,7 +970,7 @@ function openChestModal(pc) {
     ? (nextCount > 1 ? `${relic.name} ×${nextCount}` : relic.name)
     : "SOUL CACHE";
   chestRelicStatEl.innerHTML = stackInfo
-    ? formatRelicStatHtml(stackInfo.current, 14)
+    ? formatRelicStatHtml(stackInfo.current, 14, { isCursed: rarity === "cursed" })
     : formatRelicStatHtml("Bonus Souls claimed.", 14);
   chestRelicNextEl.textContent = relic && nextCount > 1 && stackInfo?.next ? stackInfo.next : "";
 
@@ -1268,7 +1283,7 @@ function renderShopModal() {
           <img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />
         </div>
         <div class="pedestal-name">${def.name}</div>
-        <div class="pedestal-stat">${formatRelicStatHtml(owned > 0 ? stackPreview.current : def.shortHook, 11)}</div>
+        <div class="pedestal-stat">${formatRelicStatHtml(owned > 0 ? stackPreview.current : def.shortHook, 11, { isCursed: true })}</div>
         <span class="pedestal-price">${cSlot.sold ? "BOUND" : `${statIcon("soul", { size: 12 })}<span>${cSlot.price}</span>`}</span>
         ${cSlot.sold ? `<span class="pedestal-claimed-seal">BOUND</span>` : ""}
       `;
@@ -1294,23 +1309,29 @@ function renderShopModal() {
     }
   }
 
-  // Compact Sanctum Services Hairline Bar
+  // Compact Sanctum Services Hairline Bar (consistent ✦ N Soul pricing!)
   const fullHp = sim.player.hp >= sim.player.maxHp - 0.5;
   btnShopHeal.disabled = shop.healBought || fullHp;
   btnShopHeal.classList.toggle("unaffordable", !shop.healBought && !fullHp && ext.souls < shop.healPrice);
-  shopHealPriceEl.textContent = shop.healBought ? "CLAIMED" : fullHp ? "FULL" : `${shop.healPrice} ✦`;
+  shopHealPriceEl.innerHTML = shop.healBought
+    ? "CLAIMED"
+    : fullHp
+    ? "FULL"
+    : `${statIcon("soul", { size: 12 })}<span>${shop.healPrice}</span>`;
 
   const hasUpgradable = sim.player.weapons.some((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
   btnShopWhetstone.disabled = !hasUpgradable;
   btnShopWhetstone.classList.toggle("unaffordable", hasUpgradable && ext.souls < shop.whetstonePrice);
-  shopWhetstonePriceEl.textContent = hasUpgradable ? `${shop.whetstonePrice} ✦` : "MAXED";
+  shopWhetstonePriceEl.innerHTML = hasUpgradable
+    ? `${statIcon("soul", { size: 12 })}<span>${shop.whetstonePrice}</span>`
+    : "MAXED";
   shopWhetstoneDescEl.textContent = shop.lastUpgradedWeapon
     ? `${GOTHIC_WEAPONS[shop.lastUpgradedWeapon.id]?.name || shop.lastUpgradedWeapon.id} Lv.${shop.lastUpgradedWeapon.level}`
     : "+1 Lv";
 
   btnShopReroll.disabled = false;
   btnShopReroll.classList.toggle("unaffordable", ext.souls < shop.rerollPrice);
-  shopRerollPriceEl.textContent = `${shop.rerollPrice} ✦`;
+  shopRerollPriceEl.innerHTML = `${statIcon("soul", { size: 12 })}<span>${shop.rerollPrice}</span>`;
 }
 
 function descendToNextStage() {
@@ -1680,7 +1701,7 @@ function showEndRunModal({ retired = false } = {}) {
   finalStyleRankEl.textContent = peakRank.id;
   finalStyleRankEl.style.color = peakRank.color;
   animateCounter(finalStyleScoreEl, styleScore, (v) => `${Math.round(v).toLocaleString()} PTS`, 520);
-  animateCounter(finalSoulsEl, ext ? ext.totalSoulsEarned : 0, (v) => `${Math.round(v)} ✦`, 520);
+  animateCounter(finalSoulsEl, ext ? ext.totalSoulsEarned : 0, (v) => `✦ ${Math.round(v)}`, 520);
   finalStageEl.textContent = String(stagesReached);
   bestTimeBadgeEl.classList.toggle("visible", newBestTime);
   bestKillsBadgeEl.classList.toggle("visible", newBestKills);
@@ -2214,7 +2235,7 @@ function updateHud(snap) {
       btnTouchInteract.classList.toggle("visible", showTouchInt);
     }
     if (showTouchInt && nb) {
-      const txt = nb.cost > 0 ? `${nb.cost}✦` : "OPEN";
+      const txt = nb.cost > 0 ? `✦ ${nb.cost}` : "OPEN";
       if (hudCache.touchIntText !== txt) {
         hudCache.touchIntText = txt;
         touchInteractLabelEl.textContent = txt;
@@ -2592,7 +2613,7 @@ function processStateDiff(prev, curr) {
         renderer.spawnFloatingText("The dark offers nothing...", ev.x, ev.y - 34, "hurt");
       } else if (ev.type === "interact_deny") {
         audio.playErrorBuzz();
-        renderer.spawnFloatingText(`NEED ${ev.cost} ✦`, ev.x, ev.y - 34, "hurt");
+        renderer.spawnFloatingText(`NEED ✦ ${ev.cost}`, ev.x, ev.y - 34, "hurt");
       } else if (ev.type === "enemy_kill") {
         renderer.onEnemyKill(ev.x, ev.y, ev.elite, ev.boss, sim.player.x, sim.player.y);
       }
@@ -3010,7 +3031,7 @@ btnShopHeal.addEventListener("click", () => {
     shopFeedbackEl.textContent = `Restored +${r.healed} HP!`;
     renderShopModal();
   } else if (r.reason === "souls") {
-    triggerDenyShake(btnShopHeal, `Need ${core.sim.ext.shop.healPrice - core.sim.ext.souls} more ✦ Souls.`);
+    triggerDenyShake(btnShopHeal, `Need ✦ ${core.sim.ext.shop.healPrice - core.sim.ext.souls} more.`);
   }
 });
 btnShopWhetstone.addEventListener("click", () => {
@@ -3024,7 +3045,7 @@ btnShopWhetstone.addEventListener("click", () => {
     renderedLoadoutKey = "";
     renderShopModal();
   } else if (r.reason === "souls") {
-    triggerDenyShake(btnShopWhetstone, `Need ${core.sim.ext.shop.whetstonePrice - core.sim.ext.souls} more ✦ Souls.`);
+    triggerDenyShake(btnShopWhetstone, `Need ✦ ${core.sim.ext.shop.whetstonePrice - core.sim.ext.souls} more.`);
   }
 });
 btnShopReroll.addEventListener("click", () => {
@@ -3034,7 +3055,7 @@ btnShopReroll.addEventListener("click", () => {
     shopFeedbackEl.textContent = "The Peddler reveals fresh wares.";
     renderShopModal();
   } else if (r.reason === "souls") {
-    triggerDenyShake(btnShopReroll, `Need ${core.sim.ext.shop.rerollPrice - core.sim.ext.souls} more ✦ Souls.`);
+    triggerDenyShake(btnShopReroll, `Need ✦ ${core.sim.ext.shop.rerollPrice - core.sim.ext.souls} more.`);
   }
 });
 btnShopDescend.addEventListener("click", descendToNextStage);

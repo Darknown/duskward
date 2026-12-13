@@ -32,7 +32,7 @@ const ICON_PATHS = Object.freeze({
   },
   shield: {
     color: "#CBD5E1",
-    body: `<path d="M8 1.8 13.4 4v3.8c0 3.2-2.2 5.7-5.4 6.7C4.8 13.5 2.6 11 2.6 7.8V4L8 1.8Zm0 1.7L4.2 5v2.8c0 2.3 1.5 4.2 3.8 5 2.3-.8 3.8-2.7 3.8-5V5L8 3.5Z" fill="currentColor"/>`,
+    body: `<path d="M8 1.4 13.7 3.6v3.9c0 3.5-2.3 6-5.7 7.2-3.4-1.2-5.7-3.7-5.7-7.2V3.6L8 1.4Z" fill="currentColor"/><path d="M8 2.8v10.4c2.4-1 4.1-3 4.1-5.6V4.5L8 2.8Z" fill="#090C12" fill-opacity="0.28"/>`,
   },
   dodge: {
     color: "#A78BFA",

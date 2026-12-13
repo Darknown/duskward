@@ -2086,9 +2086,10 @@ body.chest-active #btnTouchInteract {
   appearance: none;
   min-width: 210px;
   padding: 15px 34px;
-  background: linear-gradient(135deg, rgba(28, 14, 20, 0.95) 0%, rgba(118, 22, 36, 0.92) 55%, rgba(28, 14, 20, 0.96) 100%);
-  border: 1px solid rgba(224, 62, 79, 0.68);
-  clip-path: var(--oct-sm);
+  background: linear-gradient(135deg, rgba(28, 14, 20, 0.96) 0%, rgba(118, 22, 36, 0.92) 55%, rgba(28, 14, 20, 0.97) 100%);
+  border: none;
+  box-shadow: inset 0 1px 0 rgba(224, 62, 79, 0.55), inset 0 -1px 0 rgba(224, 62, 79, 0.55);
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
   color: var(--bone);
   font-family: var(--font-display);
   font-size: 16px;
@@ -2097,7 +2098,10 @@ body.chest-active #btnTouchInteract {
   padding-left: calc(34px + 0.24em);
   cursor: pointer;
   overflow: hidden;
-  transition: transform 120ms ease, border-color 160ms ease, box-shadow 180ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms ease, box-shadow 180ms ease, filter 160ms ease;
 }
 
 .descend-cta::after {
@@ -2111,8 +2115,8 @@ body.chest-active #btnTouchInteract {
 
 .descend-cta:hover,
 .descend-cta:focus-visible {
-  border-color: var(--gold);
-  box-shadow: 0 0 28px rgba(224, 62, 79, 0.38);
+  box-shadow: inset 0 1px 0 rgba(245, 196, 81, 0.85), inset 0 -1px 0 rgba(245, 196, 81, 0.85);
+  filter: drop-shadow(0 0 18px rgba(224, 62, 79, 0.42));
   transform: translateY(-1px);
   outline: none;
 }
@@ -2124,13 +2128,13 @@ body.chest-active #btnTouchInteract {
 
 .cta-bracket {
   position: absolute;
-  color: rgba(245, 196, 81, 0.78);
+  color: rgba(245, 196, 81, 0.82);
   pointer-events: none;
 }
-.cta-bracket.tl { top: 4px; left: 4px; }
-.cta-bracket.tr { top: 4px; right: 4px; }
-.cta-bracket.bl { bottom: 4px; left: 4px; }
-.cta-bracket.br { bottom: 4px; right: 4px; }
+.cta-bracket.tl { top: 0; left: 0; }
+.cta-bracket.tr { top: 0; right: 0; }
+.cta-bracket.bl { bottom: 0; left: 0; }
+.cta-bracket.br { bottom: 0; right: 0; }
 
 .codex-link {
   appearance: none;
@@ -3747,19 +3751,29 @@ body.chest-active #btnTouchInteract {
   transform: scale(1.1);
 }
 
-/* Delicate SVG corner brackets strictly for the forbidden Cursed Offering */
+/* Delicate SVG corner brackets flush with pedestal bounds for exact alignment */
 .cursed-bracket {
   position: absolute;
   color: rgba(147, 197, 253, 0.48);
   pointer-events: none;
   transition: color 180ms ease;
 }
-.cursed-bracket.tl { top: 4px; left: 4px; }
-.cursed-bracket.tr { top: 4px; right: 4px; }
-.cursed-bracket.bl { bottom: 4px; left: 4px; }
-.cursed-bracket.br { bottom: 4px; right: 4px; }
+.cursed-bracket.tl { top: 0; left: 0; }
+.cursed-bracket.tr { top: 0; right: 0; }
+.cursed-bracket.bl { bottom: 0; left: 0; }
+.cursed-bracket.br { bottom: 0; right: 0; }
 .market-pedestal.cursed:hover:not(:disabled) .cursed-bracket {
   color: rgba(224, 62, 79, 0.82);
+}
+
+.cursed-risk {
+  color: #FF6B7A;
+  font-weight: 600;
+}
+
+.stat-mid-dot {
+  color: rgba(242, 234, 216, 0.34);
+  margin: 0 2px;
 }
 
 .pedestal-owned {
@@ -3965,6 +3979,9 @@ body.chest-active #btnTouchInteract {
 }
 
 .market-svc-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--gold);

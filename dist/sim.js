@@ -1189,12 +1189,12 @@ export function createSim({
       relics: rollShopRelics(),
       cursed: rollShopCursed(),
       healBought: false,
-      healPrice: round5(65 * infl * disc),
-      whetstonePrice: round5(145 * infl * disc),
+      healPrice: round5(85 * infl * disc),
+      whetstonePrice: round5(175 * infl * disc),
       whetstoneCount: 0,
       lastUpgradedWeapon: null,
-      rerollPrice: round5(50 * infl * disc),
-      rerollStep: round5(40 * infl * disc),
+      rerollPrice: round5(65 * infl * disc),
+      rerollStep: round5(45 * infl * disc),
       rerollCount: 0,
     };
     emitExt({ type: "enter_shop" });
@@ -5435,9 +5435,9 @@ export function createSim({
           if (r) s.price = round5(r.price * infl * disc);
         }
       }
-      if (!ext.shop.healBought) ext.shop.healPrice = round5(65 * infl * disc);
-      ext.shop.whetstonePrice = round5(145 * infl * disc);
-      ext.shop.rerollPrice = round5((50 + ext.shop.rerollCount * 40) * infl * disc);
+      if (!ext.shop.healBought) ext.shop.healPrice = round5(85 * infl * disc);
+      ext.shop.whetstonePrice = round5(175 * infl * disc);
+      ext.shop.rerollPrice = round5((65 + ext.shop.rerollCount * 45) * infl * disc);
     }
     return { ok: true, relic: def, count: relicCount(def.id) };
   }

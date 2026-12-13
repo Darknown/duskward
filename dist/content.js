@@ -406,38 +406,38 @@ export const EXT_CHARM_DEFS = Object.freeze([
 // 31 Infinite-Stackable Relics — ONE crisp stat line, ZERO filler tags!
 // ---------------------------------------------------------------------------
 export const RELIC_DEFS = Object.freeze([
-  // --- COMMON (14) ---
-  Object.freeze({ id: "obsidian_buckler", name: "Obsidian Buckler", rarity: "common", price: 95, shortHook: "Negates 1 hit every 22s" }),
-  Object.freeze({ id: "vampire_fang", name: "Vampire Fang", rarity: "common", price: 90, shortHook: "+4 HP every 14th kill" }),
-  Object.freeze({ id: "gilded_lantern", name: "Gilded Lantern", rarity: "common", price: 85, shortHook: "+25% Souls · +20% Lantern" }),
-  Object.freeze({ id: "iron_bulwark", name: "Iron Bulwark", rarity: "common", price: 90, shortHook: "Near walls: +2 Armor · +15% Haste" }),
-  Object.freeze({ id: "ashen_hourglass", name: "Ashen Hourglass", rarity: "common", price: 85, shortHook: "Altars: 40% faster · +25% duration" }),
-  Object.freeze({ id: "quicksilver_spur", name: "Quick-Silver Spur", rarity: "common", price: 100, shortHook: "-20% Dash CD · +15% Dash reach" }),
-  Object.freeze({ id: "alchemist_coin", name: "Alchemist's Coin", rarity: "common", price: 95, shortHook: "Souls grant +3% Haste (max 8×)" }),
-  Object.freeze({ id: "gargoyle_heart", name: "Gargoyle Heart", rarity: "common", price: 90, shortHook: "Stand still 1s: +4 Armor · +22% Area" }),
-  Object.freeze({ id: "gravedigger_shovel", name: "Gravedigger's Shovel", rarity: "common", price: 90, shortHook: "+1 Arena Chest · +40% Chest Souls" }),
-  Object.freeze({ id: "wisp_lantern", name: "Wisp Lantern", rarity: "common", price: 105, shortHook: "Slain foes explode (115% DMG)" }),
-  Object.freeze({ id: "lute_of_ruin", name: "Lute of Ruin", rarity: "common", price: 110, shortHook: "18% on-hit arcs lightning (2 foes)" }),
-  Object.freeze({ id: "crows_talons", name: "Crow's Talons", rarity: "common", price: 95, shortHook: "+35% DMG vs >85% HP foes" }),
-  Object.freeze({ id: "barbed_halo", name: "Barbed Halo", rarity: "common", price: 95, shortHook: "On hit taken: 5 piercing needles" }),
-  Object.freeze({ id: "hunters_glass", name: "Hunter's Glass", rarity: "common", price: 100, shortHook: "+18% DMG vs Champions & Bosses" }),
+  // --- COMMON (14 — Stage 1 Market base: 130-160) ---
+  Object.freeze({ id: "obsidian_buckler", name: "Obsidian Buckler", rarity: "common", price: 140, shortHook: "Negates 1 hit every 22s" }),
+  Object.freeze({ id: "vampire_fang", name: "Vampire Fang", rarity: "common", price: 135, shortHook: "+4 HP every 14th kill" }),
+  Object.freeze({ id: "gilded_lantern", name: "Gilded Lantern", rarity: "common", price: 130, shortHook: "+25% Souls · +20% Lantern" }),
+  Object.freeze({ id: "iron_bulwark", name: "Iron Bulwark", rarity: "common", price: 135, shortHook: "Near walls: +2 Armor · +15% Haste" }),
+  Object.freeze({ id: "ashen_hourglass", name: "Ashen Hourglass", rarity: "common", price: 130, shortHook: "Altars: 40% faster · +25% duration" }),
+  Object.freeze({ id: "quicksilver_spur", name: "Quick-Silver Spur", rarity: "common", price: 145, shortHook: "-20% Dash CD · +15% reach" }),
+  Object.freeze({ id: "alchemist_coin", name: "Alchemist's Coin", rarity: "common", price: 140, shortHook: "Souls grant +3% Haste (max 8×)" }),
+  Object.freeze({ id: "gargoyle_heart", name: "Gargoyle Heart", rarity: "common", price: 135, shortHook: "Still 1s: +4 Armor · +22% Area" }),
+  Object.freeze({ id: "gravedigger_shovel", name: "Gravedigger's Shovel", rarity: "common", price: 135, shortHook: "+1 Chest · +40% Chest Souls" }),
+  Object.freeze({ id: "wisp_lantern", name: "Wisp Lantern", rarity: "common", price: 155, shortHook: "Slain foes explode (115% DMG)" }),
+  Object.freeze({ id: "lute_of_ruin", name: "Lute of Ruin", rarity: "common", price: 160, shortHook: "18% on-hit arcs lightning (2 foes)" }),
+  Object.freeze({ id: "crows_talons", name: "Crow's Talons", rarity: "common", price: 145, shortHook: "+35% DMG vs >85% HP foes" }),
+  Object.freeze({ id: "barbed_halo", name: "Barbed Halo", rarity: "common", price: 140, shortHook: "On hit taken: 5 piercing needles" }),
+  Object.freeze({ id: "hunters_glass", name: "Hunter's Glass", rarity: "common", price: 150, shortHook: "+18% DMG vs Elites & Bosses" }),
 
-  // --- RARE (11) ---
-  Object.freeze({ id: "shatterglass_lens", name: "Shatterglass Lens", rarity: "rare", price: 195, shortHook: "+35% Crit DMG · 30% Crit splash" }),
-  Object.freeze({ id: "frostbite_signet", name: "Frostbite Signet", rarity: "rare", price: 175, shortHook: "+25% DMG vs chilled or stunned" }),
-  Object.freeze({ id: "shadow_decoy_bell", name: "Shadow Decoy Bell", rarity: "rare", price: 180, shortHook: "Dash drops exploding decoy (8s CD)" }),
-  Object.freeze({ id: "blood_pact_chalice", name: "Blood Pact Chalice", rarity: "rare", price: 190, shortHook: "+22% Weapon DMG · -15% Max HP" }),
-  Object.freeze({ id: "soul_prism", name: "Soul Prism", rarity: "rare", price: 170, shortHook: "Every 6th XP gem: +1✦ & spark" }),
-  Object.freeze({ id: "mirror_cloak", name: "Mirror Cloak", rarity: "rare", price: 190, shortHook: "Perfect Dodge fires 320% lance" }),
-  Object.freeze({ id: "bloodied_metronome", name: "Bloodied Metronome", rarity: "rare", price: 185, shortHook: "4s beat window: +35% Crit DMG" }),
-  Object.freeze({ id: "cursed_dice", name: "Cursed Dice", rarity: "rare", price: 205, shortHook: "+11% Crit · +1 Blessing Reroll" }),
-  Object.freeze({ id: "atg_bone_pod", name: "AtG Bone-Pod", rarity: "rare", price: 215, shortHook: "10% on-hit fires 240% missile" }),
-  Object.freeze({ id: "executioners_bell", name: "Executioner's Bell", rarity: "rare", price: 210, shortHook: "Executes non-bosses below 12% HP" }),
-  Object.freeze({ id: "ember_signet", name: "Ember Signet", rarity: "rare", price: 200, shortHook: "Heavy hits summon fire vortex" }),
+  // --- RARE (11 — Stage 1 Market base: 220-275) ---
+  Object.freeze({ id: "shatterglass_lens", name: "Shatterglass Lens", rarity: "rare", price: 255, shortHook: "+35% Crit DMG · 30% Crit splash" }),
+  Object.freeze({ id: "frostbite_signet", name: "Frostbite Signet", rarity: "rare", price: 225, shortHook: "+25% DMG vs chilled or stunned" }),
+  Object.freeze({ id: "shadow_decoy_bell", name: "Shadow Decoy Bell", rarity: "rare", price: 235, shortHook: "Dash drops exploding decoy (8s CD)" }),
+  Object.freeze({ id: "blood_pact_chalice", name: "Blood Pact Chalice", rarity: "rare", price: 245, shortHook: "+22% Weapon DMG · -15% Max HP" }),
+  Object.freeze({ id: "soul_prism", name: "Soul Prism", rarity: "rare", price: 220, shortHook: "Every 6th XP gem: +1✦ & spark" }),
+  Object.freeze({ id: "mirror_cloak", name: "Mirror Cloak", rarity: "rare", price: 250, shortHook: "Perfect Dodge fires 320% lance" }),
+  Object.freeze({ id: "bloodied_metronome", name: "Bloodied Metronome", rarity: "rare", price: 240, shortHook: "4s beat: +35% Crit DMG" }),
+  Object.freeze({ id: "cursed_dice", name: "Cursed Dice", rarity: "rare", price: 260, shortHook: "+11% Crit · +1 Blessing Reroll" }),
+  Object.freeze({ id: "atg_bone_pod", name: "AtG Bone-Pod", rarity: "rare", price: 275, shortHook: "10% on-hit fires 240% missile" }),
+  Object.freeze({ id: "executioners_bell", name: "Executioner's Bell", rarity: "rare", price: 270, shortHook: "Executes non-bosses <12% HP" }),
+  Object.freeze({ id: "ember_signet", name: "Ember Signet", rarity: "rare", price: 255, shortHook: "Heavy hits summon fire vortex" }),
 
   // --- CURSED (2) ---
-  Object.freeze({ id: "obsidian_glass", name: "Shaped Obsidian Glass", rarity: "cursed", price: 165, shortHook: "+100% Weapon DMG · Max HP halved" }),
-  Object.freeze({ id: "gamblers_pact", name: "Pact of the Gambler", rarity: "cursed", price: 150, shortHook: "-25% Prices · +20% Foe Aggression" }),
+  Object.freeze({ id: "obsidian_glass", name: "Shaped Obsidian Glass", rarity: "cursed", price: 215, shortHook: "+100% Weapon DMG · Max HP halved" }),
+  Object.freeze({ id: "gamblers_pact", name: "Pact of the Gambler", rarity: "cursed", price: 195, shortHook: "-25% Prices · +20% Foe Aggression" }),
 
   // --- BOSS MYTHICS (4 — Main Boss Vaults ONLY) ---
   Object.freeze({ id: "pale_scythe", name: "Pale Scythe of the Reaper", rarity: "mythic", bossId: "reaper", bossSource: "The Reaper", price: 0, shortHook: "Every 8th attack: 140% wave · +12% Crit" }),
