@@ -159,6 +159,7 @@
     <!-- Asymmetric Live-Diorama Title Screen (Left Editorial Rail + Right 60% Live Canvas) -->
     <div id="startOverlay" class="overlay title-overlay visible" role="dialog" aria-modal="true" aria-labelledby="titleHeading">
       <button id="reigningHunter" class="reigning-hunter" type="button" title="Open Hall of Dusk"></button>
+      <button id="pendingRunPill" class="pending-run-pill" type="button" title="Claim your unrecorded run"></button>
       <div class="title-rail">
         <div class="title-brand">
           <div id="titleEmblemWrap" class="title-emblem-wrap" aria-hidden="true"></div>
@@ -199,12 +200,26 @@
     <div id="leaderboardOverlay" class="overlay scrim-overlay" role="dialog" aria-modal="true" aria-labelledby="lbHeading">
       <div class="lb-shell">
         <div class="lb-header">
-          <div class="lb-title-row">
-            <h2 id="lbHeading" class="grimoire-title">HALL OF DUSK</h2>
-            <span id="lbModeBadge" class="lb-mode-badge">GLOBAL</span>
+          <div class="lb-head-bar">
+            <div class="lb-title-row">
+              <h2 id="lbHeading" class="grimoire-title">HALL OF DUSK</h2>
+              <span id="lbModeBadge" class="lb-mode-badge">GLOBAL</span>
+            </div>
+            <form id="lbCallsignForm" class="lb-callsign-form" autocomplete="off">
+              <label for="lbCallsignInput" class="lb-callsign-label">HUNTER</label>
+              <input id="lbCallsignInput" class="lb-callsign-input" type="text" maxlength="16" placeholder="Set callsign..." aria-label="Your Hunter Callsign" />
+              <button id="btnLbCallsignSave" class="lb-callsign-save" type="submit">SAVE</button>
+            </form>
           </div>
           <div id="lbFiligree" class="header-filigree" aria-hidden="true"></div>
         </div>
+
+        <form id="lbPendingBanner" class="lb-pending-banner" autocomplete="off" style="display:none">
+          <span id="lbPendingMeta" class="lb-pending-meta">Unrecorded Run &middot; 0 pts</span>
+          <input id="lbPendingNameInput" class="lb-pending-input" type="text" maxlength="16" placeholder="Hunter Name..." aria-label="Hunter name for unrecorded run" />
+          <button id="btnLbPendingClaim" class="lb-pending-claim" type="submit">CLAIM</button>
+          <button id="btnLbPendingDismiss" class="lb-pending-dismiss" type="button" aria-label="Dismiss unrecorded run">&times;</button>
+        </form>
 
         <div class="lb-filters">
           <div id="lbStageTabs" class="lb-tab-group" role="tablist" aria-label="Filter by stage">
@@ -504,7 +519,10 @@
         </form>
         <div id="scoreRecordedRow" class="score-recorded-row" style="display:none">
           <span id="scoreRecordedMsg" class="score-recorded-msg">✦ RANKED #1 IN HALL OF DUSK</span>
-          <button id="btnViewHallFromEnd" class="codex-link" type="button">VIEW BOARD</button>
+          <div class="score-recorded-actions">
+            <button id="btnChangeNameEnd" class="codex-link score-edit-link" type="button">CHANGE NAME</button>
+            <button id="btnViewHallFromEnd" class="codex-link" type="button">VIEW BOARD</button>
+          </div>
         </div>
 
         <div class="stats-grid cols-6">

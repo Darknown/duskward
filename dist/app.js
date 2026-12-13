@@ -35,10 +35,16 @@ import { GothicRenderer } from "./renderer.js";
 import { GothicAudio } from "./audio.js";
 import { filigreeDivider, statIcon, titleEmblemSvg } from "./icons.js";
 import {
+  clearPendingRun,
   computeHunterScore,
   fetchLeaderboard,
+  generateClientRunId,
   getOwnRunIds,
+  loadPendingRun,
   loadSavedHunterName,
+  sanitizeHunterName,
+  saveHunterName,
+  savePendingRun,
   submitLeaderboardRun,
 } from "./leaderboard.js";
 
@@ -121,6 +127,7 @@ const deathSubEl = document.getElementById("deathSub");
 
 const startOverlay = document.getElementById("startOverlay");
 const reigningHunterEl = document.getElementById("reigningHunter");
+const pendingRunPillEl = document.getElementById("pendingRunPill");
 const titleEmblemWrapEl = document.getElementById("titleEmblemWrap");
 const titleDividerEl = document.getElementById("titleDivider");
 const stageGridEl = document.getElementById("stageGrid");
@@ -135,6 +142,14 @@ const trophyCountBadgeEl = document.getElementById("trophyCountBadge");
 const leaderboardOverlay = document.getElementById("leaderboardOverlay");
 const lbModeBadgeEl = document.getElementById("lbModeBadge");
 const lbFiligreeEl = document.getElementById("lbFiligree");
+const lbCallsignFormEl = document.getElementById("lbCallsignForm");
+const lbCallsignInputEl = document.getElementById("lbCallsignInput");
+const btnLbCallsignSave = document.getElementById("btnLbCallsignSave");
+const lbPendingBannerEl = document.getElementById("lbPendingBanner");
+const lbPendingMetaEl = document.getElementById("lbPendingMeta");
+const lbPendingNameInputEl = document.getElementById("lbPendingNameInput");
+const btnLbPendingClaim = document.getElementById("btnLbPendingClaim");
+const btnLbPendingDismiss = document.getElementById("btnLbPendingDismiss");
 const lbStageTabsEl = document.getElementById("lbStageTabs");
 const lbDiffTabsEl = document.getElementById("lbDiffTabs");
 const lbRowsEl = document.getElementById("lbRows");
@@ -233,6 +248,7 @@ const hunterNameInputEl = document.getElementById("hunterNameInput");
 const btnSubmitScore = document.getElementById("btnSubmitScore");
 const scoreRecordedRowEl = document.getElementById("scoreRecordedRow");
 const scoreRecordedMsgEl = document.getElementById("scoreRecordedMsg");
+const btnChangeNameEnd = document.getElementById("btnChangeNameEnd");
 const btnViewHallFromEnd = document.getElementById("btnViewHallFromEnd");
 const finalTimeEl = document.getElementById("finalTime");
 const finalLevelEl = document.getElementById("finalLevel");
@@ -300,6 +316,9 @@ let lbStageFilter = "all";
 let lbDiffFilter = "all";
 let currentRunScorePayload = null;
 let currentRunSubmitted = false;
+let currentRunEditingName = false;
+let gameOverGuardUntil = 0;
+let gameOverGuardTimer = null;
 
 function loadDifficultyPref() {
   try {
@@ -518,11 +537,41 @@ async function refreshLeaderboard() {
   }
 }
 
-function openLeaderboardModal() {
+function syncPendingRunUI() {
+  const pending = loadPendingRun();
+  if (pendingRunPillEl) {
+    if (pending) {
+      pendingRunPillEl.innerHTML = `<span>Unrecorded Run &middot;</span><span class="pending-pill-pts">${pending.score.toLocaleString()} pts</span><span class="pending-pill-cta">CLAIM &rarr;</span>`;
+      pendingRunPillEl.classList.add("visible");
+    } else {
+      pendingRunPillEl.classList.remove("visible");
+    }
+  }
+  if (lbPendingBannerEl) {
+    if (pending) {
+      lbPendingMetaEl.textContent = `Unrecorded Run · ${pending.score.toLocaleString()} pts`;
+      if (!lbPendingNameInputEl.value) lbPendingNameInputEl.value = loadSavedHunterName();
+      btnLbPendingClaim.disabled = false;
+      btnLbPendingClaim.textContent = "CLAIM";
+      lbPendingBannerEl.style.display = "flex";
+    } else {
+      lbPendingBannerEl.style.display = "none";
+    }
+  }
+  if (lbCallsignInputEl && document.activeElement !== lbCallsignInputEl) {
+    lbCallsignInputEl.value = loadSavedHunterName();
+  }
+}
+
+function openLeaderboardModal({ focusPending = false } = {}) {
   hideTooltip();
   trophiesOverlay.classList.remove("visible");
+  syncPendingRunUI();
   leaderboardOverlay.classList.add("visible");
   refreshLeaderboard();
+  if (focusPending && lbPendingBannerEl && lbPendingBannerEl.style.display !== "none") {
+    setTimeout(() => lbPendingNameInputEl?.focus(), 60);
+  }
 }
 
 function clearBossBars() {
@@ -1415,6 +1464,7 @@ function returnToTitle() {
   buildTitleSelectors();
   syncTitleSelectors();
   refreshReigningHunter();
+  syncPendingRunUI();
 }
 
 function startRun({ skipIntro = false } = {}) {
@@ -1673,27 +1723,75 @@ function showEndRunModal({ retired = false } = {}) {
   gameOverSubEl.textContent = `${st.name} · ${df.name}${stagesReached > 1 ? ` · Stage ${stagesReached}` : ""}`;
   animateCounter(finalHunterScoreEl, hunterScore, (v) => Math.round(v).toLocaleString(), 580);
 
-  // Prepare Hall of Dusk inline submission strip
+  // Prepare Hall of Dusk accidental-retry-proof scoring & immediate local recovery buffer
   const ownedRelics = getOwnedRelicEntries(ext);
   const totalRelicStacks = ownedRelics.reduce((acc, r) => acc + r.count, 0);
+  const roundedSec = Math.round(totalSec);
+  const qualifiesForBoard = hunterScore > 0 && (roundedSec >= 10 || sim.kills >= 1);
   currentRunSubmitted = false;
-  currentRunScorePayload = {
-    score: hunterScore,
-    stage: sim.stageId,
-    difficulty: sim.difficultyId === "nightmare" ? "nightmare" : "hard",
-    descent: stagesReached,
-    timeSec: Math.round(totalSec),
-    kills: sim.kills,
-    level: sim.player.level,
-    peakStyle: peakRank.id,
-    weapons: sim.player.weapons.map((w) => w.id).slice(0, 6),
-    relicCount: totalRelicStacks,
-  };
-  hunterNameInputEl.value = loadSavedHunterName();
+  currentRunEditingName = false;
+  currentRunScorePayload = qualifiesForBoard
+    ? {
+        clientRunId: generateClientRunId(),
+        score: hunterScore,
+        stage: sim.stageId,
+        difficulty: sim.difficultyId === "nightmare" ? "nightmare" : "hard",
+        descent: stagesReached,
+        timeSec: roundedSec,
+        kills: sim.kills,
+        level: sim.player.level,
+        peakStyle: peakRank.id,
+        weapons: sim.player.weapons.map((w) => w.id).slice(0, 6),
+        relicCount: totalRelicStacks,
+      }
+    : null;
+
+  // Anti-mash 450ms guard on RETRY so skipping the death animation never triggers an accidental restart
+  gameOverGuardUntil = performance.now() + 450;
+  if (gameOverGuardTimer) clearTimeout(gameOverGuardTimer);
+  btnRetry.classList.add("guard-locked");
+  gameOverGuardTimer = setTimeout(() => {
+    btnRetry.classList.remove("guard-locked");
+    gameOverGuardTimer = null;
+  }, 450);
+
+  const savedName = loadSavedHunterName();
+  hunterNameInputEl.value = savedName;
   btnSubmitScore.disabled = false;
   btnSubmitScore.textContent = "RECORD RUN";
-  scoreSubmitFormEl.style.display = "flex";
-  scoreRecordedRowEl.style.display = "none";
+
+  if (!qualifiesForBoard) {
+    scoreSubmitFormEl.style.display = "none";
+    scoreRecordedRowEl.style.display = "none";
+  } else {
+    // Persist immediately BEFORE the player can click anything
+    savePendingRun(currentRunScorePayload);
+    syncPendingRunUI();
+
+    if (savedName) {
+      // Named hunter: auto-submit immediately with keepalive so instant Retry/close still records cleanly!
+      const autoPayload = { ...currentRunScorePayload, name: savedName };
+      const runIdRef = autoPayload.clientRunId;
+      scoreSubmitFormEl.style.display = "none";
+      scoreRecordedMsgEl.textContent = `✦ RECORDING AS ${savedName.toUpperCase()}...`;
+      scoreRecordedRowEl.style.display = "flex";
+      currentRunSubmitted = true;
+
+      submitLeaderboardRun(autoPayload, { keepalive: true }).then((res) => {
+        syncPendingRunUI();
+        if (currentRunScorePayload?.clientRunId !== runIdRef) return;
+        if (res && res.ok) {
+          const dispName = (res.entry?.name || savedName).toUpperCase();
+          scoreRecordedMsgEl.textContent = `✦ RECORDED AS ${dispName} · #${res.rank || 1}`;
+          refreshReigningHunter();
+        }
+      });
+    } else {
+      // First-time unnamed hunter: show inline form while keeping duskward_pending_run safely buffered
+      scoreSubmitFormEl.style.display = "flex";
+      scoreRecordedRowEl.style.display = "none";
+    }
+  }
 
   animateCounter(finalTimeEl, totalSec, (v) => formatTime(v), 480);
   animateCounter(finalLevelEl, sim.player.level, (v) => String(Math.max(1, Math.round(v))), 380);
@@ -2794,13 +2892,20 @@ function frame(now) {
 window.addEventListener("resize", () => renderer.resize());
 
 window.addEventListener("keydown", (e) => {
-  // Never hijack keyboard typing inside the Hunter Name leaderboard input!
-  if (document.activeElement === hunterNameInputEl) {
-    if (e.key === "Escape") hunterNameInputEl.blur();
+  // Never hijack keyboard typing inside any leaderboard/callsign text input!
+  if (document.activeElement && document.activeElement.tagName === "INPUT") {
+    if (e.key === "Escape") document.activeElement.blur();
     return;
   }
   audio.unlock();
   const k = e.key.toLowerCase();
+
+  // Anti-mash guard on Game Over so skipping death animation never restarts prematurely
+  if (gameOverOverlay.classList.contains("visible") && (k === " " || k === "enter")) {
+    e.preventDefault();
+    if (performance.now() < gameOverGuardUntil) return;
+    return;
+  }
 
   if (chestOverlay.classList.contains("visible") && (k === " " || k === "enter" || k === "escape") && !e.repeat) {
     e.preventDefault();
@@ -2970,8 +3075,61 @@ btnTouchInteract.addEventListener("pointerdown", (e) => {
 btnPlay.addEventListener("click", () => startRun());
 btnHallOfDusk.addEventListener("click", () => { audio.unlock(); audio.playUiTick(); openLeaderboardModal(); });
 reigningHunterEl.addEventListener("click", () => { audio.unlock(); audio.playUiTick(); openLeaderboardModal(); });
+if (pendingRunPillEl) {
+  pendingRunPillEl.addEventListener("click", () => { audio.unlock(); audio.playUiTick(); openLeaderboardModal({ focusPending: true }); });
+}
 btnLbClose.addEventListener("click", () => { audio.playUiTick(); leaderboardOverlay.classList.remove("visible"); });
 btnHallOfDusk.addEventListener("mouseenter", () => audio.playUiTick());
+
+if (lbCallsignFormEl) {
+  const commitCallsign = () => {
+    const clean = sanitizeHunterName(lbCallsignInputEl.value);
+    if (clean.length >= 2) {
+      saveHunterName(clean);
+      lbCallsignInputEl.value = clean;
+      btnLbCallsignSave.textContent = "SAVED";
+      setTimeout(() => { btnLbCallsignSave.textContent = "SAVE"; }, 1200);
+    }
+  };
+  lbCallsignFormEl.addEventListener("submit", (e) => {
+    e.preventDefault();
+    audio.playUiTick();
+    commitCallsign();
+  });
+  lbCallsignInputEl.addEventListener("blur", commitCallsign);
+}
+
+if (lbPendingBannerEl) {
+  lbPendingBannerEl.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pending = loadPendingRun();
+    if (!pending) { syncPendingRunUI(); return; }
+    const clean = sanitizeHunterName(lbPendingNameInputEl.value);
+    if (clean.length < 2) {
+      lbPendingNameInputEl.focus();
+      return;
+    }
+    audio.unlock();
+    btnLbPendingClaim.disabled = true;
+    btnLbPendingClaim.textContent = "CLAIMING...";
+    const res = await submitLeaderboardRun({ ...pending, name: clean }, { keepalive: true });
+    if (res && res.ok) {
+      audio.playShopBuy();
+      syncPendingRunUI();
+      refreshLeaderboard();
+      refreshReigningHunter();
+    } else {
+      btnLbPendingClaim.disabled = false;
+      btnLbPendingClaim.textContent = "CLAIM";
+    }
+  });
+  btnLbPendingDismiss.addEventListener("click", () => {
+    audio.playUiTick();
+    clearPendingRun();
+    syncPendingRunUI();
+  });
+}
+
 lbStageTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     audio.playUiTick();
@@ -2988,28 +3146,65 @@ lbDiffTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
     refreshLeaderboard();
   });
 });
+
+function flushPendingScoreBeforeLeave() {
+  if (!currentRunScorePayload) return;
+  const typed = sanitizeHunterName(hunterNameInputEl.value);
+  if ((!currentRunSubmitted || currentRunEditingName) && typed.length >= 2) {
+    currentRunSubmitted = true;
+    currentRunEditingName = false;
+    submitLeaderboardRun({ ...currentRunScorePayload, name: typed }, { keepalive: true }).then(() => {
+      syncPendingRunUI();
+      refreshReigningHunter();
+    });
+  }
+}
+
 scoreSubmitFormEl.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (currentRunSubmitted || !currentRunScorePayload) return;
+  if (!currentRunScorePayload) return;
+  if (currentRunSubmitted && !currentRunEditingName) return;
+  const typed = sanitizeHunterName(hunterNameInputEl.value);
+  if (typed.length < 2) {
+    hunterNameInputEl.focus();
+    return;
+  }
   audio.unlock();
   btnSubmitScore.disabled = true;
-  btnSubmitScore.textContent = "RECORDING...";
+  btnSubmitScore.textContent = currentRunEditingName ? "UPDATING..." : "RECORDING...";
   const res = await submitLeaderboardRun({
     ...currentRunScorePayload,
-    name: hunterNameInputEl.value,
-  });
+    name: typed,
+  }, { keepalive: true });
   if (res && res.ok) {
     currentRunSubmitted = true;
+    currentRunEditingName = false;
     audio.playShopBuy();
     scoreSubmitFormEl.style.display = "none";
-    scoreRecordedMsgEl.textContent = `✦ RANKED #${res.rank || 1} IN HALL OF DUSK`;
+    const dispName = (res.entry?.name || typed).toUpperCase();
+    scoreRecordedMsgEl.textContent = `✦ RECORDED AS ${dispName} · #${res.rank || 1}`;
     scoreRecordedRowEl.style.display = "flex";
+    syncPendingRunUI();
     refreshReigningHunter();
   } else {
     btnSubmitScore.disabled = false;
-    btnSubmitScore.textContent = "RECORD RUN";
+    btnSubmitScore.textContent = currentRunEditingName ? "UPDATE NAME" : "RECORD RUN";
   }
 });
+
+if (btnChangeNameEnd) {
+  btnChangeNameEnd.addEventListener("click", () => {
+    audio.playUiTick();
+    currentRunEditingName = true;
+    hunterNameInputEl.value = loadSavedHunterName();
+    btnSubmitScore.disabled = false;
+    btnSubmitScore.textContent = "UPDATE NAME";
+    scoreRecordedRowEl.style.display = "none";
+    scoreSubmitFormEl.style.display = "flex";
+    hunterNameInputEl.focus();
+    hunterNameInputEl.select();
+  });
+}
 btnViewHallFromEnd.addEventListener("click", () => { audio.playUiTick(); openLeaderboardModal(); });
 
 btnTrophies.addEventListener("click", () => { audio.unlock(); openTrophiesModal(); });
@@ -3070,8 +3265,15 @@ btnPauseMenu.addEventListener("click", returnToTitle);
 [btnResume, btnPauseRestart, btnPauseMenu].forEach((b) => b.addEventListener("mouseenter", () => audio.playUiTick()));
 if (btnPauseSfx) btnPauseSfx.addEventListener("click", () => { audio.unlock(); audio.toggleMute(); syncAudioButtons(); });
 if (btnPauseMusic) btnPauseMusic.addEventListener("click", () => { audio.unlock(); audio.toggleMusicMute(); syncAudioButtons(); });
-btnRetry.addEventListener("click", () => startRun({ skipIntro: true }));
-btnGameOverMenu.addEventListener("click", returnToTitle);
+btnRetry.addEventListener("click", () => {
+  if (performance.now() < gameOverGuardUntil) return;
+  flushPendingScoreBeforeLeave();
+  startRun({ skipIntro: true });
+});
+btnGameOverMenu.addEventListener("click", () => {
+  flushPendingScoreBeforeLeave();
+  returnToTitle();
+});
 btnPause.addEventListener("click", () => { audio.unlock(); togglePause(); });
 btnMusic.addEventListener("click", () => { audio.unlock(); audio.toggleMusicMute(); syncAudioButtons(); });
 btnMute.addEventListener("click", () => { audio.unlock(); audio.toggleMute(); syncAudioButtons(); });
@@ -3193,5 +3395,6 @@ buildTitleSelectors();
 syncTitleSelectors();
 syncAudioButtons();
 refreshReigningHunter();
+syncPendingRunUI();
 renderer.resetJuice(core.sim.player.x, core.sim.player.y);
 requestAnimationFrame(frame);

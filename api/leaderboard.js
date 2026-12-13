@@ -1,6 +1,9 @@
 // Vercel Serverless Function: Global Hall of Dusk Leaderboard API
 // Uses Upstash Redis / Vercel KV REST API via native fetch() (zero external npm deps)
-// with graceful { mode: "local" } fallback when Redis env vars are not configured.
+// with honest { mode: "local", persistent: false } fallback when Redis env vars are absent.
+// Preserves exact Redis keys ("duskward:lb:scores" & "duskward:lb:runs") and 100% backward-compatible POST payloads.
+
+const crypto = require("node:crypto");
 
 const VALID_STAGES = new Set(["forest", "crypt", "tundra"]);
 const VALID_DIFFS = new Set(["hard", "nightmare"]);
@@ -11,11 +14,12 @@ const VALID_WEAPONS = new Set([
   "familiar", "guillotine", "chains", "mirror", "plague", "railgun", "sawblade", "tome", "totem",
 ]);
 
+// Live Production Redis keys — DO NOT rename!
 const SCORE_SET_KEY = "duskward:lb:scores";
 const RUN_HASH_KEY = "duskward:lb:runs";
 const MAX_STORED = 200;
 
-// Lightweight in-memory anti-spam & dedupe (per warm serverless instance)
+// Lightweight per-instance anti-spam & legacy fingerprint dedupe
 const recentByIp = new Map();
 const recentFingerprints = new Map();
 
@@ -54,6 +58,12 @@ function sanitizeName(raw) {
   return stripped.length >= 2 ? stripped : "Unnamed Hunter";
 }
 
+function sanitizeClientRunId(raw) {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+  return cleaned.length >= 8 ? cleaned : "";
+}
+
 function validateSubmission(body) {
   if (!body || typeof body !== "object") return { ok: false, error: "Invalid JSON body" };
 
@@ -87,8 +97,13 @@ function validateSubmission(body) {
       .slice(0, 6);
   }
 
+  // Optional clientRunId enables idempotent auto-submit & in-place rename without breaking legacy payloads
+  const clientRunId = sanitizeClientRunId(body.clientRunId);
+  const id = clientRunId ? `run_${clientRunId}` : `run_${crypto.randomUUID()}`;
+
   const entry = {
-    id: `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    id,
+    ...(clientRunId ? { clientRunId } : {}),
     name: sanitizeName(body.name),
     score: Math.round(score),
     stage,
@@ -102,7 +117,7 @@ function validateSubmission(body) {
     relicCount: Math.round(relicCount),
     createdAt: Date.now(),
   };
-  return { ok: true, entry };
+  return { ok: true, entry, clientRunId };
 }
 
 function filterAndRank(entries, { stage = "all", difficulty = "all", limit = 50 } = {}) {
@@ -154,7 +169,7 @@ async function readJsonBody(req) {
 function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "no-store, max-age=0");
   res.end(JSON.stringify(payload));
 }
 
@@ -179,14 +194,14 @@ async function handler(req, res) {
     const limit = Number(u.searchParams.get("limit") || 50);
 
     if (!cfg) {
-      return sendJson(res, 200, { mode: "local", entries: [] });
+      return sendJson(res, 200, { mode: "local", persistent: false, entries: [] });
     }
     try {
       const all = await fetchAllFromRedis(cfg);
       const entries = filterAndRank(all, { stage, difficulty, limit });
-      return sendJson(res, 200, { mode: "global", entries });
+      return sendJson(res, 200, { mode: "global", persistent: true, entries });
     } catch (err) {
-      return sendJson(res, 200, { mode: "local", entries: [], note: "storage_unavailable" });
+      return sendJson(res, 200, { mode: "local", persistent: false, entries: [], note: "storage_unavailable" });
     }
   }
 
@@ -198,65 +213,92 @@ async function handler(req, res) {
     }
 
     const now = Date.now();
-    const fp = `${v.entry.name}|${v.entry.score}|${v.entry.kills}|${v.entry.timeSec}|${v.entry.stage}|${v.entry.difficulty}`;
+    const fp = `${v.entry.name}|${v.entry.score}|${v.entry.kills}|${v.entry.timeSec}|${v.entry.stage}|${v.entry.difficulty}|${v.clientRunId || ""}`;
     const prevFp = recentFingerprints.get(fp);
     if (prevFp && now - prevFp.ts < 60_000) {
       return sendJson(res, 200, {
         ok: true,
         mode: cfg ? "global" : "local",
+        persistent: Boolean(cfg),
         deduped: true,
         entry: prevFp.entry,
         rank: prevFp.rank || 1,
       });
     }
 
-    const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "anon").split(",")[0].trim();
-    const lastIpTs = recentByIp.get(ip) || 0;
-    if (now - lastIpTs < 3500) {
-      return sendJson(res, 429, { ok: false, error: "Please wait a moment before recording another run." });
-    }
-    recentByIp.set(ip, now);
-
     if (!cfg) {
       recentFingerprints.set(fp, { ts: now, entry: v.entry, rank: 1 });
-      return sendJson(res, 200, { ok: true, mode: "local", entry: v.entry });
+      return sendJson(res, 200, { ok: true, mode: "local", persistent: false, entry: v.entry });
     }
 
     try {
-      // Write to Redis Sorted Set + Hash, then trim beyond top 200
-      await redisCmd(cfg, ["HSET", RUN_HASH_KEY, v.entry.id, JSON.stringify(v.entry)]);
-      await redisCmd(cfg, ["ZADD", SCORE_SET_KEY, v.entry.score, v.entry.id]);
+      // Check whether this clientRunId already exists in Redis (allows instant rename without duplicate row or 429)
+      let existingEntry = null;
+      if (v.clientRunId) {
+        const rawExisting = await redisCmd(cfg, ["HGET", RUN_HASH_KEY, v.entry.id]);
+        if (rawExisting) {
+          try {
+            existingEntry = typeof rawExisting === "string" ? JSON.parse(rawExisting) : rawExisting;
+          } catch { existingEntry = null; }
+        }
+      }
 
+      const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "anon").split(",")[0].trim();
+      const lastIpTs = recentByIp.get(ip) || 0;
+      if (!existingEntry && now - lastIpTs < 3500) {
+        return sendJson(res, 429, { ok: false, error: "Please wait a moment before recording another run." });
+      }
+      recentByIp.set(ip, now);
+
+      // Preserve immutable run stats & original timestamp if renaming an existing clientRunId
+      const entryToStore = existingEntry
+        ? { ...existingEntry, name: v.entry.name, updatedAt: now }
+        : v.entry;
+
+      await redisCmd(cfg, ["HSET", RUN_HASH_KEY, entryToStore.id, JSON.stringify(entryToStore)]);
+      await redisCmd(cfg, ["ZADD", SCORE_SET_KEY, entryToStore.score, entryToStore.id]);
+
+      // Safe Top-200 trim: check ZCARD first, fetch ONLY lowest-scoring excess IDs via ZRANGE 0 (total - 201), remove by exact ID
       const total = Number(await redisCmd(cfg, ["ZCARD", SCORE_SET_KEY])) || 0;
       if (total > MAX_STORED) {
         const excess = total - MAX_STORED;
         const staleIds = await redisCmd(cfg, ["ZRANGE", SCORE_SET_KEY, 0, excess - 1]);
-        await redisCmd(cfg, ["ZREMRANGEBYRANK", SCORE_SET_KEY, 0, excess - 1]);
         if (Array.isArray(staleIds) && staleIds.length) {
+          await redisCmd(cfg, ["ZREM", SCORE_SET_KEY, ...staleIds]);
           await redisCmd(cfg, ["HDEL", RUN_HASH_KEY, ...staleIds]);
         }
       }
 
       const all = await fetchAllFromRedis(cfg);
       const rankedAll = filterAndRank(all, { stage: "all", difficulty: "all", limit: MAX_STORED });
-      const found = rankedAll.find((r) => r.id === v.entry.id);
+      const found = rankedAll.find((r) => r.id === entryToStore.id);
       const rank = found ? found.rank : rankedAll.length + 1;
-      recentFingerprints.set(fp, { ts: now, entry: v.entry, rank });
+      recentFingerprints.set(fp, { ts: now, entry: entryToStore, rank });
 
       return sendJson(res, 200, {
         ok: true,
         mode: "global",
-        entry: v.entry,
+        persistent: true,
+        updated: Boolean(existingEntry),
+        entry: entryToStore,
         rank,
         top: rankedAll.slice(0, 50),
       });
     } catch (err) {
-      return sendJson(res, 200, { ok: true, mode: "local", entry: v.entry, note: "storage_unavailable" });
+      return sendJson(res, 200, { ok: true, mode: "local", persistent: false, entry: v.entry, note: "storage_unavailable" });
     }
   }
 
   return sendJson(res, 405, { ok: false, error: "Method not allowed" });
 }
 
-handler._internal = { sanitizeName, validateSubmission, filterAndRank };
+handler._internal = {
+  SCORE_SET_KEY,
+  RUN_HASH_KEY,
+  MAX_STORED,
+  sanitizeName,
+  sanitizeClientRunId,
+  validateSubmission,
+  filterAndRank,
+};
 module.exports = handler;

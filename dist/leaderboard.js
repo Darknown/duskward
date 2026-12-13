@@ -1,8 +1,9 @@
-// Hall of Dusk — Hunter Score Formula & Leaderboard Client (Global API + Graceful Local Fallback).
+// Hall of Dusk — Hunter Score Formula, Pending Run Recovery & Leaderboard Client.
 
 const LOCAL_LB_KEY = "duskward_hall_of_dusk_v1";
 const NAME_STORAGE_KEY = "duskward_hunter_name_v1";
 const OWN_RUNS_KEY = "duskward_own_runs_v1";
+const PENDING_RUN_KEY = "duskward_pending_run";
 
 const STYLE_SCORE_BONUS = Object.freeze([0, 250, 600, 1100, 1800, 2800, 4000]);
 
@@ -24,6 +25,25 @@ export function computeHunterScore({
   return Math.round((timePts + killPts + bossPts + descentPts + stylePts) * diffMult);
 }
 
+export function generateClientRunId() {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch {}
+  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function sanitizeHunterName(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/[^a-zA-Z0-9 _\-'.]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 16);
+}
+
 function loadJson(key, fallback) {
   try {
     const raw = window.localStorage?.getItem(key);
@@ -36,11 +56,41 @@ function saveJson(key, val) {
 }
 
 export function loadSavedHunterName() {
-  try { return window.localStorage?.getItem(NAME_STORAGE_KEY) || ""; } catch { return ""; }
+  try {
+    const raw = window.localStorage?.getItem(NAME_STORAGE_KEY) || "";
+    const clean = sanitizeHunterName(raw);
+    return clean.length >= 2 ? clean : "";
+  } catch { return ""; }
 }
 
 export function saveHunterName(name) {
-  try { window.localStorage?.setItem(NAME_STORAGE_KEY, String(name || "").trim().slice(0, 16)); } catch {}
+  const clean = sanitizeHunterName(String(name || ""));
+  try {
+    if (clean.length >= 2) window.localStorage?.setItem(NAME_STORAGE_KEY, clean);
+    else window.localStorage?.removeItem(NAME_STORAGE_KEY);
+  } catch {}
+  return clean;
+}
+
+export function loadPendingRun() {
+  const obj = loadJson(PENDING_RUN_KEY, null);
+  if (!obj || typeof obj !== "object" || !(obj.score > 0)) return null;
+  return obj;
+}
+
+export function savePendingRun(payload) {
+  if (!payload || typeof payload !== "object") return;
+  saveJson(PENDING_RUN_KEY, { ...payload, savedAt: Date.now() });
+}
+
+export function clearPendingRun(matchClientRunId = "") {
+  try {
+    if (matchClientRunId) {
+      const cur = loadPendingRun();
+      if (cur && cur.clientRunId && cur.clientRunId !== matchClientRunId) return;
+    }
+    window.localStorage?.removeItem(PENDING_RUN_KEY);
+  } catch {}
 }
 
 export function getOwnRunIds() {
@@ -69,13 +119,18 @@ function filterAndRankLocal(entries, { stage = "all", difficulty = "all", limit 
 
 function saveLocalEntry(entry) {
   const arr = loadJson(LOCAL_LB_KEY, []);
-  if (!arr.some((x) => x.id === entry.id)) {
+  const existingIdx = arr.findIndex((x) =>
+    x.id === entry.id || (entry.clientRunId && x.clientRunId === entry.clientRunId)
+  );
+  if (existingIdx >= 0) {
+    arr[existingIdx] = { ...arr[existingIdx], ...entry, name: entry.name };
+  } else {
     arr.push(entry);
   }
   arr.sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
   const trimmed = arr.slice(0, 200);
   saveJson(LOCAL_LB_KEY, trimmed);
-  const idx = trimmed.findIndex((x) => x.id === entry.id);
+  const idx = trimmed.findIndex((x) => x.id === entry.id || (entry.clientRunId && x.clientRunId === entry.clientRunId));
   return idx >= 0 ? idx + 1 : trimmed.length;
 }
 
@@ -84,7 +139,7 @@ export async function fetchLeaderboard({ stage = "all", difficulty = "all", limi
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3500);
-    const resp = await fetch(`/api/leaderboard?${qs.toString()}`, { signal: ctrl.signal });
+    const resp = await fetch(`/api/leaderboard?${qs.toString()}`, { signal: ctrl.signal, cache: "no-store" });
     clearTimeout(timer);
     if (resp.ok) {
       const data = await resp.json();
@@ -101,41 +156,48 @@ export async function fetchLeaderboard({ stage = "all", difficulty = "all", limi
   };
 }
 
-export async function submitLeaderboardRun(payload) {
-  const cleanName = String(payload.name || "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/[^a-zA-Z0-9 _\-'.]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 16) || "Unnamed Hunter";
-  saveHunterName(cleanName);
+export async function submitLeaderboardRun(payload, { keepalive = false } = {}) {
+  const cleaned = sanitizeHunterName(String(payload.name || ""));
+  const cleanName = cleaned.length >= 2 ? cleaned : "Unnamed Hunter";
+  if (cleaned.length >= 2) saveHunterName(cleanName);
 
   const reqPayload = { ...payload, name: cleanName };
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 4500);
-    const resp = await fetch("/api/leaderboard", {
+    const fetchOpts = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(reqPayload),
-      signal: ctrl.signal,
-    });
-    clearTimeout(timer);
+    };
+    let timer = null;
+    if (keepalive) {
+      fetchOpts.keepalive = true;
+    } else {
+      const ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), 4500);
+      fetchOpts.signal = ctrl.signal;
+    }
+    const resp = await fetch("/api/leaderboard", fetchOpts);
+    if (timer) clearTimeout(timer);
     if (resp.ok) {
       const data = await resp.json();
       if (data && data.ok && data.entry) {
         markOwnRunId(data.entry.id);
+        clearPendingRun(payload.clientRunId || "");
         if (data.mode === "global") {
-          return { ok: true, mode: "global", entry: data.entry, rank: data.rank || 1 };
+          return { ok: true, mode: "global", entry: data.entry, rank: data.rank || 1, updated: Boolean(data.updated) };
         }
         const localRank = saveLocalEntry(data.entry);
-        return { ok: true, mode: "local", entry: data.entry, rank: localRank };
+        return { ok: true, mode: "local", entry: data.entry, rank: localRank, updated: Boolean(data.updated) };
       }
     }
   } catch { /* fallback cleanly to local archive */ }
 
+  const localId = payload.clientRunId
+    ? `run_${payload.clientRunId}`
+    : `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const localEntry = {
-    id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    id: localId,
+    ...(payload.clientRunId ? { clientRunId: payload.clientRunId } : {}),
     name: cleanName,
     score: Math.round(Number(payload.score) || 0),
     stage: payload.stage || "forest",
@@ -150,6 +212,7 @@ export async function submitLeaderboardRun(payload) {
     createdAt: Date.now(),
   };
   markOwnRunId(localEntry.id);
+  clearPendingRun(payload.clientRunId || "");
   const rank = saveLocalEntry(localEntry);
   return { ok: true, mode: "local", entry: localEntry, rank };
 }
