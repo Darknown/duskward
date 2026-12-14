@@ -66,6 +66,10 @@ const ICON_PATHS = Object.freeze({
     color: "#F2EAD8",
     body: `<path d="M2.2 5h2.7l4.8 6h2.1V9.2L14.5 11.7 11.8 14.2v-1.8H8.9L4.1 6.4H2.2V5Zm9.6-3.2L14.5 4.3 11.8 6.8V5H9.7L8.4 6.6 7.5 5.4 8.9 3.6h2.9V1.8ZM2.2 11h1.9l1.4-1.8.9 1.2-1.5 2H2.2V11Z" fill="currentColor"/>`,
   },
+  trash: {
+    color: "#F2EAD8",
+    body: `<path d="M6.2 2.1h3.6l.8 1.3h2.9v1.3H2.5V3.4h2.9l.8-1.3ZM3.9 5.5h8.2l-.7 8.4a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9l-.7-8.4Zm2.2 1.6v5.4h1.1V7.1H6.1Zm2.7 0v5.4h1.1V7.1H8.8Z" fill="currentColor"/>`,
+  },
 });
 
 export function statIcon(name, { size = 13, color = "", cls = "" } = {}) {

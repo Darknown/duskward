@@ -31,6 +31,13 @@ import {
   sqrtScale,
 } from "./content.js";
 
+export const RELIC_SALVAGE_BY_RARITY = Object.freeze({
+  common: 15,
+  rare: 35,
+  cursed: 40,
+  mythic: 65,
+});
+
 // Correctly-rounded double-double trig (matches Chromium's V8 14.x IEEE-754 correctly-rounded sin/cos/atan2
 // across runtimes where Node's V8 13.x libm differs by 1 ULP).
 const DD_SPLIT = 134217729; // 2^27 + 1
@@ -6602,6 +6609,35 @@ export function createSim({
     return { ...pc, granted };
   }
 
+  function discardPendingRelic() {
+    if (!ext || !ext.pendingChest) return null;
+    const pc = ext.pendingChest;
+    ext.pendingChest = null;
+    const relicDef = pc.relic?.id ? (RELIC_BY_ID[pc.relic.id] || pc.relic) : pc.relic;
+    const rarity = relicDef?.rarity || "common";
+    const salvageSouls = relicDef
+      ? (RELIC_SALVAGE_BY_RARITY[rarity] || RELIC_SALVAGE_BY_RARITY.common)
+      : 0;
+    if (salvageSouls > 0) {
+      // Flat salvage payout (intentionally bypasses Soul multiplier relics/charms to prevent buy-and-salvage exploits)
+      ext.souls += salvageSouls;
+      ext.totalSoulsEarned += salvageSouls;
+    }
+    if (pc.jackpotWeapon) {
+      const w = player.weapons.find((x) => x.id === pc.jackpotWeapon.id);
+      if (w && w.level < SIM_CONFIG.WEAPON_MAX_LEVEL) w.level++;
+    }
+    emitExt({
+      type: "relic_discarded",
+      relicId: relicDef?.id || null,
+      rarity,
+      salvageSouls,
+      jackpotWeapon: pc.jackpotWeapon || null,
+    });
+    lastTime = now;
+    return { ...pc, discarded: true, salvageSouls, rarity };
+  }
+
   function shopBuyRelic(idx) {
     if (!ext || !ext.inShop || !ext.shop) return { ok: false, reason: "closed" };
     const slot = ext.shop.relics[idx];
@@ -6723,6 +6759,8 @@ export function createSim({
     getDashMaxCooldown,
     isWeaponEvolved,
     claimPendingChest,
+    claimPendingRelic: claimPendingChest,
+    discardPendingRelic,
     interact,
     relicCount,
     getInteractablePrice,

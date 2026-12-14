@@ -7,6 +7,7 @@ import {
   ALL_PASSIVE_BY_ID,
   ALL_WEAPON_BY_ID,
   createSim,
+  RELIC_SALVAGE_BY_RARITY,
   SIM_CONFIG,
   STAGE_DEFS,
 } from "./sim.js";
@@ -75,12 +76,17 @@ let discoveredRelics = new Set(loadJson(RELIC_CODEX_KEY, []));
 // --- DOM References ---
 const canvas = document.getElementById("gameCanvas");
 const xpFillEl = document.getElementById("xpFill");
+const xpSparkEl = document.getElementById("xpSpark");
 const levelPillEl = document.getElementById("levelPill");
-const hudHeartIconEl = document.getElementById("hudHeartIcon");
-const hudSkullIconEl = document.getElementById("hudSkullIcon");
+const lowHpVignetteEl = document.getElementById("lowHpVignette");
+const vitalityRigEl = document.getElementById("vitalityRig");
+const hudSkullIconWrapEl = document.getElementById("hudSkullIconWrap");
+const hudSoulIconWrapEl = document.getElementById("hudSoulIconWrap");
 const hpGhostEl = document.getElementById("hpGhost");
 const hpFillEl = document.getElementById("hpFill");
 const hpTextEl = document.getElementById("hpText");
+const dashFilamentTrackEl = document.getElementById("dashFilamentTrack");
+const dashFilamentFillEl = document.getElementById("dashFilamentFill");
 const frostWrapEl = document.getElementById("frostWrap");
 const frostFillEl = document.getElementById("frostFill");
 const weaponSlotsEl = document.getElementById("weaponSlots");
@@ -195,6 +201,7 @@ const chestRelicStatEl = document.getElementById("chestRelicStat");
 const chestRelicNextEl = document.getElementById("chestRelicNext");
 const chestPayoutStripEl = document.getElementById("chestPayoutStrip");
 const btnClaimChest = document.getElementById("btnClaimChest");
+const btnDiscardChest = document.getElementById("btnDiscardChest");
 
 // Hollow Market Full-Screen Sanctuary
 const shopOverlay = document.getElementById("shopOverlay");
@@ -276,6 +283,8 @@ const touchInteractLabelEl = document.getElementById("touchInteractLabel");
 let pendingInteract = false;
 const hudCache = {
   xpScale: "",
+  xpSparkVis: null,
+  xpSparkLeft: "",
   level: "",
   timer: "",
   nightId: "",
@@ -284,6 +293,9 @@ const hudCache = {
   souls: "",
   hpScale: "",
   hpText: "",
+  lowHp: null,
+  dashScale: "",
+  dashReady: null,
   frostVis: null,
   frostScale: "",
   buffKey: "",
@@ -302,8 +314,8 @@ const hudCache = {
 };
 
 const atlas = getSpriteAtlas();
-hudHeartIconEl.src = atlas.iconUrls.ui_heart;
-hudSkullIconEl.src = atlas.iconUrls.ui_skull;
+if (hudSkullIconWrapEl) hudSkullIconWrapEl.innerHTML = statIcon("skull", { size: 12, color: "#D6CCB8" });
+if (hudSoulIconWrapEl) hudSoulIconWrapEl.innerHTML = statIcon("soul", { size: 11, color: "#F5C451" });
 if (titleEmblemWrapEl) titleEmblemWrapEl.innerHTML = titleEmblemSvg();
 if (titleDividerEl) titleDividerEl.innerHTML = filigreeDivider(210);
 if (armamentFiligreeEl) armamentFiligreeEl.innerHTML = filigreeDivider(220);
@@ -881,17 +893,24 @@ function showTooltip(targetEl, { name, tag = "", stats = "", desc = "" }) {
       ${tag ? `<span class="tt-tag">${tag}</span>` : ""}
     </div>
     ${stats ? `<div class="tt-stats">${stats}</div>` : ""}
-    <div class="tt-desc">${desc}</div>
+    ${desc ? `<div class="tt-desc">${desc}</div>` : ""}
   `;
   gothicTooltipEl.classList.add("visible");
   gothicTooltipEl.setAttribute("aria-hidden", "false");
   const rect = targetEl.getBoundingClientRect();
-  const ttW = gothicTooltipEl.offsetWidth || 240;
-  const ttH = gothicTooltipEl.offsetHeight || 80;
+  const ttW = gothicTooltipEl.offsetWidth || 220;
+  const ttH = gothicTooltipEl.offsetHeight || 44;
+  const isCompact = !stats && !desc;
   let left = rect.right + 10;
-  if (left + ttW > window.innerWidth - 12) left = rect.left - ttW - 10;
-  if (left < 12) left = Math.max(12, Math.min(window.innerWidth - ttW - 12, rect.left));
-  let top = rect.top;
+  let top = isCompact ? (rect.top + (rect.height - ttH) * 0.5) : rect.top;
+  if (left + ttW > window.innerWidth - 12) {
+    if (rect.left - ttW - 10 >= 12) {
+      left = rect.left - ttW - 10;
+    } else {
+      left = Math.max(12, Math.min(window.innerWidth - ttW - 12, rect.left + rect.width * 0.5 - ttW * 0.5));
+      top = rect.top - ttH - 10;
+    }
+  }
   if (top + ttH > window.innerHeight - 12) top = window.innerHeight - ttH - 12;
   if (top < 12) top = 12;
   gothicTooltipEl.style.left = `${Math.round(left)}px`;
@@ -1040,7 +1059,10 @@ function openChestModal(pc) {
   casinoChestWrapEl.className = "reliquary-chest-wrap shaking";
   casinoReelWrapEl.classList.remove("visible");
   chestRevealEl.classList.remove("revealed");
+  chestIconHaloEl.classList.remove("dissolving");
+  if (btnDiscardChest) btnDiscardChest.classList.toggle("hidden", !relic);
   casinoSkipHintEl.style.display = "block";
+  const salvageSouls = relic ? (RELIC_SALVAGE_BY_RARITY[rarity] || RELIC_SALVAGE_BY_RARITY.common) : 0;
 
   // Celebratory golden Soul coin arcs rising gracefully out of the open chest
   const sx = window.innerWidth * 0.5;
@@ -1067,6 +1089,7 @@ function openChestModal(pc) {
     pc,
     tier,
     rarity,
+    salvageSouls,
     jackpot: Boolean(pc.jackpot),
     elapsed: 0,
     stage: 1, // 1: Shake -> 2: Lid Pop & Coins -> 3: Roulette -> 4: Floating Reveal
@@ -1078,6 +1101,9 @@ function openChestModal(pc) {
     displayedSouls: pc.prevSouls ?? Math.max(0, (core.sim.ext?.souls || 0) - pc.soulsGained),
     targetSouls: core.sim.ext?.souls || 0,
     revealed: false,
+    discarding: false,
+    discardStart: 0,
+    discardSparks: null,
   };
 
   pressed.clear();
@@ -1186,7 +1212,7 @@ function stepChestCinematic(dt) {
 }
 
 function skipOrClaimChest() {
-  if (!chestCinematic) return;
+  if (!chestCinematic || chestCinematic.discarding) return;
   if (!chestCinematic.revealed) {
     if (chestCinematic.elapsed >= 0.45) {
       revealChestCardNow();
@@ -1197,9 +1223,11 @@ function skipOrClaimChest() {
 }
 
 function claimChest() {
-  if (!core.sim.ext?.pendingChest) return;
-  const res = core.claimPendingChest();
+  if (!core.sim.ext?.pendingChest || chestCinematic?.discarding) return;
+  hideTooltip();
+  const res = core.claimPendingRelic();
   chestCinematic = null;
+  chestIconHaloEl.classList.remove("dissolving");
   document.body.classList.remove("chest-active");
   chestOverlay.classList.remove("visible");
   chestRevealEl.classList.remove("revealed");
@@ -1216,6 +1244,65 @@ function claimChest() {
   renderedLoadoutKey = "";
   lastFrameMs = performance.now();
   updateHud(core.snapshot());
+}
+
+function discardChest({ immediate = false } = {}) {
+  if (!chestCinematic || !chestCinematic.revealed || chestCinematic.discarding) return null;
+  if (!core.sim.ext?.pendingChest || !chestCinematic.pc?.relic) return null;
+  chestCinematic.discarding = true;
+  hideTooltip();
+  audio.playRelicDiscard();
+  chestIconHaloEl.classList.add("dissolving");
+
+  // Burst crisp ash-gold sparks from the Relic icon on Canvas during the 180ms dissolve
+  const rect = chestIconHaloEl.getBoundingClientRect();
+  const ox = rect.width ? (rect.left + rect.width * 0.5) : (window.innerWidth * 0.5);
+  const oy = rect.height ? (rect.top + rect.height * 0.5) : (window.innerHeight * 0.42);
+  const sparks = [];
+  const palette = ["#F5C451", "#FFF3C4", "#D8CFC0", "#E03E4F", "#9AA7B8"];
+  for (let i = 0; i < 20; i++) {
+    const ang = (Math.PI * 2 * i) / 20 + (Math.random() - 0.5) * 0.35;
+    const spd = 95 + Math.random() * 190;
+    sparks.push({
+      x: ox + (Math.random() - 0.5) * 20,
+      y: oy + (Math.random() - 0.5) * 20,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 35,
+      sz: i % 3 === 0 ? 3 : 2,
+      col: palette[i % palette.length],
+      a: 0.78 + Math.random() * 0.22,
+    });
+  }
+  chestCinematic.discardStart = chestCinematic.elapsed;
+  chestCinematic.discardSparks = sparks;
+
+  const finishDiscard = () => {
+    if (!core.sim.ext?.pendingChest) return null;
+    const res = core.discardPendingRelic();
+    chestCinematic = null;
+    chestIconHaloEl.classList.remove("dissolving");
+    document.body.classList.remove("chest-active");
+    chestOverlay.classList.remove("visible");
+    chestRevealEl.classList.remove("revealed");
+    casinoReelWrapEl.classList.remove("visible");
+    if (res?.salvageSouls > 0) {
+      soulPulseTimer = 0.3;
+      soulReadoutEl.classList.add("pulse");
+    }
+    if (res?.jackpotWeapon) {
+      const wName = GOTHIC_WEAPONS[res.jackpotWeapon.id]?.name || res.jackpotWeapon.id;
+      showRibbon("DOUBLE BLESSING", `${wName} Lv. ${res.jackpotWeapon.toLevel} · Salvaged +${res.salvageSouls} ✦`, "#F5C451", 3.0);
+    }
+    renderedRelicKey = "";
+    renderedLoadoutKey = "";
+    lastFrameMs = performance.now();
+    updateHud(core.snapshot());
+    return res;
+  };
+
+  if (immediate) return finishDiscard();
+  setTimeout(finishDiscard, 180);
+  return { pending: true };
 }
 
 // --- The Hollow Market (Full-Screen Atmospheric Sanctuary) ---
@@ -1487,6 +1574,15 @@ function startRun({ skipIntro = false } = {}) {
   hpGhostDelay = 0;
   lastHpFrac = 1;
   if (hpGhostEl) hpGhostEl.style.transform = "scaleX(1)";
+  if (hpFillEl) {
+    hpFillEl.style.width = "";
+    hpFillEl.style.transform = "scaleX(1)";
+  }
+  if (vitalityRigEl) vitalityRigEl.classList.remove("low-hp");
+  if (lowHpVignetteEl) lowHpVignetteEl.classList.remove("active");
+  if (dashFilamentFillEl) dashFilamentFillEl.style.transform = "scaleX(1)";
+  if (dashFilamentTrackEl) dashFilamentTrackEl.classList.add("ready");
+  if (xpSparkEl) xpSparkEl.classList.remove("visible");
   pendingPick = null;
   pendingDash = false;
   renderedChoicesKey = "";
@@ -1634,12 +1730,15 @@ function renderDamageBreakdown(sim) {
 
 // --- Cinematic Death Sequence (~2.1s, skippable after 0.3s) ---
 function startDeathSequence() {
+  prevSimState = "gameover";
   hideTooltip();
   pressed.clear();
   resetTouchJoystick();
   setMode("dying");
-  hpFillEl.style.width = "0%";
+  hpFillEl.style.transform = "scaleX(0)";
   hpTextEl.textContent = `0 / ${Math.ceil(core.sim.player.maxHp)}`;
+  if (vitalityRigEl) vitalityRigEl.classList.remove("low-hp");
+  if (lowHpVignetteEl) lowHpVignetteEl.classList.remove("active");
   renderer.onDeathShatter(core.sim.player.x, core.sim.player.y);
   audio.playDeathFuneral();
   deathSubEl.textContent = core.sim.stageId === "tundra"
@@ -2177,12 +2276,26 @@ function updateHud(snap) {
   const p = snap.player;
   const stDef = STAGE_DEFS[sim.stageId] || STAGE_DEFS.forest;
 
-  // GPU-composited dirty-checked XP bar & level pill
+  // GPU-composited dirty-checked XP filament, luminous leading spark & anchored level crest
   const xpFrac = p.expToNext > 0 ? Math.max(0, Math.min(1, p.exp / p.expToNext)) : 0;
   const xpScaleStr = `scaleX(${xpFrac.toFixed(4)})`;
   if (hudCache.xpScale !== xpScaleStr) {
     hudCache.xpScale = xpScaleStr;
     xpFillEl.style.transform = xpScaleStr;
+  }
+  if (xpSparkEl) {
+    const showSpark = xpFrac > 0.006 && xpFrac < 0.998;
+    if (hudCache.xpSparkVis !== showSpark) {
+      hudCache.xpSparkVis = showSpark;
+      xpSparkEl.classList.toggle("visible", showSpark);
+    }
+    if (showSpark) {
+      const spLeft = `${(xpFrac * 100).toFixed(2)}%`;
+      if (hudCache.xpSparkLeft !== spLeft) {
+        hudCache.xpSparkLeft = spLeft;
+        xpSparkEl.style.left = spLeft;
+      }
+    }
   }
   const lvStr = `LV. ${p.level}`;
   if (hudCache.level !== lvStr) {
@@ -2190,7 +2303,7 @@ function updateHud(snap) {
     levelPillEl.textContent = lvStr;
   }
 
-  // Top-center timer, Night Escalation tier, wave label, kills, and Souls currency
+  // Top-center cathedral clock, Night Escalation tier, wave label, kills, and Souls currency
   const timerStr = formatTime(snap.gameTime);
   if (hudCache.timer !== timerStr) {
     hudCache.timer = timerStr;
@@ -2198,11 +2311,11 @@ function updateHud(snap) {
   }
   if (ext && ext.nightTier && hudCache.nightId !== ext.nightTier.id) {
     hudCache.nightId = ext.nightTier.id;
-    hudNightTierEl.textContent = ext.nightTier.id;
+    hudNightTierEl.textContent = ext.nightTier.id.toUpperCase();
     hudNightTierEl.dataset.tier = ext.nightTier.id;
     hudNightTierEl.style.color = ext.nightTier.color;
   }
-  const waveStr = snap.waveLabel || snap.currentWave?.label || "Wave 1";
+  const waveStr = (snap.waveLabel || snap.currentWave?.label || "Wave 1").toUpperCase();
   if (hudCache.wave !== waveStr) {
     hudCache.wave = waveStr;
     hudWaveEl.textContent = waveStr;
@@ -2240,6 +2353,12 @@ function updateHud(snap) {
   if (hudCache.hpText !== hpTextStr) {
     hudCache.hpText = hpTextStr;
     hpTextEl.textContent = hpTextStr;
+  }
+  const isLowHp = !isDead && hpFrac > 0 && hpFrac < 0.30;
+  if (hudCache.lowHp !== isLowHp) {
+    hudCache.lowHp = isLowHp;
+    if (vitalityRigEl) vitalityRigEl.classList.toggle("low-hp", isLowHp);
+    if (lowHpVignetteEl) lowHpVignetteEl.classList.toggle("active", isLowHp);
   }
 
   // Frost gauge visible only on Frost Tundra
@@ -2317,6 +2436,22 @@ function updateHud(snap) {
     // Borderless DMC Gothic Style Rank Crest
     updateStyleHud(ext);
     lastStyleRankIdx = ext.styleRankIdx || 0;
+
+    // Shadowstep Dash charge filament tucked beneath the HP ironwork (GPU transform dirty-checked)
+    if (dashFilamentFillEl && dashFilamentTrackEl) {
+      const maxDashCd = Math.max(0.1, ext.dashMaxCooldown || 3.0);
+      const dashFrac = ext.dashCooldown <= 0.01 ? 1 : Math.max(0, Math.min(1, 1 - ext.dashCooldown / maxDashCd));
+      const dashScaleStr = `scaleX(${dashFrac.toFixed(3)})`;
+      if (hudCache.dashScale !== dashScaleStr) {
+        hudCache.dashScale = dashScaleStr;
+        dashFilamentFillEl.style.transform = dashScaleStr;
+      }
+      const isDashReady = dashFrac >= 0.999;
+      if (hudCache.dashReady !== isDashReady) {
+        hudCache.dashReady = isDashReady;
+        dashFilamentTrackEl.classList.toggle("ready", isDashReady);
+      }
+    }
 
     // Mobile touch Dash & [E] Interact button
     const dashCdStr = ext.dashCooldown > 0.05 ? `${ext.dashCooldown.toFixed(1)}s` : "";
@@ -2980,9 +3115,19 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (chestOverlay.classList.contains("visible") && (k === " " || k === "enter" || k === "escape") && !e.repeat) {
-    e.preventDefault();
-    skipOrClaimChest();
+  if (chestOverlay.classList.contains("visible")) {
+    if (k === "x" && !e.repeat) {
+      if (chestCinematic && chestCinematic.revealed && !chestCinematic.discarding) {
+        e.preventDefault();
+        discardChest();
+      }
+      return;
+    }
+    if ((k === " " || k === "enter" || k === "escape") && !e.repeat) {
+      e.preventDefault();
+      skipOrClaimChest();
+      return;
+    }
     return;
   }
 
@@ -3285,6 +3430,16 @@ tabTrophies.addEventListener("click", () => renderCodexModal("trophies"));
 tabRelics.addEventListener("click", () => renderCodexModal("relics"));
 btnTrophiesClose.addEventListener("click", () => trophiesOverlay.classList.remove("visible"));
 btnClaimChest.addEventListener("click", claimChest);
+if (btnDiscardChest) {
+  btnDiscardChest.addEventListener("click", () => discardChest());
+  btnDiscardChest.addEventListener("mouseenter", () => audio.playUiTick());
+  bindTooltip(btnDiscardChest, () => {
+    const salvage = chestCinematic?.salvageSouls || RELIC_SALVAGE_BY_RARITY[chestCinematic?.rarity || "common"] || 15;
+    return {
+      name: `Discard [X] &middot; <span style="color:#F5C451">+${salvage} ✦</span>`,
+    };
+  });
+}
 btnLevelReroll.addEventListener("click", doLevelUpReroll);
 btnArmamentShuffle.addEventListener("click", shuffleStarterArmament);
 btnPlay.addEventListener("mouseenter", () => audio.playUiTick());
@@ -3347,9 +3502,13 @@ btnGameOverMenu.addEventListener("click", () => {
   flushPendingScoreBeforeLeave();
   returnToTitle();
 });
-btnPause.addEventListener("click", () => { audio.unlock(); togglePause(); });
+btnPause.addEventListener("click", () => { audio.unlock(); hideTooltip(); togglePause(); });
 btnMusic.addEventListener("click", () => { audio.unlock(); audio.toggleMusicMute(); syncAudioButtons(); });
 btnMute.addEventListener("click", () => { audio.unlock(); audio.toggleMute(); syncAudioButtons(); });
+[btnPause, btnMusic, btnMute].forEach((b) => b.addEventListener("mouseenter", () => audio.playUiTick()));
+bindTooltip(btnPause, () => ({ name: "Pause [P]" }));
+bindTooltip(btnMusic, () => ({ name: audio.isMusicMuted() ? "Music: Off" : "Music" }));
+bindTooltip(btnMute, () => ({ name: audio.isMuted() ? "Unmute [M]" : "Mute [M]" }));
 
 document.addEventListener("visibilitychange", () => {
   audio.setHidden(document.hidden);
@@ -3376,6 +3535,7 @@ window.__DUSKWARD_QA__ = {
   },
   revealChestNow: () => revealChestCardNow(),
   claimChest: () => claimChest(),
+  discardChest: (opts) => discardChest(opts),
   triggerDeathSequence: () => { core.sim.player.hp = 0; core.sim.player.dead = true; core.sim.state = "gameover"; startDeathSequence(); },
   finishDeathSequence: () => finishDeathSequence(),
   renderLevelUpNow: () => renderLevelUpModal(core.snapshot()),

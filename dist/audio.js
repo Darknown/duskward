@@ -1138,4 +1138,31 @@ export class GothicAudio {
     const t = this.ctx.currentTime;
     this._playTone({ startTime: t, duration: 0.035, type: "triangle", freqStart: this._jitter(760), freqEnd: 520, gainPeak: 0.06, lpFreq: 2000 });
   }
+
+  playRelicDiscard() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime;
+    // Crisp crystalline-ash dissolve burst
+    this._playFilteredNoise({
+      startTime: t, duration: 0.22, gainPeak: 0.16,
+      filterType: "highpass", freqStart: 3200, freqEnd: 1100, q: 1.5,
+    });
+    this._playFilteredNoise({
+      startTime: t + 0.02, duration: 0.26, gainPeak: 0.13,
+      filterType: "bandpass", freqStart: 1900, freqEnd: 460, q: 2.2,
+    });
+    this._playTone({
+      startTime: t, duration: 0.17, type: "triangle",
+      freqStart: this._jitter(740), freqEnd: 295, gainPeak: 0.12, lpFreq: 2400,
+    });
+    // Followed by crisp golden Soul salvage coin chime (B5 -> F#6)
+    this._playTone({
+      startTime: t + 0.085, duration: 0.22, type: "sine",
+      freqStart: this._jitter(987.77), gainPeak: 0.14,
+    });
+    this._playTone({
+      startTime: t + 0.135, duration: 0.24, type: "triangle",
+      freqStart: this._jitter(1479.98), gainPeak: 0.1, lpFreq: 3400,
+    });
+  }
 }

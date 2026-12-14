@@ -65,27 +65,52 @@ body {
 body[data-mode="title"] #hud,
 body[data-mode="title"] #xpTrack,
 body[data-mode="title"] #levelPill,
+body[data-mode="title"] #lowHpVignette,
 body[data-mode="title"] #btnTouchDash,
 body[data-mode="title"] #btnTouchInteract,
 body[data-mode="cutscene"] #hud,
 body[data-mode="cutscene"] #xpTrack,
 body[data-mode="cutscene"] #levelPill,
+body[data-mode="cutscene"] #lowHpVignette,
 body[data-mode="cutscene"] #btnTouchDash,
 body[data-mode="cutscene"] #btnTouchInteract,
 body[data-mode="shop"] #hud,
 body[data-mode="shop"] #xpTrack,
 body[data-mode="shop"] #levelPill,
+body[data-mode="shop"] #lowHpVignette,
 body[data-mode="shop"] #btnTouchDash,
 body[data-mode="shop"] #btnTouchInteract,
 body.chest-active #hud,
 body.chest-active #xpTrack,
 body.chest-active #levelPill,
+body.chest-active #lowHpVignette,
+body.chest-active #levelUpOverlay,
 body.chest-active #btnTouchDash,
 body.chest-active #btnTouchInteract {
   display: none !important;
 }
 
-/* Top Edge: Razor-Sharp 3px Notched XP Thread + Crisp Diamond LV Badge */
+/* Subtle Dark-Crimson Screen-Edge Pulse when HP < 30% */
+#lowHpVignette {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 54%, rgba(138, 16, 32, 0.36) 86%, rgba(92, 8, 20, 0.62) 100%);
+  transition: opacity 220ms ease;
+}
+
+#lowHpVignette.active {
+  animation: lowHpPulse 1.05s ease-in-out infinite;
+}
+
+@keyframes lowHpPulse {
+  0%, 100% { opacity: 0.38; }
+  50% { opacity: 0.85; }
+}
+
+/* Top Edge: Sculpted 3px Spectral-Teal XP Filament + Anchored Obsidian-Gold Level Crest */
 #xpTrack {
   position: fixed;
   top: 0;
@@ -93,26 +118,40 @@ body.chest-active #btnTouchInteract {
   width: 100%;
   height: 3px;
   z-index: 20;
-  background: rgba(10, 14, 21, 0.94);
+  background: rgba(8, 11, 18, 0.94);
+  border-bottom: 1px solid rgba(166, 144, 104, 0.18);
   pointer-events: none;
+}
+
+#xpTrack::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(212, 184, 131, 0.72) 0 2px, transparent 2px calc(100% - 2px), rgba(212, 184, 131, 0.72) calc(100% - 2px) 100%);
+  pointer-events: none;
+  z-index: 4;
 }
 
 #xpTrack::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), rgba(13, 17, 24, 0.72) calc(10% - 1px), rgba(13, 17, 24, 0.72) 10%);
+  background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), rgba(166, 184, 204, 0.22) calc(10% - 1px), rgba(166, 184, 204, 0.22) 10%);
   pointer-events: none;
+  z-index: 3;
 }
 
 #xpFill {
+  position: relative;
+  z-index: 1;
   height: 100%;
   width: 100%;
   transform-origin: left center;
   transform: scaleX(0);
   will-change: transform;
-  background: linear-gradient(90deg, #27B5A5 0%, var(--teal) 100%);
-  box-shadow: 0 0 10px rgba(94, 234, 212, 0.72);
+  background: linear-gradient(90deg, #1E9E91 0%, var(--teal) 86%, #BFFCF1 100%);
+  box-shadow: 0 0 10px rgba(94, 234, 212, 0.65);
   transition: transform 70ms linear, filter 120ms ease;
 }
 
@@ -121,20 +160,41 @@ body.chest-active #btnTouchInteract {
   box-shadow: 0 0 18px rgba(94, 234, 212, 0.95);
 }
 
+#xpSpark {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  z-index: 5;
+  width: 18px;
+  height: 7px;
+  transform: translateX(-100%);
+  background: radial-gradient(ellipse at 92% 50%, #FFFFFF 0%, rgba(94, 234, 212, 0.9) 34%, transparent 74%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+#xpSpark.visible {
+  opacity: 1;
+}
+
 #levelPill {
   position: fixed;
-  top: 16px;
-  right: 158px;
-  z-index: 21;
-  padding: 4px 12px;
-  background: rgba(11, 15, 22, 0.86);
-  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%);
+  top: 2px;
+  right: 134px;
+  z-index: 22;
+  padding: 3px 13px 4px;
+  background: linear-gradient(180deg, rgba(16, 21, 32, 0.96) 0%, rgba(9, 12, 19, 0.96) 100%);
+  border-top: 1px solid rgba(212, 184, 131, 0.72);
+  border-bottom: 1px solid rgba(166, 144, 104, 0.48);
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--teal);
-  text-shadow: 0 0 10px rgba(94, 234, 212, 0.45);
+  letter-spacing: 0.13em;
+  color: #DEC489;
+  text-shadow: 0 1px 3px #05070B, 0 0 10px rgba(245, 196, 81, 0.32);
+  filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.82));
   pointer-events: none;
 }
 
@@ -146,98 +206,200 @@ body.chest-active #btnTouchInteract {
   pointer-events: none;
 }
 
-/* Top-Left: Crimson HP Bar, Tundra Frost Gauge, Equipped Slots & Active Altar Buffs */
+/* Top-Left: Sculpted Wrought-Iron Vitality Bar, Dash Filament & Anchored Loadout Rail */
 #hudLeft {
   position: absolute;
-  top: 18px;
-  left: 18px;
+  top: 14px;
+  left: 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 290px;
+  gap: 6px;
+  max-width: 280px;
 }
 
-.hp-panel {
+.vitality-rig {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.vitality-medallion {
   position: relative;
+  z-index: 6;
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.86));
+}
+
+.vitality-crest-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vitality-gem {
+  transform-origin: 20px 21px;
+  transition: filter 180ms ease;
+}
+
+.vitality-rig.low-hp .vitality-gem {
+  animation: heartBeatFast 0.78s ease-in-out infinite;
+  filter: drop-shadow(0 0 5px rgba(255, 72, 98, 0.9));
+}
+
+@keyframes heartBeatFast {
+  0%, 100% { transform: scale(1); }
+  22% { transform: scale(1.13); }
+  42% { transform: scale(0.98); }
+  62% { transform: scale(1.09); }
+}
+
+.vitality-bar-col {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 7px 11px;
-  background: rgba(12, 16, 23, 0.82);
-  clip-path: var(--oct-sm);
-  box-shadow: inset 0 0 0 1px rgba(242, 234, 216, 0.16);
-  min-width: 216px;
+  gap: 4px;
+  margin-top: 6px;
 }
 
-.hp-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--grain-svg);
-  opacity: 0.035;
-  pointer-events: none;
-}
-
-.hp-row {
+.hp-bezel {
   display: flex;
   align-items: center;
-  gap: 8px;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.82));
 }
 
-.hp-heart {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
+.hp-frame {
+  padding: 1.5px 1.5px 1.5px 6px;
+  background: linear-gradient(180deg, #BFA676 0%, #6D6049 52%, #3D4556 100%);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
 }
 
 .hp-bar-outer {
   position: relative;
-  flex: 1;
-  height: 15px;
-  background: rgba(7, 10, 15, 0.94);
-  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  width: 194px;
+  height: 17px;
   overflow: hidden;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
+}
+
+.hp-trough {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, #06080E 0%, #0E131D 62%, #080B12 100%);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.92);
 }
 
 .hp-bar-ghost {
   position: absolute;
   inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
   transform-origin: left center;
   transform: scaleX(1);
   will-change: transform;
-  background: linear-gradient(180deg, #FFF3C4 0%, #F5C451 100%);
-  opacity: 0.88;
+  background: linear-gradient(180deg, #FFF3C8 0%, #E7BA4F 64%, #9E721F 100%);
+  opacity: 0.92;
 }
 
 .hp-bar-fill {
-  position: relative;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
   width: 100%;
+  height: 100%;
   transform-origin: left center;
   transform: scaleX(1);
   will-change: transform;
-  background: linear-gradient(180deg, #EF4B5C 0%, var(--crimson) 55%, var(--crimson-dark) 100%);
+  background: linear-gradient(180deg, #E23D52 0%, #C9243A 38%, #8F1727 78%, #6E111E 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 210, 218, 0.48), inset 0 -1px 0 rgba(36, 4, 10, 0.78);
   transition: transform 80ms linear;
 }
+
+.hp-ticks {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.hp-ticks span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(5, 7, 12, 0.56);
+  box-shadow: 1px 0 0 rgba(255, 232, 224, 0.11);
+}
+
+.hp-ticks span:nth-child(1) { left: 25%; }
+.hp-ticks span:nth-child(2) { left: 50%; }
+.hp-ticks span:nth-child(3) { left: 75%; }
 
 .hp-text {
   position: absolute;
   inset: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-right: 6px;
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
-  color: var(--bone);
-  text-shadow: 0 1px 2px #090C12;
+  letter-spacing: 0.03em;
+  color: #F8F2E6;
+  text-shadow: 0 1px 2px #05070B, 0 0 6px rgba(5, 7, 11, 0.9);
+}
+
+.hp-spear-tip {
+  margin-left: -4px;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Razor-Thin 2px Spectral-Cyan Shadowstep Dash Charge Filament */
+.dash-filament-row {
+  padding-left: 6px;
+  width: 192px;
+}
+
+.dash-filament-track {
+  position: relative;
+  width: 100%;
+  height: 2.5px;
+  background: rgba(8, 12, 20, 0.88);
+  box-shadow: 0 1px 0 rgba(166, 144, 104, 0.16);
+  overflow: hidden;
+}
+
+.dash-filament-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  background: linear-gradient(90deg, #217C76 0%, #3BB5A8 100%);
+  transition: filter 120ms ease;
+}
+
+.dash-filament-track.ready {
+  overflow: visible;
+}
+
+.dash-filament-track.ready .dash-filament-fill {
+  background: linear-gradient(90deg, #32C9BA 0%, #5EEAD4 70%, #C7FFF5 100%);
+  box-shadow: 0 0 8px rgba(94, 234, 212, 0.65);
 }
 
 #frostWrap {
   display: none;
   align-items: center;
   gap: 7px;
-  padding-left: 2px;
+  padding-left: 6px;
+  width: 192px;
 }
 
 #frostWrap.visible {
@@ -245,15 +407,16 @@ body.chest-active #btnTouchInteract {
 }
 
 .frost-label {
-  font-family: var(--font-pixel);
+  font-family: var(--font-ui);
   font-size: 9px;
+  font-weight: 700;
   color: #9AE6FF;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
 }
 
 .frost-track {
   flex: 1;
-  height: 5px;
+  height: 4px;
   background: #0B0F17;
   border: 1px solid rgba(154, 230, 255, 0.35);
 }
@@ -267,67 +430,117 @@ body.chest-active #btnTouchInteract {
   background: linear-gradient(90deg, #5EEAD4, #9AE6FF);
 }
 
-/* Compact Minimal Icon Slots for Weapons & Charms */
+.loadout-filigree {
+  display: block;
+  margin: 0 0 0 4px;
+  opacity: 0.92;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
+}
+
+/* Anchored Chamfered Obsidian-and-Iron Loadout Sockets (Weapons & Charms) */
 .slot-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
+  padding-left: 4px;
 }
 
 .item-slot {
   position: relative;
-  width: 32px;
-  height: 32px;
-  background: rgba(13, 17, 24, 0.56);
-  border: 1px solid rgba(242, 234, 216, 0.14);
-  border-radius: 3px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
   cursor: help;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.78));
+  transition: transform 110ms ease;
 }
 
-.item-slot.evolved {
-  border-color: rgba(245, 196, 81, 0.72);
-  box-shadow: 0 0 10px rgba(245, 196, 81, 0.28);
+.item-slot:hover {
+  transform: translateY(-1px);
+}
+
+.item-slot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(166, 144, 104, 0.56) 0%, rgba(66, 76, 94, 0.72) 100%);
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  z-index: 0;
+}
+
+.item-slot::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: linear-gradient(180deg, rgba(17, 22, 32, 0.94) 0%, rgba(9, 12, 18, 0.94) 100%);
+  clip-path: polygon(3.5px 0, calc(100% - 3.5px) 0, 100% 3.5px, 100% calc(100% - 3.5px), calc(100% - 3.5px) 100%, 3.5px 100%, 0 calc(100% - 3.5px), 0 3.5px);
+  z-index: 1;
+}
+
+.item-slot.evolved::before {
+  background: linear-gradient(180deg, #F5C451 0%, #B38328 100%);
+}
+
+.item-slot.evolved::after {
+  background: radial-gradient(circle at center, rgba(245, 196, 81, 0.16) 0%, rgba(11, 14, 21, 0.95) 75%);
 }
 
 .item-slot.passive {
-  width: 26px;
-  height: 26px;
-  border-color: rgba(94, 234, 212, 0.22);
+  width: 22px;
+  height: 22px;
+}
+
+.item-slot.passive::before {
+  background: linear-gradient(180deg, rgba(94, 234, 212, 0.44) 0%, rgba(44, 62, 76, 0.68) 100%);
 }
 
 .item-slot img {
-  width: 24px;
-  height: 24px;
+  position: relative;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
 }
 
 .item-slot.passive img {
-  width: 20px;
-  height: 20px;
+  width: 15px;
+  height: 15px;
 }
 
 .slot-lv {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  background: rgba(9, 12, 18, 0.92);
-  border-radius: 2px;
+  right: -2px;
+  bottom: -2px;
+  z-index: 3;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  background: rgba(8, 11, 17, 0.95);
+  border: 1px solid rgba(166, 144, 104, 0.42);
   font-family: var(--font-ui);
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 700;
-  line-height: 14px;
+  line-height: 10px;
   text-align: center;
-  color: var(--bone);
+  color: #DEC285;
+}
+
+.item-slot.passive .slot-lv {
+  border-color: rgba(94, 234, 212, 0.34);
+  color: #8FE9DC;
+  font-size: 8px;
+  min-width: 11px;
+  height: 11px;
+  line-height: 9px;
 }
 
 .item-slot.evolved .slot-lv {
-  color: var(--gold);
+  color: #090C12;
+  background: var(--gold);
+  border-color: #FFF2C2;
+  box-shadow: 0 0 6px rgba(245, 196, 81, 0.7);
 }
 
 /* Active Altar Buff Pills with Circular Countdown Rings */
@@ -335,6 +548,7 @@ body.chest-active #btnTouchInteract {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  padding-left: 4px;
 }
 
 .buff-pill {
@@ -370,15 +584,16 @@ body.chest-active #btnTouchInteract {
 }
 
 .buff-sec {
-  font-family: var(--font-pixel);
+  font-family: var(--font-ui);
   font-size: 10px;
+  font-weight: 700;
   color: var(--bone);
 }
 
-/* Top-Center: 2-Line Ultra-Clean Timer + Wave/Night/Kills/Souls Strip */
+/* Top-Center: Borderless Gothic Sundial / Cathedral Clock & Single-Line Run Strip */
 #hudCenter {
   position: absolute;
-  top: 14px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -386,52 +601,70 @@ body.chest-active #btnTouchInteract {
   align-items: center;
   gap: 3px;
   text-align: center;
+  background: transparent;
+}
+
+.cathedral-clock-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clock-needle {
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.9));
 }
 
 #hudTimer {
-  font-family: var(--font-ui);
+  font-family: var(--font-display);
   font-size: 27px;
   font-weight: 700;
   line-height: 1;
-  color: var(--bone);
-  letter-spacing: 0.04em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  color: #F3EBDD;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(4, 6, 10, 0.95), 0 1px 2px #05070B;
 }
 
 .center-sub {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--muted);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.94);
   white-space: nowrap;
 }
 
-.sub-dot {
-  opacity: 0.45;
+.sub-diamond {
+  font-size: 6px;
+  color: rgba(201, 174, 122, 0.54);
+  line-height: 1;
+}
+
+.hud-inline-ico {
+  display: inline-flex;
+  align-items: center;
 }
 
 #hudWave {
-  color: var(--bone);
-  opacity: 0.88;
+  color: #ECE3D2;
+  opacity: 0.9;
 }
 
 .kill-readout {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: 6px;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  letter-spacing: 0.03em;
   color: var(--bone);
-}
-
-.kill-readout img {
-  width: 14px;
-  height: 14px;
 }
 
 /* Borderless Dark Souls / Hades Floating Boss & Mini-Boss Health Bars (ZERO outer container box!) */
@@ -638,66 +871,80 @@ body.chest-active #btnTouchInteract {
   100% { background-position: 200% 50%; }
 }
 
-/* Top-Right: Minimal Subtle Icon Buttons (Pause, Music, Mute) */
+/* Top-Right: Borderless Wrought-Iron Control Glyphs (Pause, Music, Sound) */
 #hudRight {
   position: absolute;
-  top: 16px;
+  top: 11px;
   right: 16px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  padding-bottom: 5px;
   pointer-events: auto;
 }
 
-.icon-btn {
+#hudRight::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(166, 144, 104, 0.44) 24%, rgba(166, 144, 104, 0.56) 76%, transparent 100%);
+  pointer-events: none;
+}
+
+.glyph-btn {
   position: relative;
-  width: 38px;
-  height: 38px;
-  background: rgba(20, 25, 35, 0.86);
-  border: 1px solid var(--border-subtle);
-  color: var(--bone);
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: none;
+  color: #DDD2BE;
+  opacity: 0.68;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: border-color 120ms ease, background-color 120ms ease, transform 80ms ease;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.85));
+  transition: opacity 130ms ease, color 130ms ease, transform 120ms ease, filter 130ms ease;
 }
 
-.icon-btn:hover,
-.icon-btn:focus-visible {
-  border-color: var(--bone);
-  background: var(--surface-elevated);
+.glyph-btn:hover,
+.glyph-btn:focus-visible {
+  opacity: 1;
+  color: #F5C451;
+  transform: translateY(-1px);
+  filter: drop-shadow(0 0 8px rgba(224, 62, 79, 0.52));
   outline: none;
 }
 
-.icon-btn:active {
-  transform: scale(0.96);
+.glyph-btn:active {
+  transform: translateY(0) scale(0.94);
 }
 
-.icon-btn.muted {
+.glyph-btn.muted {
   color: var(--muted);
-  border-color: rgba(40, 51, 69, 0.7);
-  opacity: 0.65;
+  opacity: 0.36;
 }
 
-.icon-btn svg {
-  width: 17px;
-  height: 17px;
-  fill: currentColor;
+.glyph-btn.muted:hover,
+.glyph-btn.muted:focus-visible {
+  opacity: 0.82;
+  color: #E03E4F;
 }
 
-.icon-key {
-  position: absolute;
-  right: -3px;
-  bottom: -4px;
-  padding: 0 4px;
-  height: 14px;
-  line-height: 13px;
-  background: #0D1118;
-  border: 1px solid var(--border-subtle);
-  font-family: var(--font-pixel);
-  font-size: 8px;
-  color: var(--muted);
+.glyph-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.glyph-sep {
+  width: 1px;
+  height: 12px;
+  background: linear-gradient(180deg, transparent 0%, rgba(166, 144, 104, 0.36) 50%, transparent 100%);
+  pointer-events: none;
 }
 
 /* Right-Side Devil May Cry Gothic Style Rank Crest — 100% Borderless, No Container Box or Stat Pills */
@@ -914,12 +1161,12 @@ body.chest-active #btnTouchInteract {
   opacity: 0.9;
 }
 
-/* Non-Blocking Trophy Toast */
+/* Non-Blocking Trophy Toast (tucked bottom-center so it never covers Cathedral Clock or Boss HP bar) */
 #trophyToast {
   position: absolute;
-  top: 18px;
+  bottom: 24px;
   left: 50%;
-  transform: translate(-50%, -80px);
+  transform: translate(-50%, 80px);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3207,31 +3454,49 @@ body.chest-active #btnTouchInteract {
     height: 40px;
   }
   #hudLeft {
-    top: 14px;
+    top: 10px;
     left: 10px;
-    max-width: 172px;
+    max-width: 176px;
   }
-  .hp-panel {
-    min-width: 156px;
-    padding: 6px 8px;
+  .vitality-medallion {
+    width: 32px;
+    height: 32px;
+    margin-right: -6px;
+  }
+  .vitality-bar-col {
+    margin-top: 4px;
+  }
+  .hp-bar-outer {
+    width: 132px;
+    height: 15px;
+  }
+  .dash-filament-row,
+  #frostWrap {
+    width: 130px;
+  }
+  .loadout-filigree {
+    width: 156px;
+  }
+  .clock-needle {
+    width: 30px;
   }
   #hudTimer {
     font-size: 20px;
   }
   #levelPill {
-    right: 144px;
-    top: 14px;
-    font-size: 10px;
-    padding: 2px 8px;
+    right: 112px;
+    top: 2px;
+    font-size: 9.5px;
+    padding: 2px 10px 3px;
   }
   #hudRight {
-    top: 14px;
+    top: 10px;
     right: 10px;
-    gap: 5px;
+    gap: 2px;
   }
-  .icon-btn {
-    width: 34px;
-    height: 34px;
+  .glyph-btn {
+    width: 26px;
+    height: 26px;
   }
   .build-grid,
   .modal-actions {
@@ -3244,8 +3509,10 @@ body.chest-active #btnTouchInteract {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--font-pixel);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   color: var(--gold);
   transition: transform 90ms ease;
 }
@@ -3723,14 +3990,119 @@ body.chest-active #btnTouchInteract {
   gap: 5px;
 }
 
+.chest-icon-halo.dissolving .chest-relic-sprite {
+  animation: relicDissolve 180ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+
+.chest-icon-halo.dissolving .chest-diamond-ring {
+  animation: relicRingFade 180ms ease-out forwards;
+}
+
+@keyframes relicDissolve {
+  0% { opacity: 1; transform: translateY(0) scale(1); filter: brightness(1) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.92)); }
+  45% { opacity: 0.92; transform: translateY(-6px) scale(1.1); filter: brightness(2.4) sepia(0.55) drop-shadow(0 0 18px rgba(245, 196, 81, 0.85)); }
+  100% { opacity: 0; transform: translateY(-16px) scale(0.52); filter: brightness(2.8) blur(2px); }
+}
+
+@keyframes relicRingFade {
+  from { opacity: 1; transform: scale(1) rotate(0deg); }
+  to { opacity: 0; transform: scale(1.26) rotate(22deg); }
+}
+
 .chest-claim-wrap {
   margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .chest-claim-cta {
   min-width: 210px;
   height: 46px;
   gap: 12px;
+}
+
+.chest-discard-btn {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(226, 217, 200, 0.78);
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.68));
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, filter 140ms ease;
+}
+
+.chest-discard-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(166, 144, 104, 0.62) 0%, rgba(74, 83, 102, 0.78) 100%);
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+  z-index: 0;
+  transition: background 140ms ease;
+}
+
+.chest-discard-btn::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  background: linear-gradient(180deg, rgba(17, 22, 32, 0.96) 0%, rgba(10, 13, 20, 0.96) 100%);
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  z-index: 1;
+  transition: background 140ms ease;
+}
+
+.chest-discard-btn .discard-trash-svg {
+  position: relative;
+  z-index: 2;
+  display: block;
+}
+
+.chest-discard-btn:hover,
+.chest-discard-btn:focus-visible {
+  transform: translateY(-1px);
+  color: #FF8E6E;
+  filter: drop-shadow(0 0 12px rgba(224, 62, 79, 0.45));
+  outline: none;
+}
+
+.chest-discard-btn:hover::before,
+.chest-discard-btn:focus-visible::before {
+  background: linear-gradient(180deg, #F5C451 0%, #E03E4F 100%);
+}
+
+.chest-discard-btn:hover::after,
+.chest-discard-btn:focus-visible::after {
+  background: linear-gradient(180deg, rgba(36, 18, 25, 0.96) 0%, rgba(16, 11, 16, 0.96) 100%);
+}
+
+.chest-discard-btn:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.chest-discard-btn.hidden {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .chest-claim-cta {
+    min-width: 176px;
+    height: 44px;
+    gap: 10px;
+  }
+  .chest-discard-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .cta-key {
@@ -4244,12 +4616,13 @@ body.chest-active #btnTouchInteract {
   color: var(--bone);
 }
 
-/* RoR2 Bottom-Left Infinite Stackable Relic Ribbon */
+/* RoR2 Bottom-Left Infinite Stackable Gothic Reliquary Rail */
 .relic-tray {
   position: absolute;
   left: 18px;
-  bottom: 16px;
-  max-width: calc(100vw - 220px);
+  bottom: 14px;
+  padding-bottom: 6px;
+  max-width: calc(100vw - 224px);
   display: flex;
   flex-wrap: wrap-reverse;
   align-items: flex-end;
@@ -4258,48 +4631,88 @@ body.chest-active #btnTouchInteract {
   z-index: 16;
 }
 
+.relic-tray:not(:empty)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(100%, 340px);
+  min-width: 96px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(182, 157, 110, 0.65) 0%, rgba(114, 126, 148, 0.36) 66%, transparent 100%);
+  pointer-events: none;
+}
+
 .relic-tray .item-slot.relic-slot {
   width: 28px;
   height: 28px;
-  padding: 2px;
-  background: rgba(13, 17, 24, 0.88);
-  border: 1px solid rgba(242, 234, 216, 0.42);
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.82));
+}
+
+.relic-tray .item-slot.relic-slot::before {
+  background: linear-gradient(180deg, rgba(201, 191, 176, 0.62) 0%, rgba(78, 86, 102, 0.72) 100%);
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+}
+
+.relic-tray .item-slot.relic-slot::after {
+  background: radial-gradient(circle at center, rgba(242, 234, 216, 0.08) 0%, rgba(10, 13, 20, 0.95) 75%);
+  clip-path: polygon(4.2px 0, calc(100% - 4.2px) 0, 100% 4.2px, 100% calc(100% - 4.2px), calc(100% - 4.2px) 100%, 4.2px 100%, 0 calc(100% - 4.2px), 0 4.2px);
 }
 
 .relic-tray .item-slot.relic-slot img {
-  width: 22px;
-  height: 22px;
+  position: relative;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
 }
 
-.relic-tray .item-slot.relic-slot.rare { border-color: #C056FF; }
-.relic-tray .item-slot.relic-slot.cursed {
-  border-color: #93C5FD;
-  box-shadow: 0 0 8px rgba(147, 197, 253, 0.35);
+.relic-tray .item-slot.relic-slot.rare::before {
+  background: linear-gradient(180deg, #D084FF 0%, #7C3AED 100%);
 }
-.relic-tray .item-slot.relic-slot.mythic {
-  border-color: #F5C451;
-  box-shadow: 0 0 9px rgba(245, 196, 81, 0.42);
+.relic-tray .item-slot.relic-slot.rare::after {
+  background: radial-gradient(circle at center, rgba(168, 85, 247, 0.16) 0%, rgba(10, 13, 20, 0.95) 75%);
+}
+
+.relic-tray .item-slot.relic-slot.cursed::before {
+  background: linear-gradient(180deg, #93C5FD 0%, #E03E4F 100%);
+}
+.relic-tray .item-slot.relic-slot.cursed::after {
+  background: radial-gradient(circle at center, rgba(147, 197, 253, 0.16) 0%, rgba(16, 11, 18, 0.95) 75%);
+}
+
+.relic-tray .item-slot.relic-slot.mythic::before {
+  background: linear-gradient(180deg, #FFD166 0%, #E03E4F 100%);
+}
+.relic-tray .item-slot.relic-slot.mythic::after {
+  background: radial-gradient(circle at center, rgba(245, 196, 81, 0.2) 0%, rgba(18, 10, 14, 0.95) 75%);
 }
 
 .relic-stack-badge {
   position: absolute;
   right: -2px;
   bottom: -2px;
+  z-index: 3;
   padding: 0 3px;
-  background: #090C12;
-  border: 1px solid rgba(242, 234, 216, 0.4);
-  font-family: var(--font-pixel);
-  font-size: 8px;
+  background: rgba(8, 10, 16, 0.96);
+  border: 1px solid rgba(186, 158, 102, 0.52);
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  font-weight: 700;
   line-height: 11px;
-  color: var(--bone);
+  color: #E7CA82;
 }
 
-/* Continuous Night Escalation Tier Label (inline in 2-line Top-Center HUD) */
+/* Continuous Night Escalation Tier Label (inline in Cathedral Clock Sub-Strip) */
 .night-tier {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: #9AA7B8;
   text-shadow: 0 1px 4px #090C12;
 }
@@ -4407,12 +4820,20 @@ body.chest-active #btnTouchInteract {
   transform: translateY(0);
 }
 
+.gothic-tooltip:has(> .tt-head:only-child) {
+  padding: 6px 10px;
+}
+
 .tt-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 4px;
+}
+
+.tt-head:last-child {
+  margin-bottom: 0;
 }
 
 .tt-name {

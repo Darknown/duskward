@@ -2561,6 +2561,24 @@ export class GothicRenderer {
         ctx.fillRect(Math.round(x - spinW * 0.25), Math.round(y - 3), Math.max(1, Math.round(spinW * 0.5)), 3);
         ctx.globalAlpha = 1;
       }
+
+      // 7. Crisp Ash-Gold Dissolve Spark Burst on Relic Discard
+      if (cc.discardSparks && cc.discardSparks.length) {
+        const dtD = Math.max(0, t - (cc.discardStart || t));
+        const p = Math.min(1, dtD / 0.22);
+        const fade = Math.max(0, 1 - p);
+        if (fade > 0.01) {
+          for (let i = 0; i < cc.discardSparks.length; i++) {
+            const sp = cc.discardSparks[i];
+            const sx = sp.x + sp.vx * dtD;
+            const sy = sp.y + sp.vy * dtD - 28 * dtD * dtD;
+            ctx.globalAlpha = fade * sp.a;
+            ctx.fillStyle = sp.col;
+            ctx.fillRect(Math.round(sx), Math.round(sy), sp.sz, sp.sz);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
     }
     ctx.restore();
   }
@@ -4911,11 +4929,35 @@ export class GothicRenderer {
     ctx.restore();
   }
 
-  // --- Offscreen Directional Beacons (for Altars & Bosses outside viewport) ---
+  // --- Pre-baked Minimap Inner Vignette (zero per-frame gradient allocations) ---
+  _ensureMinimapVignette(mw, mh) {
+    if (this._minimapVigCanvas && this._minimapVigW === mw && this._minimapVigH === mh) {
+      return this._minimapVigCanvas;
+    }
+    const c = document.createElement("canvas");
+    c.width = mw;
+    c.height = mh;
+    const g = c.getContext("2d");
+    const cx = mw * 0.5;
+    const cy = mh * 0.5;
+    const rOuter = Math.hypot(cx, cy);
+    const rg = g.createRadialGradient(cx, cy, rOuter * 0.36, cx, cy, rOuter);
+    rg.addColorStop(0, "rgba(0, 0, 0, 0)");
+    rg.addColorStop(0.72, "rgba(4, 6, 11, 0.26)");
+    rg.addColorStop(1, "rgba(2, 4, 8, 0.62)");
+    g.fillStyle = rg;
+    g.fillRect(0, 0, mw, mh);
+    this._minimapVigCanvas = c;
+    this._minimapVigW = mw;
+    this._minimapVigH = mh;
+    return c;
+  }
+
+  // --- Offscreen Gothic Diamond Compass Beacons (for Altars, Chests, Portal & Bosses outside viewport) ---
   _drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale) {
     const W = this.width;
     const H = this.height;
-    const padX = 46;
+    const padX = 48;
     const padY = 66;
     const cx = W * 0.5;
     const cy = H * 0.5;
@@ -4942,6 +4984,7 @@ export class GothicRenderer {
       if (e.boss || e.miniboss) targets.push({ x: e.x, y: e.y, color: e.boss ? "#E03E4F" : "#FF7A3D", label: "BOSS", isBoss: true });
     }
 
+    const placed = [];
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
       const sx = (t.x - camX) * scale;
@@ -4956,85 +4999,192 @@ export class GothicRenderer {
       const tx = dx !== 0 ? maxX / Math.abs(dx) : Infinity;
       const ty = dy !== 0 ? maxY / Math.abs(dy) : Infinity;
       const k = Math.min(tx, ty);
-      const bx = cx + dx * k;
+      let bx = cx + dx * k;
       let by = cy + dy * k;
-      // Keep top-center beacons clear of the Timer / Night Escalation / Wave HUD band
-      if (by < 108 && bx > W * 0.3 && bx < W * 0.7) by = 108;
+
+      // Keep beacons cleanly clear of Cathedral Clock/Boss Bar, Vitality Rail, Style Crest & Cartographer Minimap
+      if (by < 118 && bx > W * 0.25 && bx < W * 0.75) by = 118;
+      if (bx < 286 && by < 142) by = 142;
+      if (bx > W - 166 && by < 238) bx = W - 166;
+      if (bx > W - 208 && by > H - 156) by = H - 156;
+
+      // Gentle de-overlap nudge so nearby offscreen compass sigils never touch or collide with distance labels
+      for (let p = 0; p < placed.length; p++) {
+        const prev = placed[p];
+        if (Math.hypot(bx - prev.x, by - prev.y) < 48) {
+          if (Math.abs(bx - padX) < 30 || Math.abs(bx - (W - padX)) < 30) {
+            by += (by >= prev.y ? 48 : -48);
+            by = Math.max(142, Math.min(H - 64, by));
+          } else {
+            bx += (bx >= prev.x ? 48 : -48);
+            bx = Math.max(padX, Math.min(W - padX, bx));
+          }
+        }
+      }
+      placed.push({ x: bx, y: by });
+
       const distM = Math.max(1, Math.round(Math.hypot(t.x - sim.player.x, t.y - sim.player.y) / 32));
-      const pulse = 0.72 + Math.sin(this.elapsedSec * 5.5 + i) * 0.25;
+      const pulse = 0.78 + Math.sin(this.elapsedSec * 5.2 + i) * 0.2;
+      const r = t.isBoss ? 14.5 : 12.5;
 
       ctx.save();
       ctx.translate(Math.round(bx), Math.round(by));
       ctx.globalAlpha = pulse;
 
-      // Dark backing pill
-      ctx.fillStyle = "rgba(13, 17, 24, 0.88)";
-      ctx.strokeStyle = t.color;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, t.isBoss ? 15 : 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Directional gothic chevron arrow pointing outward
+      // Sharp forged spearhead pointer tip aimed outward toward the target
       ctx.save();
       ctx.rotate(ang);
       ctx.fillStyle = t.color;
       ctx.beginPath();
-      ctx.moveTo(20, 0);
-      ctx.lineTo(12, -5.5);
-      ctx.lineTo(14, 0);
-      ctx.lineTo(12, 5.5);
+      ctx.moveTo(r + 10.5, 0);
+      ctx.lineTo(r + 1.5, -5.2);
+      ctx.lineTo(r + 4.2, 0);
+      ctx.lineTo(r + 1.5, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      // Tiny bone-gold pinpoint spine inside the spearhead
+      ctx.fillStyle = "#FFF5D6";
+      ctx.beginPath();
+      ctx.moveTo(r + 8.5, 0);
+      ctx.lineTo(r + 4.4, -1.6);
+      ctx.lineTo(r + 5.3, 0);
+      ctx.lineTo(r + 4.4, 1.6);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      // Center diamond / skull dot + distance label
-      ctx.fillStyle = t.isBoss ? "#FFFFFF" : t.color;
-      ctx.fillRect(-3, -3, 6, 6);
-      ctx.font = '700 9px "Silkscreen", monospace';
+      // Rotated Gothic Diamond Compass Sigil (dark obsidian core + forged rim + inner hairline)
+      ctx.fillStyle = "rgba(9, 13, 20, 0.92)";
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const ri = r - 3.2;
+      ctx.strokeStyle = "rgba(242, 234, 216, 0.24)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -ri);
+      ctx.lineTo(ri, 0);
+      ctx.lineTo(0, ri);
+      ctx.lineTo(-ri, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Distinct crisp center emblem per target kind
+      if (t.label === "BOSS") {
+        ctx.fillStyle = "#F5C451";
+        ctx.beginPath();
+        ctx.moveTo(-4.5, 3);
+        ctx.lineTo(-3.5, -3);
+        ctx.lineTo(-1, 0);
+        ctx.lineTo(0, -4.5);
+        ctx.lineTo(1, 0);
+        ctx.lineTo(3.5, -3);
+        ctx.lineTo(4.5, 3);
+        ctx.closePath();
+        ctx.fill();
+      } else if (t.label === "CHEST") {
+        ctx.fillStyle = t.color;
+        ctx.fillRect(-4, -3, 8, 6);
+        ctx.fillStyle = "#090C12";
+        ctx.fillRect(-4, -0.5, 8, 1.2);
+        ctx.fillStyle = "#FFF7D6";
+        ctx.fillRect(-1.2, -1.5, 2.4, 3);
+      } else if (t.label === "PORTAL") {
+        ctx.strokeStyle = "#FFF5D6";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(0, -4.5);
+        ctx.lineTo(4.5, 0);
+        ctx.lineTo(0, 4.5);
+        ctx.lineTo(-4.5, 0);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        // Altar 4-point star
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -5);
+        ctx.lineTo(1.8, -1.8);
+        ctx.lineTo(5, 0);
+        ctx.lineTo(1.8, 1.8);
+        ctx.lineTo(0, 5);
+        ctx.lineTo(-1.8, 1.8);
+        ctx.lineTo(-5, 0);
+        ctx.lineTo(-1.8, -1.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Clean bone-white distance label tucked neatly below the diamond
+      ctx.globalAlpha = 0.94;
+      ctx.font = '700 9.5px "Inter", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.fillStyle = "#090C12";
-      ctx.fillText(`${distM}m`, 1, 24);
-      ctx.fillStyle = "#F2EAD8";
-      ctx.fillText(`${distM}m`, 0, 23);
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#06080E";
+      ctx.fillText(`${distM}m`, 1, r + 5);
+      ctx.fillText(`${distM}m`, -1, r + 5);
+      ctx.fillStyle = "#F3EBDD";
+      ctx.fillText(`${distM}m`, 0, r + 4);
       ctx.restore();
     }
   }
 
-  // --- Tactical Gothic Minimap (Bottom-Right, 156x108 desktop / compact mobile) ---
+  // --- Gothic Cartographer Astrolabe Minimap (Bottom-Right, 162x112 desktop / compact mobile) ---
   _drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH) {
     const compact = this.width < 680;
-    const mw = compact ? 112 : 156;
-    const mh = compact ? 76 : 108;
-    const margin = compact ? 10 : 16;
+    const mw = compact ? 116 : 162;
+    const mh = compact ? 80 : 112;
+    const margin = compact ? 10 : 18;
     const mx = this.width - mw - margin;
-    const my = this.height - mh - (compact ? 110 : margin);
+    const my = this.height - mh - (compact ? 112 : margin);
     const rx = mw / SIM_CONFIG.ARENA_WIDTH;
     const ry = mh / SIM_CONFIG.ARENA_HEIGHT;
 
     ctx.save();
     ctx.translate(mx, my);
 
-    // Chamfered dark-slate octagonal backdrop + single forged-iron border + top N notch
-    const ch = 8;
-    const drawOct = () => {
+    // Chamfered dark-obsidian octagonal slate
+    const ch = compact ? 8 : 11;
+    const drawOct = (inset = 0) => {
+      const c = Math.max(3, ch - inset * 0.7);
       ctx.beginPath();
-      ctx.moveTo(ch, 0); ctx.lineTo(mw - ch, 0); ctx.lineTo(mw, ch);
-      ctx.lineTo(mw, mh - ch); ctx.lineTo(mw - ch, mh); ctx.lineTo(ch, mh);
-      ctx.lineTo(0, mh - ch); ctx.lineTo(0, ch);
+      ctx.moveTo(c + inset, inset);
+      ctx.lineTo(mw - c - inset, inset);
+      ctx.lineTo(mw - inset, c + inset);
+      ctx.lineTo(mw - inset, mh - c - inset);
+      ctx.lineTo(mw - c - inset, mh - inset);
+      ctx.lineTo(c + inset, mh - inset);
+      ctx.lineTo(inset, mh - c - inset);
+      ctx.lineTo(inset, c + inset);
       ctx.closePath();
     };
-    drawOct();
-    ctx.fillStyle = "rgba(11, 15, 22, 0.84)";
+    drawOct(0);
+    ctx.fillStyle = "rgba(9, 13, 20, 0.88)";
     ctx.fill();
+
     ctx.save();
-    drawOct();
+    drawOct(0);
     ctx.clip();
+
+    // Subtle cartographer crosshair axes & cardinal midpoint ticks
+    ctx.strokeStyle = "rgba(166, 144, 104, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(mw * 0.5, 4); ctx.lineTo(mw * 0.5, mh - 4);
+    ctx.moveTo(4, mh * 0.5); ctx.lineTo(mw - 4, mh * 0.5);
+    ctx.stroke();
 
     // Procedural tactical walls geometry in muted slate-bone
     if (ext && ext.walls && ext.walls.length) {
-      ctx.fillStyle = "rgba(154, 167, 184, 0.45)";
+      ctx.fillStyle = "rgba(154, 167, 184, 0.44)";
       for (let i = 0; i < ext.walls.length; i++) {
         const w = ext.walls[i];
         ctx.fillRect(w.x * rx, w.y * ry, Math.max(2, w.w * rx), Math.max(2, w.h * ry));
@@ -5142,21 +5292,87 @@ export class GothicRenderer {
     ctx.fill();
     ctx.restore();
 
+    // Subtle pre-baked inner radial vignette so the cartographer slate recesses naturally
+    const vig = this._ensureMinimapVignette(mw, mh);
+    ctx.drawImage(vig, 0, 0);
+
+    // Faint cardinal midpoint cross-ticks (N/S/E/W)
+    ctx.strokeStyle = "rgba(186, 162, 114, 0.52)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(mw * 0.5, 0); ctx.lineTo(mw * 0.5, 5);
+    ctx.moveTo(mw * 0.5, mh); ctx.lineTo(mw * 0.5, mh - 5);
+    ctx.moveTo(0, mh * 0.5); ctx.lineTo(5, mh * 0.5);
+    ctx.moveTo(mw, mh * 0.5); ctx.lineTo(mw - 5, mh * 0.5);
+    ctx.stroke();
+
     ctx.restore(); // close chamfered clip
 
-    // Crisp forged-iron octagonal border + subtle top-center North diamond notch (NO 'MAP [TAB]' text!)
-    drawOct();
-    ctx.strokeStyle = "rgba(242, 234, 216, 0.34)";
-    ctx.lineWidth = 1.1;
+    // Subtle recessed inner hairline bevel
+    drawOct(2.5);
+    ctx.strokeStyle = "rgba(154, 167, 184, 0.14)";
+    ctx.lineWidth = 0.8;
     ctx.stroke();
-    ctx.fillStyle = "rgba(245, 196, 81, 0.85)";
+
+    // Crisp outer wrought-iron octagonal astrolabe rim
+    drawOct(0);
+    ctx.strokeStyle = "rgba(154, 136, 98, 0.54)";
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+
+    // Ornate Tarnished Antique-Brass Spear-Point Corner Brackets on all 4 chamfered corners
+    const bLen = compact ? 9 : 13;
+    ctx.strokeStyle = "#A69068";
+    ctx.lineWidth = 1.65;
     ctx.beginPath();
-    ctx.moveTo(mw * 0.5, -3);
-    ctx.lineTo(mw * 0.5 + 3, 0.5);
-    ctx.lineTo(mw * 0.5, 3.5);
-    ctx.lineTo(mw * 0.5 - 3, 0.5);
+    // Top-left chamfer bracket
+    ctx.moveTo(0, ch + bLen); ctx.lineTo(0, ch); ctx.lineTo(ch, 0); ctx.lineTo(ch + bLen, 0);
+    // Top-right chamfer bracket
+    ctx.moveTo(mw - ch - bLen, 0); ctx.lineTo(mw - ch, 0); ctx.lineTo(mw, ch); ctx.lineTo(mw, ch + bLen);
+    // Bottom-right chamfer bracket
+    ctx.moveTo(mw, mh - ch - bLen); ctx.lineTo(mw, mh - ch); ctx.lineTo(mw - ch, mh); ctx.lineTo(mw - ch - bLen, mh);
+    // Bottom-left chamfer bracket
+    ctx.moveTo(ch + bLen, mh); ctx.lineTo(ch, mh); ctx.lineTo(0, mh - ch); ctx.lineTo(0, mh - ch - bLen);
+    ctx.stroke();
+
+    // Pinpoint antique-gold diamond corner rivets
+    const rivets = [
+      [ch * 0.5, ch * 0.5],
+      [mw - ch * 0.5, ch * 0.5],
+      [mw - ch * 0.5, mh - ch * 0.5],
+      [ch * 0.5, mh - ch * 0.5],
+    ];
+    ctx.fillStyle = "#DFC58D";
+    for (let i = 0; i < rivets.length; i++) {
+      const [rxp, ryp] = rivets[i];
+      ctx.beginPath();
+      ctx.moveTo(rxp, ryp - 2.3);
+      ctx.lineTo(rxp + 2.3, ryp);
+      ctx.lineTo(rxp, ryp + 2.3);
+      ctx.lineTo(rxp - 2.3, ryp);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Sharp North-Diamond Finial with crisp 'N' rune centered on top rim
+    const nx = mw * 0.5;
+    ctx.fillStyle = "#0B0F17";
+    ctx.strokeStyle = "#C9AE7A";
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(nx, -8.5);
+    ctx.lineTo(nx + 7.5, -1);
+    ctx.lineTo(nx, 5.5);
+    ctx.lineTo(nx - 7.5, -1);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#F5D996";
+    ctx.font = '700 7.5px "Cinzel", Georgia, serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("N", nx, -1);
 
     ctx.restore();
   }
