@@ -248,6 +248,7 @@ const btnPauseMusic = document.getElementById("btnPauseMusic");
 
 const gameOverOverlay = document.getElementById("gameOverOverlay");
 const gameOverHeadingEl = document.getElementById("gameOverHeading");
+const gameOverFiligreeEl = document.getElementById("gameOverFiligree");
 const gameOverSubEl = document.getElementById("gameOverSub");
 const finalHunterScoreEl = document.getElementById("finalHunterScore");
 const scoreSubmitFormEl = document.getElementById("scoreSubmitForm");
@@ -257,6 +258,9 @@ const scoreRecordedRowEl = document.getElementById("scoreRecordedRow");
 const scoreRecordedMsgEl = document.getElementById("scoreRecordedMsg");
 const btnChangeNameEnd = document.getElementById("btnChangeNameEnd");
 const btnViewHallFromEnd = document.getElementById("btnViewHallFromEnd");
+const endIcoClockEl = document.getElementById("endIcoClock");
+const endIcoSkullEl = document.getElementById("endIcoSkull");
+const endIcoSoulEl = document.getElementById("endIcoSoul");
 const finalTimeEl = document.getElementById("finalTime");
 const finalLevelEl = document.getElementById("finalLevel");
 const finalKillsEl = document.getElementById("finalKills");
@@ -265,9 +269,11 @@ const finalStyleScoreEl = document.getElementById("finalStyleScore");
 const finalSoulsEl = document.getElementById("finalSouls");
 const finalStageEl = document.getElementById("finalStage");
 const finalRelicsSectionEl = document.getElementById("finalRelicsSection");
+const endRelicMetaEl = document.getElementById("endRelicMeta");
 const finalRelicsEl = document.getElementById("finalRelics");
 const bestTimeBadgeEl = document.getElementById("bestTimeBadge");
 const bestKillsBadgeEl = document.getElementById("bestKillsBadge");
+const endTotalDmgEl = document.getElementById("endTotalDmg");
 const damageChartEl = document.getElementById("damageChart");
 const btnRetry = document.getElementById("btnRetry");
 const btnGameOverMenu = document.getElementById("btnGameOverMenu");
@@ -320,7 +326,11 @@ if (titleEmblemWrapEl) titleEmblemWrapEl.innerHTML = titleEmblemSvg();
 if (titleDividerEl) titleDividerEl.innerHTML = filigreeDivider(210);
 if (armamentFiligreeEl) armamentFiligreeEl.innerHTML = filigreeDivider(220);
 if (pauseFiligreeEl) pauseFiligreeEl.innerHTML = filigreeDivider(180);
+if (gameOverFiligreeEl) gameOverFiligreeEl.innerHTML = filigreeDivider(210);
 if (lbFiligreeEl) lbFiligreeEl.innerHTML = filigreeDivider(220);
+if (endIcoClockEl) endIcoClockEl.innerHTML = statIcon("clock", { size: 13 });
+if (endIcoSkullEl) endIcoSkullEl.innerHTML = statIcon("skull", { size: 13 });
+if (endIcoSoulEl) endIcoSoulEl.innerHTML = statIcon("soul", { size: 12 });
 if (hallCrownIconEl) hallCrownIconEl.innerHTML = statIcon("crown", { size: 12 });
 if (shuffleIconWrapEl) shuffleIconWrapEl.innerHTML = statIcon("shuffle", { size: 13 });
 
@@ -1538,6 +1548,7 @@ function returnToTitle() {
   chestOverlay.classList.remove("visible");
   chestRevealEl.classList.remove("revealed");
   document.body.classList.remove("chest-active");
+  document.body.classList.remove("gameover-active");
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
   trophiesOverlay.classList.remove("visible");
@@ -1627,6 +1638,7 @@ function startRun({ skipIntro = false } = {}) {
   chestOverlay.classList.remove("visible");
   chestRevealEl.classList.remove("revealed");
   document.body.classList.remove("chest-active");
+  document.body.classList.remove("gameover-active");
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
 
@@ -1704,28 +1716,53 @@ function renderDamageBreakdown(sim) {
     dmg: Math.round(dmgMap[w.id] || 0),
   }));
   rows.sort((a, b) => b.dmg - a.dmg);
-  const totalDmg = Math.max(1, rows.reduce((acc, r) => acc + r.dmg, 0));
+  const rawTotal = rows.reduce((acc, r) => acc + r.dmg, 0);
+  const totalDmg = Math.max(1, rawTotal);
   const maxDmg = Math.max(1, rows[0]?.dmg || 1);
+  if (endTotalDmgEl) endTotalDmgEl.textContent = rawTotal > 0 ? `${rawTotal.toLocaleString()} total` : "";
 
-  for (const r of rows) {
+  if (!rows.length) {
+    damageChartEl.innerHTML = `<div class="endrun-empty-muted">No armaments drawn.</div>`;
+    return;
+  }
+
+  const rowEls = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
     const meta = GOTHIC_WEAPONS[r.id];
     const pct = Math.round((r.dmg / totalDmg) * 100);
-    const barW = Math.max(2, Math.round((r.dmg / maxDmg) * 100));
+    const barScale = Math.max(0.025, r.dmg / maxDmg);
+    const isTop = i === 0 && r.dmg > 0;
     const el = document.createElement("div");
-    el.className = r.evolved ? "dmg-row evolved" : "dmg-row";
+    el.className = `endrun-dmg-row${isTop ? " top-dps" : ""}${r.evolved ? " evolved" : ""}`;
+    el.style.setProperty("--bar-scale", barScale.toFixed(4));
+    const lvHtml = r.evolved
+      ? `${statIcon("crown", { size: 11, color: "#F5C451" })}<span>EVOLVED</span>`
+      : `LV. ${r.level}`;
     el.innerHTML = `
-      <img class="px-icon" src="${atlas.iconUrls[r.id] || ""}" alt="" />
-      <div class="dmg-mid">
-        <div class="dmg-head">
-          <span class="dmg-name">${r.evolved && meta?.evolveName ? meta.evolveName : (meta?.name || r.id)}</span>
-          <span class="dmg-lv">${r.evolved ? "★ EVOLVED" : `LV. ${r.level}`}</span>
-        </div>
-        <div class="dmg-bar-track"><div class="dmg-bar-fill" style="width:${barW}%"></div></div>
+      <div class="endrun-dmg-ico-wrap">
+        <img class="px-icon" src="${atlas.iconUrls[r.id] || ""}" alt="" />
       </div>
-      <div class="dmg-nums">${r.dmg.toLocaleString()}<span class="dmg-pct">${pct}%</span></div>
+      <div class="endrun-dmg-body">
+        <div class="endrun-dmg-top">
+          <span class="endrun-dmg-title">
+            <span class="endrun-dmg-name">${r.evolved && meta?.evolveName ? meta.evolveName : (meta?.name || r.id)}</span>
+            <span class="endrun-dmg-lv">${lvHtml}</span>
+          </span>
+          <span class="endrun-dmg-nums">
+            <span>${r.dmg.toLocaleString()}</span>
+            <span class="endrun-dmg-share">${pct}%</span>
+          </span>
+        </div>
+        <div class="endrun-bar-track"><div class="endrun-bar-fill"></div></div>
+      </div>
     `;
     damageChartEl.appendChild(el);
+    rowEls.push(el);
   }
+  requestAnimationFrame(() => {
+    for (let i = 0; i < rowEls.length; i++) rowEls[i].classList.add("animate-in");
+  });
 }
 
 // --- Cinematic Death Sequence (~2.1s, skippable after 0.3s) ---
@@ -1794,6 +1831,7 @@ function animateCounter(el, target, formatFn, durationMs = 520) {
 }
 
 function showEndRunModal({ retired = false } = {}) {
+  if (!retired) prevSimState = "gameover";
   hideTooltip();
   document.body.classList.remove("chest-active");
   const sim = core.sim;
@@ -1817,9 +1855,11 @@ function showEndRunModal({ retired = false } = {}) {
   };
   saveJson(RECORDS_STORAGE_KEY, stageRecords);
 
-  gameOverHeadingEl.textContent = clearedAll && retired ? "DAWN CLAIMED — VICTORY" : retired ? "DESCENT RECORDED" : "CLAIMED BY THE NIGHT";
-  gameOverHeadingEl.className = clearedAll && retired ? "modal-title" : "modal-title crimson";
-  gameOverSubEl.textContent = `${st.name} · ${df.name}${stagesReached > 1 ? ` · Stage ${stagesReached}` : ""}`;
+  const verdictText = clearedAll && retired ? "VICTORY" : retired ? "RETIRED TO DUSK" : "CLAIMED BY THE NIGHT";
+  const verdictCls = clearedAll && retired ? "endrun-verdict victory" : retired ? "endrun-verdict retired" : "endrun-verdict crimson";
+  gameOverHeadingEl.textContent = verdictText;
+  gameOverHeadingEl.className = verdictCls;
+  gameOverSubEl.textContent = `${CHAPTER_NUMS[sim.stageId] || "I."} ${st.name} · ${df.name}${stagesReached > 1 ? ` · Descent ${toRoman(stagesReached)}` : ""}`;
   animateCounter(finalHunterScoreEl, hunterScore, (v) => Math.round(v).toLocaleString(), 580);
 
   // Prepare Hall of Dusk accidental-retry-proof scoring & immediate local recovery buffer
@@ -1857,7 +1897,7 @@ function showEndRunModal({ retired = false } = {}) {
   const savedName = loadSavedHunterName();
   hunterNameInputEl.value = savedName;
   btnSubmitScore.disabled = false;
-  btnSubmitScore.textContent = "RECORD RUN";
+  btnSubmitScore.textContent = "Record";
 
   if (!qualifiesForBoard) {
     scoreSubmitFormEl.style.display = "none";
@@ -1872,7 +1912,7 @@ function showEndRunModal({ retired = false } = {}) {
       const autoPayload = { ...currentRunScorePayload, name: savedName };
       const runIdRef = autoPayload.clientRunId;
       scoreSubmitFormEl.style.display = "none";
-      scoreRecordedMsgEl.textContent = `✦ RECORDING AS ${savedName.toUpperCase()}...`;
+      scoreRecordedMsgEl.textContent = `✦ Recording as ${savedName}...`;
       scoreRecordedRowEl.style.display = "flex";
       currentRunSubmitted = true;
 
@@ -1880,13 +1920,13 @@ function showEndRunModal({ retired = false } = {}) {
         syncPendingRunUI();
         if (currentRunScorePayload?.clientRunId !== runIdRef) return;
         if (res && res.ok) {
-          const dispName = (res.entry?.name || savedName).toUpperCase();
-          scoreRecordedMsgEl.textContent = `✦ RECORDED AS ${dispName} · #${res.rank || 1}`;
+          const dispName = res.entry?.name || savedName;
+          scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · #${res.rank || 1}`;
           refreshReigningHunter();
         }
       });
     } else {
-      // First-time unnamed hunter: show inline form while keeping duskward_pending_run safely buffered
+      // First-time unnamed hunter: show sleek underline form while keeping duskward_pending_run safely buffered
       scoreSubmitFormEl.style.display = "flex";
       scoreRecordedRowEl.style.display = "none";
     }
@@ -1894,27 +1934,37 @@ function showEndRunModal({ retired = false } = {}) {
 
   animateCounter(finalTimeEl, totalSec, (v) => formatTime(v), 480);
   animateCounter(finalLevelEl, sim.player.level, (v) => String(Math.max(1, Math.round(v))), 380);
-  animateCounter(finalKillsEl, sim.kills, (v) => String(Math.round(v)), 520);
+  animateCounter(finalKillsEl, sim.kills, (v) => Math.round(v).toLocaleString(), 520);
   finalStyleRankEl.textContent = peakRank.id;
   finalStyleRankEl.style.color = peakRank.color;
-  animateCounter(finalStyleScoreEl, styleScore, (v) => `${Math.round(v).toLocaleString()} PTS`, 520);
-  animateCounter(finalSoulsEl, ext ? ext.totalSoulsEarned : 0, (v) => `✦ ${Math.round(v)}`, 520);
-  finalStageEl.textContent = String(stagesReached);
+  animateCounter(finalStyleScoreEl, styleScore, (v) => `${Math.round(v).toLocaleString()} pts`, 520);
+  animateCounter(finalSoulsEl, ext ? ext.totalSoulsEarned : 0, (v) => Math.round(v).toLocaleString(), 520);
+  finalStageEl.textContent = `Stage ${toRoman(stagesReached)}`;
   bestTimeBadgeEl.classList.toggle("visible", newBestTime);
   bestKillsBadgeEl.classList.toggle("visible", newBestKills);
 
-  finalRelicsSectionEl.style.display = ownedRelics.length ? "block" : "none";
+  finalRelicsSectionEl.style.display = "block";
+  if (endRelicMetaEl) {
+    endRelicMetaEl.textContent = totalRelicStacks > 0
+      ? `${ownedRelics.length} unique · ${totalRelicStacks} total`
+      : "";
+  }
   finalRelicsEl.innerHTML = "";
-  for (const { def, count: cnt } of ownedRelics) {
-    const sum = getRelicStackSummary(def.id, cnt);
-    const slot = document.createElement("div");
-    slot.className = `item-slot relic-slot ${def.rarity}`;
-    slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />${cnt > 1 ? `<span class="relic-stack-badge">×${cnt}</span>` : ""}`;
-    bindTooltip(slot, () => ({ name: `${def.name}${cnt > 1 ? ` (×${cnt})` : ""}`, tag: def.rarity.toUpperCase(), stats: sum.current, desc: sum.next }));
-    finalRelicsEl.appendChild(slot);
+  if (!ownedRelics.length) {
+    finalRelicsEl.innerHTML = `<div class="endrun-empty-muted">None claimed</div>`;
+  } else {
+    for (const { def, count: cnt } of ownedRelics) {
+      const sum = getRelicStackSummary(def.id, cnt);
+      const slot = document.createElement("div");
+      slot.className = `item-slot relic-slot ${def.rarity}`;
+      slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[def.id] || atlas.iconUrls.ui_chest}" alt="" />${cnt > 1 ? `<span class="relic-stack-badge">×${cnt}</span>` : ""}`;
+      bindTooltip(slot, () => ({ name: `${def.name}${cnt > 1 ? ` (×${cnt})` : ""}`, tag: def.rarity.toUpperCase(), stats: sum.current, desc: sum.next }));
+      finalRelicsEl.appendChild(slot);
+    }
   }
 
   renderDamageBreakdown(sim);
+  document.body.classList.add("gameover-active");
   shopOverlay.classList.remove("visible");
   chestOverlay.classList.remove("visible");
   levelUpOverlay.classList.remove("visible");
@@ -3389,7 +3439,7 @@ scoreSubmitFormEl.addEventListener("submit", async (e) => {
   }
   audio.unlock();
   btnSubmitScore.disabled = true;
-  btnSubmitScore.textContent = currentRunEditingName ? "UPDATING..." : "RECORDING...";
+  btnSubmitScore.textContent = currentRunEditingName ? "Saving..." : "Recording...";
   const res = await submitLeaderboardRun({
     ...currentRunScorePayload,
     name: typed,
@@ -3399,14 +3449,14 @@ scoreSubmitFormEl.addEventListener("submit", async (e) => {
     currentRunEditingName = false;
     audio.playShopBuy();
     scoreSubmitFormEl.style.display = "none";
-    const dispName = (res.entry?.name || typed).toUpperCase();
-    scoreRecordedMsgEl.textContent = `✦ RECORDED AS ${dispName} · #${res.rank || 1}`;
+    const dispName = res.entry?.name || typed;
+    scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · #${res.rank || 1}`;
     scoreRecordedRowEl.style.display = "flex";
     syncPendingRunUI();
     refreshReigningHunter();
   } else {
     btnSubmitScore.disabled = false;
-    btnSubmitScore.textContent = currentRunEditingName ? "UPDATE NAME" : "RECORD RUN";
+    btnSubmitScore.textContent = currentRunEditingName ? "Save" : "Record";
   }
 });
 
@@ -3416,7 +3466,7 @@ if (btnChangeNameEnd) {
     currentRunEditingName = true;
     hunterNameInputEl.value = loadSavedHunterName();
     btnSubmitScore.disabled = false;
-    btnSubmitScore.textContent = "UPDATE NAME";
+    btnSubmitScore.textContent = "Save";
     scoreRecordedRowEl.style.display = "none";
     scoreSubmitFormEl.style.display = "flex";
     hunterNameInputEl.focus();
@@ -3433,12 +3483,6 @@ btnClaimChest.addEventListener("click", claimChest);
 if (btnDiscardChest) {
   btnDiscardChest.addEventListener("click", () => discardChest());
   btnDiscardChest.addEventListener("mouseenter", () => audio.playUiTick());
-  bindTooltip(btnDiscardChest, () => {
-    const salvage = chestCinematic?.salvageSouls || RELIC_SALVAGE_BY_RARITY[chestCinematic?.rarity || "common"] || 15;
-    return {
-      name: `Discard [X] &middot; <span style="color:#F5C451">+${salvage} ✦</span>`,
-    };
-  });
 }
 btnLevelReroll.addEventListener("click", doLevelUpReroll);
 btnArmamentShuffle.addEventListener("click", shuffleStarterArmament);

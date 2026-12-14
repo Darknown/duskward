@@ -429,7 +429,7 @@
               <span class="cta-label">CLAIM</span>
               <span class="cta-key">SPACE</span>
             </button>
-            <button id="btnDiscardChest" class="chest-discard-btn" type="button" aria-label="Discard relic for Souls">
+            <button id="btnDiscardChest" class="chest-discard-btn" type="button" aria-label="Discard">
               <svg class="discard-trash-svg" width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M7.6 2.4h4.8l.9 1.6h3.5v1.6H3.2V4h3.5l.9-1.6Z" fill="currentColor"/>
                 <path d="M4.8 6.8h10.4l-.85 9.8a1.3 1.3 0 0 1-1.3 1.2H6.95a1.3 1.3 0 0 1-1.3-1.2L4.8 6.8Zm2.6 2v6.4h1.3V8.8H7.4Zm3.9 0v6.4h1.3V8.8h-1.3Z" fill="currentColor"/>
@@ -579,62 +579,102 @@
       </div>
     </div>
 
-    <!-- Game Over / Descent Victory Modal -->
-    <div id="gameOverOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameOverHeading">
-      <div class="gothic-modal gameover-modal">
-        <div class="modal-head">
-          <h2 id="gameOverHeading" class="modal-title crimson">CLAIMED BY THE NIGHT</h2>
-          <div id="gameOverSub" class="modal-sub">Whisperwood &middot; Hard</div>
-          <div class="final-score-banner">
-            <span class="final-score-k">HUNTER SCORE</span>
-            <span id="finalHunterScore" class="final-score-v">0</span>
+    <!-- Full-Bleed Asymmetric Gothic Game Over / Victory / Retire Summary -->
+    <div id="gameOverOverlay" class="overlay scrim-overlay endrun-screen" role="dialog" aria-modal="true" aria-labelledby="gameOverHeading">
+      <div class="endrun-layout">
+        <aside class="endrun-rail">
+          <div class="endrun-head">
+            <h2 id="gameOverHeading" class="endrun-verdict crimson">CLAIMED BY THE NIGHT</h2>
+            <div id="gameOverFiligree" class="title-filigree" aria-hidden="true"></div>
+            <div id="gameOverSub" class="endrun-sub">I. Whisperwood &middot; Hard</div>
           </div>
-        </div>
 
-        <form id="scoreSubmitForm" class="score-submit-row" autocomplete="off">
-          <input id="hunterNameInput" class="hunter-name-input" type="text" maxlength="16" placeholder="Enter Hunter Name..." aria-label="Hunter Name" />
-          <button id="btnSubmitScore" class="gothic-btn primary submit-score-btn" type="submit">RECORD RUN</button>
-        </form>
-        <div id="scoreRecordedRow" class="score-recorded-row" style="display:none">
-          <span id="scoreRecordedMsg" class="score-recorded-msg">✦ RANKED #1 IN HALL OF DUSK</span>
-          <div class="score-recorded-actions">
-            <button id="btnChangeNameEnd" class="codex-link score-edit-link" type="button">CHANGE NAME</button>
-            <button id="btnViewHallFromEnd" class="codex-link" type="button">VIEW BOARD</button>
+          <div class="endrun-hero-pair">
+            <div class="endrun-score-block">
+              <div class="endrun-micro-label">HUNTER SCORE</div>
+              <div id="finalHunterScore" class="endrun-score-val">0</div>
+            </div>
+            <span class="endrun-hero-sep" aria-hidden="true"></span>
+            <div class="endrun-style-block">
+              <div class="endrun-micro-label">PEAK STYLE</div>
+              <div class="endrun-style-row">
+                <span id="finalStyleRank" class="endrun-style-rank">D</span>
+                <span id="finalStyleScore" class="endrun-style-pts">0 pts</span>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div class="stats-grid cols-6">
-          <div class="stat-tile">
-            <div class="k">Survived</div>
-            <div id="finalTime" class="v">00:00</div>
-            <div id="bestTimeBadge" class="new-best-tag">NEW BEST</div>
+          <div class="endrun-board-strip">
+            <form id="scoreSubmitForm" class="endrun-submit-form" autocomplete="off">
+              <input id="hunterNameInput" class="hunter-name-input endrun-name-input" type="text" maxlength="16" placeholder="Enter Hunter Name" aria-label="Hunter Name" />
+              <button id="btnSubmitScore" class="endrun-record-btn" type="submit">Record</button>
+            </form>
+            <div id="scoreRecordedRow" class="endrun-recorded-block" style="display:none">
+              <div id="scoreRecordedMsg" class="endrun-recorded-msg">✦ Recorded</div>
+              <div class="endrun-recorded-links">
+                <button id="btnChangeNameEnd" class="endrun-inline-link" type="button">Rename</button>
+                <span class="endrun-link-dot" aria-hidden="true">&middot;</span>
+                <button id="btnViewHallFromEnd" class="endrun-inline-link gold" type="button">Hall of Dusk &#8599;</button>
+              </div>
+            </div>
           </div>
-          <div class="stat-tile"><div class="k">Level</div><div id="finalLevel" class="v">1</div></div>
-          <div class="stat-tile">
-            <div class="k">Kills</div>
-            <div id="finalKills" class="v">0</div>
-            <div id="bestKillsBadge" class="new-best-tag">NEW BEST</div>
+
+          <div class="endrun-telemetry" aria-label="Run summary telemetry">
+            <span class="endrun-tele-item">
+              <span id="endIcoClock" class="endrun-tele-ico" aria-hidden="true"></span>
+              <span id="finalTime">00:00</span>
+              <span id="bestTimeBadge" class="endrun-best-star" title="New Best Time">★</span>
+            </span>
+            <span class="endrun-tele-sep" aria-hidden="true"></span>
+            <span class="endrun-tele-item teal">
+              <span>LV. <span id="finalLevel">1</span></span>
+            </span>
+            <span class="endrun-tele-sep" aria-hidden="true"></span>
+            <span class="endrun-tele-item">
+              <span id="endIcoSkull" class="endrun-tele-ico" aria-hidden="true"></span>
+              <span id="finalKills">0</span>
+              <span id="bestKillsBadge" class="endrun-best-star" title="New Best Kills">★</span>
+            </span>
+            <span class="endrun-tele-sep" aria-hidden="true"></span>
+            <span class="endrun-tele-item gold">
+              <span id="endIcoSoul" class="endrun-tele-ico" aria-hidden="true"></span>
+              <span id="finalSouls">0</span>
+            </span>
+            <span class="endrun-tele-sep" aria-hidden="true"></span>
+            <span class="endrun-tele-item muted">
+              <span id="finalStage">Stage I</span>
+            </span>
           </div>
-          <div class="stat-tile">
-            <div class="k">Peak Style</div>
-            <div id="finalStyleRank" class="v">D</div>
-            <div id="finalStyleScore" class="stat-sub">0 PTS</div>
+
+          <div class="endrun-actions">
+            <button id="btnRetry" class="descend-cta endrun-retry-cta" type="button">
+              <svg class="cta-bracket tl" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M0.75 14V9L9 0.75H14" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              <svg class="cta-bracket tr" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M0 0.75H5L13.25 9V14" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              <svg class="cta-bracket bl" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M0.75 0V5L9 13.25H14" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              <svg class="cta-bracket br" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M0 13.25H5L13.25 5V0" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              <span class="cta-label">ONE MORE RUN</span>
+            </button>
+            <button id="btnGameOverMenu" class="codex-link endrun-menu-link" type="button">Main Menu</button>
           </div>
-          <div class="stat-tile"><div class="k">Souls</div><div id="finalSouls" class="v">0</div></div>
-          <div class="stat-tile"><div class="k">Stage</div><div id="finalStage" class="v">1</div></div>
-        </div>
-        <div id="finalRelicsSection" class="build-section">
-          <div class="build-label">Relics Collected</div>
-          <div id="finalRelics" class="final-relic-strip"></div>
-        </div>
-        <div class="build-section">
-          <div class="build-label">Arsenal Performance</div>
-          <div id="damageChart" class="dmg-chart"></div>
-        </div>
-        <div class="modal-actions cols-2">
-          <button id="btnRetry" class="gothic-btn primary" type="button">ONE MORE RUN</button>
-          <button id="btnGameOverMenu" class="gothic-btn" type="button">MAIN MENU</button>
-        </div>
+        </aside>
+
+        <section class="endrun-grimoire" aria-label="Arsenal and Relics">
+          <div class="endrun-arsenal">
+            <div class="endrun-sec-head">
+              <span class="endrun-sec-label">ARSENAL PERFORMANCE</span>
+              <span id="endTotalDmg" class="endrun-sec-meta"></span>
+            </div>
+            <div id="damageChart" class="endrun-dmg-list"></div>
+          </div>
+
+          <div id="finalRelicsSection" class="endrun-relics-section">
+            <div class="endrun-sec-head">
+              <span class="endrun-sec-label">RELICS COLLECTED</span>
+              <span id="endRelicMeta" class="endrun-sec-meta"></span>
+            </div>
+            <div id="finalRelics" class="endrun-relic-rail"></div>
+          </div>
+        </section>
       </div>
     </div>
 

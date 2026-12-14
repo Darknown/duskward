@@ -1466,8 +1466,8 @@ export class GothicRenderer {
       ctx.strokeRect(0, 0, W, H);
     }
 
-    // 23. Offscreen Directional Beacons & Tactical Gothic Minimap (hidden on Title, Cutscenes, Chest & Death)
-    if (!isTitle && letterbox < 0.05 && !chestCinematic && !deathCinematic) {
+    // 23. Offscreen Directional Beacons & Tactical Gothic Minimap (hidden on Title, Cutscenes, Chest, Death & Game Over)
+    if (!isTitle && letterbox < 0.05 && !chestCinematic && !deathCinematic && sim.state !== "gameover") {
       this._drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale);
       if (this.showMinimap) {
         this._drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH);
