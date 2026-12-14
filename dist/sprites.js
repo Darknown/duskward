@@ -83,10 +83,25 @@ export const GOTHIC_WEAPONS = Object.freeze({
   chains: Object.freeze({ name: "Sanguine Chains", evolveName: "Binding of Agony", desc: "Chains damage between linked foes." }),
   mirror: Object.freeze({ name: "Phantom Mirrors", evolveName: "Hall of Reflections", desc: "Laser turrets that duplicate passing bolts." }),
   plague: Object.freeze({ name: "Plague Lantern", evolveName: "Blight Apothecary", desc: "Lobs flasks spreading contagious Blight." }),
-  railgun: Object.freeze({ name: "Witchfire Arquebus", evolveName: "Judgment Cannon", desc: "Piercing rail-shot through entire lines." }),
+  railgun: Object.freeze({ name: "Witchfire Arquebus", evolveName: "Judgment Cannon", desc: "Hitscan sniper lance with weakpoint crit." }),
   sawblade: Object.freeze({ name: "Rusted Chakram", evolveName: "Bloodmill Gyre", desc: "Wall-bouncing buzzsaw shredding armor." }),
   tome: Object.freeze({ name: "Grimoire of Swarm", evolveName: "Legion of Ash", desc: "Homing salvo of explosive ink-skulls." }),
   totem: Object.freeze({ name: "Pyre Conduit", evolveName: "Cathedral Spire", desc: "Deploys spires linked by laser fences." }),
+  dice: Object.freeze({ name: "Cursed Dice", evolveName: "Loaded Ossuary", desc: "Tumbling bone die; rolling 6 super-crits." }),
+  blackhole: Object.freeze({ name: "Abyssal Singularity", evolveName: "Event Horizon", desc: "Drifting void orb pulling foes inward." }),
+  katana: Object.freeze({ name: "Phantom Katana", evolveName: "Judgement Cut", desc: "Blink-slashes foes with delayed crimson cuts." }),
+  flamewalker: Object.freeze({ name: "Cinder Stride", evolveName: "Ashen Pilgrimage", desc: "Blazing hellfire wake scorches pursuing hordes." }),
+  aegis: Object.freeze({ name: "Sovereign Aegis", evolveName: "Bastion of Dusk", desc: "Orbiting shields block hits with shockwaves." }),
+  frostwalker: Object.freeze({ name: "Rimequake Boots", evolveName: "Permafrost Shatter", desc: "Frost nova chills and shatters low-HP foes." }),
+  ossuary_arc: Object.freeze({ name: "Bone Crescent", evolveName: "Reaper's Ribcage", desc: "Heavy looping rib-blade cleaving twice." }),
+  daggers: Object.freeze({ name: "Whispering Blades", evolveName: "Thousand Cuts", desc: "Hovering daggers snap-dart from ambush angles." }),
+  glaive: Object.freeze({ name: "Hunting Glaive", evolveName: "Eclipse Glaive", desc: "Ricocheting blade growing stronger each bounce." }),
+  starfall: Object.freeze({ name: "Diablo Starfall", evolveName: "Crimson Apocalypse", desc: "Marks an area for a cataclysmic meteor." }),
+  epidemic: Object.freeze({ name: "Blight Contagion", evolveName: "Pale Pestilence", desc: "Virulent venom leaping exponentially across packs." }),
+  rocket: Object.freeze({ name: "Siege Rockets", evolveName: "Hellfire Salvo", desc: "Accelerating iron rockets bursting in blasts." }),
+  gauntlet: Object.freeze({ name: "Charged Pilebunker", evolveName: "Titanbreaker", desc: "Thunderous spectral punch slamming foes back." }),
+  turret: Object.freeze({ name: "Clockwork Turret", evolveName: "Iron Bastion", desc: "Deploys autonomous brass turrets inheriting stats." }),
+  nanobomb: Object.freeze({ name: "Tempest Orb", evolveName: "Sovereign Tempest", desc: "Drifting storm sphere zapping nearby foes." }),
 });
 
 export const GOTHIC_PASSIVES = Object.freeze({
@@ -2455,6 +2470,277 @@ const ICON_GRIDS = {
     "................",
     "................",
   ],
+  // --- 15 v1.2 Arsenal Expansion Weapon Icons ---
+  dice: [
+    "................",
+    "....kkkkkkkk....",
+    "...kbbbbbbbbk...",
+    "..kbwwbbbbwwbk..",
+    "..kbwwbbbbwwbk..",
+    "..kbbbbbbbbbkk..",
+    "..kbwwbwwbwwbk..",
+    "..kbwwbwwbwwbk..",
+    "..kbbbbbbbbbkk..",
+    "..kbwwbbbbwwbk..",
+    "..kbwwbbbbwwbk..",
+    "..kbbbbrrbbbbk..",
+    "...kbbggggbbk...",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+  ],
+  blackhole: [
+    "................",
+    ".....pp..pp.....",
+    "...ppkkkkkkpp...",
+    "..pkkppppppkkp..",
+    ".pkppkkkkkkppkp.",
+    ".pkpkkddddkkpkp.",
+    "ppkkdrrrrrrdkkpp",
+    "..kkdrkkkkrdikk.",
+    "..kkdrkkkkrdikk.",
+    "ppkkdrrrrrrdkkpp",
+    ".pkpkkddddkkpkp.",
+    ".pkppkkkkkkppkp.",
+    "..pkkppppppkkp..",
+    "...ppkkkkkkpp...",
+    ".....pp..pp.....",
+    "................",
+  ],
+  katana: [
+    "................",
+    ".............kk.",
+    "............kwwk",
+    "...........kwwk.",
+    "..........kwwbk.",
+    ".........kwwbk..",
+    "........kwwbk...",
+    ".......kwwbk....",
+    "......kwwbk.....",
+    ".....krrbk......",
+    "....kggkk.......",
+    "...krrgk........",
+    "..krrk..........",
+    ".kggk...........",
+    ".kkk............",
+    "................",
+  ],
+  flamewalker: [
+    "................",
+    ".......rr.......",
+    "......rgg.......",
+    ".....rgggk......",
+    "....rrgwwk......",
+    ".....kssssk.....",
+    "....ksssssk.....",
+    "....ksssssk.....",
+    "...ksssssskk....",
+    "..ksssssrrrrk...",
+    ".krrrrssssssgk..",
+    ".kgggrrrrrrrgk..",
+    "..kkkkkkkkkkk...",
+    "................",
+    "................",
+    "................",
+  ],
+  aegis: [
+    "................",
+    "...kkkkkkkkkk...",
+    "..kggggggggggk..",
+    ".kgwwwwsswwwwgk.",
+    ".kgwsssssssswgk.",
+    ".kgwssgwwgsswgk.",
+    ".kgwssgwwgsswgk.",
+    "..kgwsssssswgk..",
+    "..kgwssggsswgk..",
+    "...kgwsssswgk...",
+    "....kgwsswgk....",
+    ".....kgwwgk.....",
+    "......kggk......",
+    ".......kk.......",
+    "................",
+    "................",
+  ],
+  frostwalker: [
+    "................",
+    ".......ii.......",
+    ".....i.ii.i.....",
+    "......iwwi......",
+    ".....kssssk.....",
+    "....ksssssk.....",
+    "....kssiiisk....",
+    "...ksssiiiskk...",
+    "..ksssssiiiiik..",
+    ".kiiiisssssswk..",
+    ".kwwiiiiiiiiiwk.",
+    "..kkkkkkkkkkk...",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  ossuary_arc: [
+    "................",
+    "....kkkkkkkk....",
+    "...kbbbbbbbbk...",
+    "..kbbwwwwwwbbk..",
+    ".kbbwwk..kkbbbk.",
+    ".kbbwk.....kbbk.",
+    ".kbbk.......kk..",
+    ".kbbk...........",
+    ".kbbk...........",
+    ".kbbwk.....kbbk.",
+    ".kbbwwk..kkbbbk.",
+    "..kbbwwwwwwbbk..",
+    "...kbbbrrrbbk...",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+  ],
+  daggers: [
+    "................",
+    "..kk........kk..",
+    ".kwwk......kwwk.",
+    "..kwwk....kwwk..",
+    "...kwwk..kwwk...",
+    "....krrkkrrk....",
+    ".....kggggk.....",
+    "......kwwk......",
+    ".....kwwwwk.....",
+    "....kwwbbwwk....",
+    "...kwwk..kwwk...",
+    "..krrk....krrk..",
+    ".kggk......kggk.",
+    "..kk........kk..",
+    "................",
+    "................",
+  ],
+  glaive: [
+    "................",
+    ".....kkkkkk.....",
+    "...kkttttttkk...",
+    "..ktwwwwwwwwtk..",
+    ".ktwwkk..kkwwtk.",
+    ".ktwk......kwtk.",
+    ".ktk...gg...ktk.",
+    ".ktk..gwwg..ktk.",
+    ".ktk...gg...ktk.",
+    ".ktwk......kwtk.",
+    ".ktwwkk..kkwwtk.",
+    "..ktwwwwwwwwtk..",
+    "...kkttttttkk...",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+  ],
+  starfall: [
+    "................",
+    ".......rr.......",
+    "......rwwr......",
+    ".....rwwwwr.....",
+    "....rrgwwgrr....",
+    "..rr..gwwg..rr..",
+    ".rwwggwwwwggwwr.",
+    "..rr..gwwg..rr..",
+    "....rrgwwgrr....",
+    ".....rwwwwr.....",
+    "......rwwr......",
+    "....kkrrrrkk....",
+    "..kkrrgggggrkk..",
+    ".krrrrrrrrrrrrk.",
+    "..kkkkkkkkkkkk..",
+    "................",
+  ],
+  epidemic: [
+    "................",
+    ".....kkkkkk.....",
+    "...kkttttttkk...",
+    "..ktpppppppptk..",
+    ".ktppkkttkkpptk.",
+    ".ktpkttwwttkptk.",
+    ".ktpktwwwwtkptk.",
+    ".ktpkttwwttkptk.",
+    ".ktppkkttkkpptk.",
+    "..ktpppppppptk..",
+    "...kkttttttkk...",
+    "....t..kk..t....",
+    "..tt........tt..",
+    "................",
+    "................",
+    "................",
+  ],
+  rocket: [
+    "................",
+    "...........kk...",
+    "..........krrk..",
+    ".........krrrrk.",
+    "........kssrrrk.",
+    ".......ksssskk..",
+    "......ksssssk...",
+    ".....kssggssk...",
+    "....kssssssk....",
+    "...krrssssk.....",
+    "..krrkssrrk.....",
+    ".kggk..krrk.....",
+    ".kgg....kk......",
+    "..r.............",
+    "................",
+    "................",
+  ],
+  gauntlet: [
+    "................",
+    "....kkkkkkkk....",
+    "...kssgssgssk...",
+    "..ksswgsswgssk..",
+    "..kssssssssssk..",
+    "..kssssssssssk..",
+    "..kssggggggssk..",
+    "..kssgwwwwgssk..",
+    "...kssggggssk...",
+    "...kssssssssk...",
+    "....kssrrssk....",
+    "....kssrrssk....",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+    "................",
+  ],
+  turret: [
+    "................",
+    "......kkkk......",
+    ".....kggggk.....",
+    "....kgssssgkkkk.",
+    "....kgsswwsssssk",
+    "....kgssssgkkkk.",
+    ".....kggggk.....",
+    "......kssk......",
+    ".....kssssk.....",
+    "....kssggssk....",
+    "...kssk..kssk...",
+    "..kssk....kssk..",
+    "..kkk......kkk..",
+    "................",
+    "................",
+    "................",
+  ],
+  nanobomb: [
+    "................",
+    "....ii....ii....",
+    "...i..kkkk..i...",
+    "..i.kkttttkk.i..",
+    "...ktwwiiwwtk...",
+    "..ktwiwwwwiwtk..",
+    ".iktwwwwwwwwtki.",
+    "..ktwiwwwwiwtk..",
+    "...ktwwiiwwtk...",
+    "..i.kkttttkk.i..",
+    "...i..kkkk..i...",
+    "....ii....ii....",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
   // --- 4 New Charms ---
   proc_tome: [
     "................",
@@ -3850,6 +4136,99 @@ export function getSpriteAtlas() {
       c.fillRect(2, 12, 24, 4);
       c.fillStyle = "#FFFFFF";
       c.fillRect(11, 11, 6, 6);
+    }),
+    // v1.2 Expansion Pre-Baked Stamps (zero shadowBlur!)
+    dice: bakeProjStamp(18, 18, (c) => {
+      c.fillStyle = "#090C12"; c.fillRect(2, 2, 14, 14);
+      c.fillStyle = "#F2EAD8"; c.fillRect(3, 3, 12, 12);
+      c.fillStyle = "#E03E4F"; c.fillRect(5, 5, 2, 2); c.fillRect(11, 5, 2, 2);
+      c.fillRect(8, 8, 2, 2); c.fillRect(5, 11, 2, 2); c.fillRect(11, 11, 2, 2);
+    }),
+    dice_evo: bakeProjStamp(20, 20, (c) => {
+      c.drawImage(glows.gold, 0, 0, 20, 20);
+      c.fillStyle = "#090C12"; c.fillRect(3, 3, 14, 14);
+      c.fillStyle = "#F5C451"; c.fillRect(4, 4, 12, 12);
+      c.fillStyle = "#8A1C2A"; c.fillRect(6, 6, 2, 2); c.fillRect(12, 6, 2, 2);
+      c.fillRect(6, 9, 2, 2); c.fillRect(12, 9, 2, 2); c.fillRect(6, 12, 2, 2); c.fillRect(12, 12, 2, 2);
+    }),
+    ossuary_arc: bakeProjStamp(28, 28, (c) => {
+      c.fillStyle = "#090C12"; c.fillRect(4, 4, 20, 8); c.fillRect(4, 12, 8, 12);
+      c.fillStyle = "#F2EAD8"; c.fillRect(5, 5, 18, 6); c.fillRect(5, 11, 6, 12);
+      c.fillStyle = "#FFFFFF"; c.fillRect(7, 6, 14, 2);
+    }),
+    ossuary_arc_evo: bakeProjStamp(32, 32, (c) => {
+      c.drawImage(glows.crimson, 0, 0, 32, 32);
+      c.fillStyle = "#E03E4F"; c.fillRect(4, 4, 24, 9); c.fillRect(4, 13, 9, 15);
+      c.fillStyle = "#F5C451"; c.fillRect(6, 6, 20, 5); c.fillRect(6, 11, 5, 14);
+      c.fillStyle = "#FFFFFF"; c.fillRect(8, 7, 16, 2);
+    }),
+    glaive: bakeProjStamp(24, 24, (c) => {
+      c.drawImage(glows.teal, 0, 0, 24, 24);
+      c.fillStyle = "#5EEAD4"; c.fillRect(9, 2, 6, 20); c.fillRect(2, 9, 20, 6);
+      c.fillStyle = "#FFFFFF"; c.fillRect(10, 4, 4, 16); c.fillRect(4, 10, 16, 4);
+      c.fillStyle = "#090C12"; c.fillRect(9, 9, 6, 6);
+    }),
+    glaive_evo: bakeProjStamp(28, 28, (c) => {
+      c.drawImage(glows.gold, 0, 0, 28, 28);
+      c.fillStyle = "#F5C451"; c.fillRect(11, 2, 6, 24); c.fillRect(2, 11, 24, 6);
+      c.fillStyle = "#FFFFFF"; c.fillRect(12, 4, 4, 20); c.fillRect(4, 12, 20, 4);
+      c.fillStyle = "#E03E4F"; c.fillRect(11, 11, 6, 6);
+    }),
+    epidemic: bakeProjStamp(20, 20, (c) => {
+      c.drawImage(glows.teal, 0, 0, 20, 20);
+      c.fillStyle = "#090C12"; c.fillRect(4, 4, 12, 12);
+      c.fillStyle = "#34D399"; c.fillRect(5, 5, 10, 10);
+      c.fillStyle = "#A855F7"; c.fillRect(7, 7, 6, 6);
+      c.fillStyle = "#E8FFEE"; c.fillRect(8, 8, 3, 3);
+    }),
+    rocket: bakeProjStamp(22, 12, (c) => {
+      c.fillStyle = "#090C12"; c.fillRect(2, 2, 18, 8);
+      c.fillStyle = "#9AA7B8"; c.fillRect(4, 3, 11, 6);
+      c.fillStyle = "#E03E4F"; c.fillRect(14, 3, 5, 6); c.fillRect(3, 1, 4, 2); c.fillRect(3, 9, 4, 2);
+      c.fillStyle = "#F5C451"; c.fillRect(0, 4, 4, 4);
+    }),
+    rocket_evo: bakeProjStamp(24, 14, (c) => {
+      c.drawImage(glows.gold, 0, 0, 24, 14);
+      c.fillStyle = "#090C12"; c.fillRect(2, 3, 20, 8);
+      c.fillStyle = "#F5C451"; c.fillRect(4, 4, 12, 6);
+      c.fillStyle = "#E03E4F"; c.fillRect(16, 4, 5, 6);
+      c.fillStyle = "#FFFFFF"; c.fillRect(0, 5, 4, 4);
+    }),
+    dagger_proj: bakeProjStamp(20, 10, (c) => {
+      c.fillStyle = "#E03E4F"; c.fillRect(1, 3, 5, 4);
+      c.fillStyle = "#F2EAD8"; c.fillRect(6, 3, 11, 4);
+      c.fillStyle = "#FFFFFF"; c.fillRect(9, 4, 10, 2);
+    }),
+    aegis_shield: bakeProjStamp(20, 22, (c) => {
+      c.drawImage(glows.gold, 0, 0, 20, 22);
+      c.fillStyle = "#090C12"; c.fillRect(3, 2, 14, 14); c.fillRect(5, 16, 10, 3); c.fillRect(7, 19, 6, 2);
+      c.fillStyle = "#CBD5E1"; c.fillRect(4, 3, 12, 12); c.fillRect(6, 15, 8, 3);
+      c.fillStyle = "#F5C451"; c.fillRect(9, 4, 2, 12); c.fillRect(5, 8, 10, 2);
+    }),
+    aegis_evo: bakeProjStamp(24, 26, (c) => {
+      c.drawImage(glows.gold, 0, 0, 24, 26);
+      c.fillStyle = "#090C12"; c.fillRect(4, 2, 16, 16); c.fillRect(6, 18, 12, 4); c.fillRect(9, 22, 6, 2);
+      c.fillStyle = "#F5C451"; c.fillRect(5, 3, 14, 14); c.fillRect(7, 17, 10, 4);
+      c.fillStyle = "#FFFFFF"; c.fillRect(11, 4, 2, 14); c.fillRect(6, 9, 12, 2);
+    }),
+    turret_base: bakeProjStamp(24, 26, (c) => {
+      c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(3, 21, 18, 4);
+      c.fillStyle = "#090C12"; c.fillRect(5, 13, 14, 10); c.fillRect(7, 5, 10, 10);
+      c.fillStyle = "#8C6D2E"; c.fillRect(6, 14, 12, 8);
+      c.fillStyle = "#F5C451"; c.fillRect(8, 6, 8, 8);
+      c.fillStyle = "#E03E4F"; c.fillRect(10, 8, 4, 4);
+    }),
+    turret_evo: bakeProjStamp(26, 28, (c) => {
+      c.drawImage(glows.gold, 0, 0, 26, 28);
+      c.fillStyle = "rgba(0,0,0,0.5)"; c.fillRect(3, 23, 20, 4);
+      c.fillStyle = "#090C12"; c.fillRect(5, 14, 16, 11); c.fillRect(7, 5, 12, 11);
+      c.fillStyle = "#CBD5E1"; c.fillRect(6, 15, 14, 9);
+      c.fillStyle = "#F5C451"; c.fillRect(8, 6, 10, 9);
+      c.fillStyle = "#FFFFFF"; c.fillRect(11, 8, 4, 4);
+    }),
+    frost_splinter: bakeProjStamp(16, 8, (c) => {
+      c.fillStyle = "#7DD3FC"; c.fillRect(2, 2, 12, 4);
+      c.fillStyle = "#FFFFFF"; c.fillRect(5, 3, 9, 2);
     }),
   };
 

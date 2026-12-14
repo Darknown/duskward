@@ -2669,9 +2669,82 @@ function processStateDiff(prev, curr) {
       } else if (ev.type === "style_drop") {
         triggerStyleDropAnim();
         audio.playStyleDrop();
+      } else if (ev.type === "railgun_lock") {
+        audio.playRailgunLock(ev.evolved);
       } else if (ev.type === "railgun_fire") {
-        renderer.onRailgunFire(ev.sx, ev.sy, ev.ex, ev.ey, ev.angle, ev.evolved);
-        audio.playRailgun(ev.evolved);
+        renderer.onRailgunFire(ev.sx, ev.sy, ev.ex, ev.ey, ev.angle, ev.evolved, ev.weakpoint, ev.wallHits);
+        audio.playRailgun(ev.evolved, Boolean(ev.weakpoint));
+      } else if (ev.type === "dice_roll") {
+        renderer.onDiceRoll(ev.x, ev.y, ev.face, ev.superCrit, ev.jackpot);
+        audio.playDiceRoll(ev.superCrit);
+      } else if (ev.type === "blackhole_cast") {
+        audio.playBlackhole(false);
+      } else if (ev.type === "blackhole_implode") {
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: ev.radius, life: 0.34, color: ev.evolved ? "#F5C451" : "#C056FF" });
+        renderer._spawnLight(ev.x, ev.y, ev.radius * 1.4, 0.24, "crimson");
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, ev.evolved ? 0.45 : 0.28);
+        audio.playBlackhole(true);
+      } else if (ev.type === "katana_snap") {
+        renderer._spawnWeaponFx({ kind: "katana_snap", x: ev.x, y: ev.y, angle: ev.angle, evolved: ev.evolved, life: 0.24 });
+        audio.playKatanaSnap(ev.evolved);
+      } else if (ev.type === "flame_geyser") {
+        renderer._spawnWeaponFx({ kind: "wisp_flame", x: ev.x, y: ev.y, range: ev.radius, life: 0.28, color: "#FF5A36" });
+      } else if (ev.type === "aegis_block") {
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: ev.radius, life: 0.32, color: ev.evolved ? "#F5C451" : "#E8FFEE" });
+        renderer._spawnLight(ev.x, ev.y, ev.radius * 1.3, 0.22, "gold");
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, 0.32);
+        audio.playAegisBlock(ev.reflected);
+      } else if (ev.type === "frostwalker_ring") {
+        renderer._spawnWeaponFx({ kind: "frost_ring", x: ev.x, y: ev.y, range: ev.radius, evolved: ev.evolved, life: 0.34 });
+        renderer._spawnLight(ev.x, ev.y, ev.radius * 1.25, 0.2, "cyan");
+        audio.playWeaponFire("frost_nova");
+      } else if (ev.type === "frost_shatter") {
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: 44, life: 0.22, color: "#7DD3FC" });
+      } else if (ev.type === "dagger_dart") {
+        renderer._spawnWeaponFx({ kind: "dagger_dart", x: ev.sx, y: ev.sy, evolved: ev.evolved, life: 0.2, extra: { ex: ev.ex, ey: ev.ey, isCrit: ev.isCrit } });
+        audio.playDaggerDart();
+      } else if (ev.type === "glaive_bounce") {
+        renderer.onLuteArc([{ x: ev.x1, y: ev.y1 }, { x: ev.x2, y: ev.y2 }]);
+        audio.playGlaiveBounce();
+      } else if (ev.type === "epidemic_jump") {
+        renderer._spawnWeaponFx({ kind: "epidemic_arc", x: ev.x1, y: ev.y1, evolved: ev.evolved, life: 0.22, extra: { x2: ev.x2, y2: ev.y2 } });
+        audio.playLuteArc();
+      } else if (ev.type === "starfall_mark") {
+        audio.playStarfall(false);
+      } else if (ev.type === "starfall_impact") {
+        renderer._spawnWeaponFx({ kind: "starfall_pillar", x: ev.x, y: ev.y, range: ev.radius, evolved: ev.evolved, life: 0.42 });
+        renderer._spawnLight(ev.x, ev.y, ev.radius * 2.0, 0.34, ev.evolved ? "gold" : "crimson");
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, ev.evolved ? 0.72 : 0.52);
+        audio.playStarfall(true);
+      } else if (ev.type === "starfall_aftershock") {
+        renderer._spawnWeaponFx({ kind: "wisp_flame", x: ev.x, y: ev.y, range: ev.radius, life: 0.3, color: "#FF4D6D" });
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, 0.28);
+        audio.playWispBlast();
+      } else if (ev.type === "rocket_blast") {
+        renderer._spawnWeaponFx({ kind: "wisp_flame", x: ev.x, y: ev.y, range: ev.radius, life: 0.3, color: ev.evolved ? "#F5C451" : "#FF6B3D" });
+        renderer._spawnLight(ev.x, ev.y, ev.radius * 1.4, 0.22, "amber");
+        audio.playRocketBlast();
+      } else if (ev.type === "gauntlet_punch") {
+        renderer._spawnWeaponFx({ kind: "gauntlet_cone", x: ev.x, y: ev.y, angle: ev.angle, range: ev.range, evolved: ev.evolved, life: 0.26 });
+        renderer._spawnLight(ev.x + Math.cos(ev.angle) * 60, ev.y + Math.sin(ev.angle) * 60, 170, 0.2, ev.evolved ? "gold" : "crimson");
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, ev.wallSlams > 0 ? 0.48 : 0.3);
+        audio.playGauntlet(ev.wallSlams > 0);
+      } else if (ev.type === "wall_slam") {
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: 54, life: 0.24, color: "#F5C451" });
+        renderer.spawnFloatingText("WALL SLAM!", ev.x, ev.y - 24, "crit");
+      } else if (ev.type === "turret_plant") {
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: 42, life: 0.24, color: "#F5C451" });
+        audio.playTotem();
+      } else if (ev.type === "nanobomb_zap") {
+        for (const tPt of (ev.targets || [])) {
+          renderer.onTotemZap(ev.x, ev.y, tPt.x, tPt.y, ev.evolved);
+        }
+        audio.playLuteArc();
+      } else if (ev.type === "nanobomb_detonate") {
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: ev.radius, life: 0.32, color: ev.evolved ? "#F5C451" : "#5EEAD4" });
+        renderer._spawnLight(ev.x, ev.y, ev.radius * 1.5, 0.26, "cyan");
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, 0.36);
+        audio.playWispBlast();
       } else if (ev.type === "lute_arc") {
         renderer.onLuteArc(ev.pts);
         audio.playLuteArc();

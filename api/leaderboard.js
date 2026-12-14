@@ -12,6 +12,8 @@ const VALID_WEAPONS = new Set([
   "whip", "magic_wand", "knife", "orbit", "lightning", "mine", "garlic", "frost_nova",
   "soul_drain", "boomerang", "retro_blaster", "censer", "crossbow", "bell", "mortar",
   "familiar", "guillotine", "chains", "mirror", "plague", "railgun", "sawblade", "tome", "totem",
+  "dice", "blackhole", "katana", "flamewalker", "aegis", "frostwalker", "ossuary_arc",
+  "daggers", "glaive", "starfall", "epidemic", "rocket", "gauntlet", "turret", "nanobomb",
 ]);
 
 // Live Production Redis keys — DO NOT rename!

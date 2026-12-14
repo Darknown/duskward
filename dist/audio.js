@@ -931,11 +931,102 @@ export class GothicAudio {
     this._playTone({ startTime: t, duration: 0.12, type: "sawtooth", freqStart: 135, freqEnd: 95, gainPeak: 0.16, lpFreq: 420 });
   }
 
-  playRailgun(evolved = false) {
+  playRailgunLock(evolved = false) {
     if (!this._canPlay("weaponFire")) return;
     const t = this.ctx.currentTime;
-    this._playTone({ startTime: t, duration: evolved ? 0.28 : 0.2, type: "sawtooth", freqStart: evolved ? 980 : 760, freqEnd: 95, gainPeak: 0.24, lpFreq: 3200 });
-    this._playFilteredNoise({ startTime: t, duration: 0.16, gainPeak: 0.2, filterType: "highpass", freqStart: 1800, q: 1.4 });
+    this._playTone({ startTime: t, duration: 0.24, type: "sine", freqStart: evolved ? 620 : 480, freqEnd: evolved ? 1860 : 1480, gainPeak: 0.11 });
+  }
+
+  playRailgun(evolved = false, hasWeakpoint = false) {
+    if (!this._canPlay("weaponFire")) return;
+    const t = this.ctx.currentTime;
+    // Supersonic metallic thunder-crack
+    this._playTone({ startTime: t, duration: evolved ? 0.32 : 0.24, type: "sawtooth", freqStart: evolved ? 1120 : 880, freqEnd: 68, gainPeak: 0.28, lpFreq: 3600 });
+    this._playTone({ startTime: t, duration: 0.22, type: "triangle", freqStart: 190, freqEnd: 42, gainPeak: 0.24, lpFreq: 600 });
+    this._playFilteredNoise({ startTime: t, duration: 0.19, gainPeak: 0.24, filterType: "highpass", freqStart: 1600, q: 1.3 });
+    // Railgunner weakpoint headshot crystalline PING!
+    if (hasWeakpoint) {
+      this._playTone({ startTime: t + 0.015, duration: 0.26, type: "sine", freqStart: 1760, freqEnd: 2349, gainPeak: 0.18 });
+      this._playTone({ startTime: t + 0.03, duration: 0.22, type: "triangle", freqStart: 2637, freqEnd: 2637, gainPeak: 0.12 });
+    }
+  }
+
+  playDiceRoll(superCrit = false) {
+    if (!this._canPlay("enemyHit")) return;
+    const t = this.ctx.currentTime;
+    this._playFilteredNoise({ startTime: t, duration: 0.05, gainPeak: 0.11, filterType: "bandpass", freqStart: 1900, q: 2.2 });
+    if (superCrit) {
+      this._playTone({ startTime: t, duration: 0.22, type: "sine", freqStart: 1046, freqEnd: 1568, gainPeak: 0.18 });
+      this._playTone({ startTime: t + 0.05, duration: 0.24, type: "triangle", freqStart: 1568, freqEnd: 2093, gainPeak: 0.14 });
+    }
+  }
+
+  playBlackhole(implode = false) {
+    if (!this._canPlay("weaponFire")) return;
+    const t = this.ctx.currentTime;
+    if (implode) {
+      this._playTone({ startTime: t, duration: 0.28, type: "sine", freqStart: 260, freqEnd: 38, gainPeak: 0.26, lpFreq: 520 });
+      this._playFilteredNoise({ startTime: t, duration: 0.16, gainPeak: 0.16, filterType: "lowpass", freqStart: 900, q: 1.5 });
+    } else {
+      this._playTone({ startTime: t, duration: 0.26, type: "sine", freqStart: 130, freqEnd: 72, gainPeak: 0.16, lpFreq: 380 });
+    }
+  }
+
+  playKatanaSnap(evolved = false) {
+    if (!this._canPlay("enemyHit")) return;
+    const t = this.ctx.currentTime;
+    const f = this._jitter(evolved ? 2200 : 1850);
+    this._playTone({ startTime: t, duration: 0.16, type: "sine", freqStart: f, freqEnd: f * 0.55, gainPeak: 0.17 });
+    this._playFilteredNoise({ startTime: t, duration: 0.08, gainPeak: 0.15, filterType: "highpass", freqStart: 3200, q: 1.6 });
+  }
+
+  playAegisBlock(reflected = false) {
+    if (!this._canPlay("playerHit")) return;
+    const t = this.ctx.currentTime;
+    this._playTone({ startTime: t, duration: 0.28, type: "triangle", freqStart: 520, freqEnd: 220, gainPeak: 0.24, lpFreq: 1600 });
+    this._playTone({ startTime: t + 0.02, duration: 0.24, type: "sine", freqStart: reflected ? 1318 : 880, freqEnd: reflected ? 1760 : 1175, gainPeak: 0.16 });
+  }
+
+  playStarfall(impact = false) {
+    if (!this._canPlay("weaponFire")) return;
+    const t = this.ctx.currentTime;
+    if (impact) {
+      this._playTone({ startTime: t, duration: 0.42, type: "sawtooth", freqStart: 210, freqEnd: 34, gainPeak: 0.3, lpFreq: 720 });
+      this._playFilteredNoise({ startTime: t, duration: 0.34, gainPeak: 0.24, filterType: "lowpass", freqStart: 1200, freqEnd: 180, q: 0.9 });
+    } else {
+      this._playTone({ startTime: t, duration: 0.22, type: "sine", freqStart: 290, freqEnd: 440, gainPeak: 0.1 });
+    }
+  }
+
+  playGauntlet(wallSlam = false) {
+    if (!this._canPlay("weaponFire")) return;
+    const t = this.ctx.currentTime;
+    this._playTone({ startTime: t, duration: 0.22, type: "triangle", freqStart: 185, freqEnd: 46, gainPeak: 0.28, lpFreq: 680 });
+    this._playFilteredNoise({ startTime: t, duration: 0.14, gainPeak: 0.18, filterType: "bandpass", freqStart: 780, freqEnd: 200, q: 1.1 });
+    if (wallSlam) {
+      this._playTone({ startTime: t + 0.04, duration: 0.18, type: "sawtooth", freqStart: 140, freqEnd: 38, gainPeak: 0.24, lpFreq: 420 });
+    }
+  }
+
+  playGlaiveBounce() {
+    if (!this._canPlay("enemyHit")) return;
+    const t = this.ctx.currentTime;
+    const f = this._jitter(980);
+    this._playTone({ startTime: t, duration: 0.09, type: "triangle", freqStart: f, freqEnd: f * 1.35, gainPeak: 0.13, lpFreq: 3000 });
+  }
+
+  playDaggerDart() {
+    if (!this._canPlay("weaponFire")) return;
+    const t = this.ctx.currentTime;
+    this._playFilteredNoise({ startTime: t, duration: 0.07, gainPeak: 0.13, filterType: "highpass", freqStart: 2800, q: 1.5 });
+    this._playTone({ startTime: t, duration: 0.08, type: "triangle", freqStart: this._jitter(1240), freqEnd: 620, gainPeak: 0.1 });
+  }
+
+  playRocketBlast() {
+    if (!this._canPlay("enemyKill")) return;
+    const t = this.ctx.currentTime;
+    this._playTone({ startTime: t, duration: 0.26, type: "sawtooth", freqStart: 160, freqEnd: 38, gainPeak: 0.24, lpFreq: 560 });
+    this._playFilteredNoise({ startTime: t, duration: 0.2, gainPeak: 0.18, filterType: "lowpass", freqStart: 950, freqEnd: 200, q: 1.0 });
   }
 
   playSawblade() {

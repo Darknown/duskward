@@ -855,7 +855,24 @@ export function createSim({
       plagueFlasks: [],
       plagueClouds: [],
       railLocks: [],
+      railFissures: [],
       totems: [],
+      // v1.2 Expansion Dynamic Entities
+      blackholes: [],
+      katanaSlashes: [],
+      flameTrails: [],
+      aegisCharges: 0,
+      aegisMax: 0,
+      aegisAngle: 0,
+      aegisRechargeTimer: 0,
+      daggers: [],
+      starfalls: [],
+      turrets: [],
+      nanobombs: [],
+      diceCritBonus: 0,
+      flameDistAccum: 0,
+      lastPlayerX: player.x,
+      lastPlayerY: player.y,
       emberVortices: [],
       dashWakes: [],
       decoys: [],
@@ -1545,9 +1562,50 @@ export function createSim({
     if (ups > 0) sim.pendingLevelUps += ups;
   }
 
-  function damagePlayer(damage) {
+  function damagePlayer(damage, sourceProj = null) {
     if (player.invincible || player.dead) return;
     if (ext && (ext.dashTimer > 0 || ext.buffs.sanctuary > 0)) return;
+    // Sovereign Aegis: orbiting iron shield absorbs hit completely + blasts retaliatory shockwave!
+    if (ext && ext.aegisCharges > 0) {
+      const aegisW = player.weapons.find((w) => w.id === "aegis");
+      const evolved = Boolean(aegisW && isWeaponEvolved(aegisW));
+      ext.aegisCharges--;
+      player.invincible = true;
+      player.invincibleTimer = 0.45;
+      const shockR = (aegisW ? getWeaponRange(aegisW) : 145) * (evolved ? 1.32 : 1.0);
+      const shockDmg = aegisW ? getWeaponDamage(aegisW) * (evolved ? 1.45 : 1.0) : 42;
+      const cands = spatial.queryRect(player.x, player.y, shockR);
+      for (let i = 0; i < cands.length; i++) {
+        const e = cands[i];
+        const dx = e.x - player.x, dy = e.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= shockR) {
+          const hitDmg = aegisW ? rollWeaponCrit(aegisW, shockDmg) : shockDmg;
+          damageEnemy(e, hitDmg, "aegis", lastRollWasCrit);
+          const kb = (e.boss ? 18 : e.miniboss ? 36 : 95) * (evolved ? 1.35 : 1.0);
+          const nx = dist > 1 ? dx / dist : 1;
+          const ny = dist > 1 ? dy / dist : 0;
+          e.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + nx * kb));
+          e.y = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + ny * kb));
+          if (evolved && !e.boss) e.stunTimer = Math.max(e.stunTimer || 0, 1.1);
+        }
+      }
+      // Lv.5 Bastion of Dusk: reflect blocked enemy projectile back as a piercing golden bolt!
+      if (evolved && sourceProj) {
+        const revAng = Math.atan2(-sourceProj.vy, -sourceProj.vx);
+        const rSpd = 620;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: revAng, def: aegisW?.def || ALL_WEAPON_BY_ID.aegis, damage: shockDmg * 1.25,
+          level: 5, size: 11, speed: rSpd, piercing: true, homing: false, arc: false, boomerang: false,
+          explode: false, explodeRadius: 0, vx: Math.cos(revAng) * rSpd, vy: Math.sin(revAng) * rSpd,
+          life: 2.2, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 900,
+          id: "aegis_bolt", isDuplicate: true,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "aegis_block", x: player.x, y: player.y, radius: shockR, evolved, reflected: Boolean(evolved && sourceProj) });
+      return;
+    }
     // Obsidian Buckler: stone ward negates 1 incoming hit (hyperbolic recharge)
     const buckCnt = relicCount("obsidian_buckler");
     if (ext && buckCnt > 0 && ext.bucklerTimer <= 0) {
@@ -3212,37 +3270,48 @@ export function createSim({
       return;
     }
 
-    // --- 4 Brand-New v1.0 Weapons (extended: true only) ---
+    // --- Reworked Witchfire Arquebus (Hitscan Sniper Lance — RoR2 Railgunner caliber) ---
     if (type === "railgun") {
-      const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
       const shots = 1 + getBonusProjectiles();
-      const baseDmg = getWeaponDamage(w) * (evolved ? 1.35 : 1.0);
-      const cands = spatial.queryRect(player.x, player.y, range);
-      let primary = null;
-      let bestHp = -1;
-      for (let i = 0; i < cands.length; i++) {
-        const e = cands[i];
-        if (e.hp > bestHp) { bestHp = e.hp; primary = e; }
-      }
-      const baseAng = primary
-        ? Math.atan2(primary.y - player.y, primary.x - player.x)
-        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      const baseDmg = getWeaponDamage(w) * (evolved ? 1.4 : 1.0);
+      const usedUids = new Set();
+      let firstTarget = null;
+      let firstAng = Math.atan2(ext.lastFacingY, ext.lastFacingX);
       for (let s = 0; s < shots; s++) {
-        const spread = shots === 1 ? 0 : (s - (shots - 1) * 0.5) * 0.14;
+        const tgt = pickRailgunTarget(usedUids);
+        if (tgt) usedUids.add(tgt.uid);
+        if (s === 0) firstTarget = tgt;
+        const spread = (!tgt && shots > 1) ? (s - (shots - 1) * 0.5) * 0.14 : 0;
+        const ang = tgt
+          ? Math.atan2(tgt.y - player.y, tgt.x - player.x)
+          : (firstAng + spread);
+        if (s === 0) firstAng = ang;
         ext.railLocks.push({
           uid: nextUid++,
-          angle: baseAng + spread,
-          range: Math.max(range, 720),
-          timer: 0.22,
-          maxTimer: 0.22,
+          targetUid: tgt ? tgt.uid : null,
+          tx: tgt ? tgt.x : (player.x + Math.cos(ang) * 420),
+          ty: tgt ? tgt.y : (player.y + Math.sin(ang) * 420),
+          angle: ang,
+          spread,
+          range: 1100,
+          timer: 0.26,
+          maxTimer: 0.26,
           damage: baseDmg,
           evolved,
           weaponId: w.id,
           weapon: w,
         });
       }
-      emitExt({ type: "railgun_lock", x: player.x, y: player.y, angle: baseAng, evolved });
+      emitExt({
+        type: "railgun_lock",
+        x: player.x,
+        y: player.y,
+        tx: firstTarget ? firstTarget.x : (player.x + Math.cos(firstAng) * 420),
+        ty: firstTarget ? firstTarget.y : (player.y + Math.sin(firstAng) * 420),
+        angle: firstAng,
+        evolved,
+      });
       return;
     }
 
@@ -3332,6 +3401,492 @@ export function createSim({
       emitExt({ type: "totem_plant", x: tx, y: ty, evolved });
       return;
     }
+
+    // --- 15 v1.2 Expansion Weapons (Megabonk & RoR2 inspired, extended: true only) ---
+    if (type === "dice") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = (evolved ? 2 : 1) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w);
+      const spd = (w.def.speed || 440) * getProjSpeedMult();
+      const target = spatial.findNearest(player.x, player.y, range);
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      const faces = [];
+      for (let i = 0; i < count; i++) {
+        // Weighted toward 4-6 when Lv.5 Loaded Ossuary!
+        const face = evolved
+          ? [4, 4, 5, 5, 6, 6][Math.floor(extRng() * 6)]
+          : (1 + Math.floor(extRng() * 6));
+        faces.push(face);
+      }
+      const isDoubleSix = evolved && faces.filter((f) => f === 6).length >= 2;
+      for (let i = 0; i < count; i++) {
+        const off = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.24;
+        const ang = baseAng + off;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: ang, def: w.def, damage: baseDmg, level: w.level,
+          size: evolved ? 12 : 10, speed: spd, piercing: false, homing: false, arc: false, boomerang: false,
+          explode: false, explodeRadius: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 2.2, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 1.35,
+          id: w.id, bouncesLeft: 1, diceFace: faces[i], diceDoubleSix: isDoubleSix && i === 0,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: baseAng, range, evolved, count });
+      return;
+    }
+
+    if (type === "blackhole") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w);
+      const count = evolved ? 2 : 1;
+      const target = spatial.findNearest(player.x, player.y, 440);
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      for (let i = 0; i < count; i++) {
+        const ang = baseAng + (i === 1 ? Math.PI * 0.5 : 0);
+        if (ext.blackholes.length >= (evolved ? 4 : 2)) ext.blackholes.shift();
+        ext.blackholes.push({
+          uid: nextUid++,
+          x: player.x + Math.cos(ang) * 48,
+          y: player.y + Math.sin(ang) * 48,
+          vx: Math.cos(ang) * (evolved ? 72 : 85),
+          vy: Math.sin(ang) * (evolved ? 72 : 85),
+          radius: range * (evolved ? 1.15 : 1.0),
+          life: (w.def.duration || 3.6) * (evolved ? 1.12 : 1.0),
+          maxLife: (w.def.duration || 3.6) * (evolved ? 1.12 : 1.0),
+          tickAccum: 0.14,
+          orbitPhase: i * Math.PI,
+          damage: baseDmg,
+          evolved,
+          weapon: w,
+          weaponId: w.id,
+        });
+      }
+      emitExt({ type: "blackhole_cast", x: player.x, y: player.y, angle: baseAng, evolved });
+      return;
+    }
+
+    if (type === "katana") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = (evolved ? 9 : 2 + w.level) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w) * (evolved ? 1.25 : 1.0);
+      const cands = spatial.queryRect(player.x, player.y, range).slice();
+      cands.sort((a, b) => {
+        const sa = (a.whipTagTimer > 0 ? -240 : 0) + Math.hypot(a.x - player.x, a.y - player.y);
+        const sb = (b.whipTagTimer > 0 ? -240 : 0) + Math.hypot(b.x - player.x, b.y - player.y);
+        return sa - sb;
+      });
+      const hits = cands.slice(0, count);
+      if (hits.length > 0) {
+        const snapTimer = evolved ? 0.30 : 0.35;
+        for (let i = 0; i < hits.length; i++) {
+          const e = hits[i];
+          const ang = (extRng() - 0.5) * Math.PI * 1.4;
+          ext.katanaSlashes.push({
+            uid: nextUid++,
+            targetUid: e.uid,
+            x: e.x,
+            y: e.y,
+            angle: ang,
+            timer: snapTimer,
+            maxTimer: snapTimer,
+            damage: baseDmg,
+            evolved,
+            weapon: w,
+            weaponId: w.id,
+          });
+        }
+        emitExt({ type: "katana_mark", x: player.x, y: player.y, count: hits.length, evolved });
+      }
+      return;
+    }
+
+    if (type === "flamewalker") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w);
+      // Drop blazing pool on current position (wider during Shadowstep Dash!)
+      const isDashing = ext.dashTimer > 0;
+      const rad = range * (isDashing ? 1.55 : 1.0) * (evolved ? 1.2 : 1.0);
+      if (ext.flameTrails.length >= 26) ext.flameTrails.shift();
+      ext.flameTrails.push({
+        uid: nextUid++,
+        x: player.x,
+        y: player.y,
+        radius: rad,
+        life: (w.def.duration || 3.2) * (isDashing ? 1.2 : 1.0),
+        maxLife: (w.def.duration || 3.2) * (isDashing ? 1.2 : 1.0),
+        tickAccum: 0.12,
+        geyserTimer: evolved ? (0.45 + extRng() * 0.45) : 99,
+        damage: baseDmg * (isDashing ? 1.35 : 1.0),
+        evolved,
+        dashBoost: isDashing,
+        weaponId: w.id,
+      });
+      return;
+    }
+
+    if (type === "aegis") {
+      const evolved = isWeaponEvolved(w);
+      const maxCharges = evolved ? 3 : Math.min(3, 1 + Math.floor(w.level / 2));
+      ext.aegisMax = maxCharges;
+      if (ext.aegisCharges < maxCharges) {
+        ext.aegisCharges++;
+        emitExt({ type: "aegis_charge", x: player.x, y: player.y, charges: ext.aegisCharges, evolved });
+      }
+      return;
+    }
+
+    if (type === "frostwalker") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w);
+      const doFrostPulse = (rad, dmgMult) => {
+        const cands = spatial.queryRect(player.x, player.y, rad);
+        for (let i = 0; i < cands.length; i++) {
+          const e = cands[i];
+          if (Math.hypot(e.x - player.x, e.y - player.y) <= rad) {
+            e.slowTimer = Math.max(e.slowTimer || 0, 2.5);
+            e.slowPct = Math.max(e.slowPct || 0, 0.4);
+            e.chilledByFrost = true;
+            e.frostEvolved = Boolean(evolved);
+            const hitDmg = rollWeaponCrit(w, baseDmg * dmgMult);
+            damageEnemy(e, hitDmg, w.id, lastRollWasCrit);
+          }
+        }
+        emitExt({ type: "frostwalker_ring", x: player.x, y: player.y, radius: rad, evolved });
+      };
+      doFrostPulse(range, 1.0);
+      if (evolved) {
+        // Twin staggered blizzard ring
+        ext.bossEffects.push({
+          kind: "frostwalker_echo",
+          x: player.x,
+          y: player.y,
+          radius: range * 1.28,
+          damage: baseDmg * 0.85,
+          timer: 0.34,
+          evolved: true,
+          weapon: w,
+          weaponId: w.id,
+        });
+      }
+      return;
+    }
+
+    if (type === "ossuary_arc") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = (evolved ? 4 : 1 + Math.floor((w.level - 1) / 2)) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w) * (evolved ? 1.22 : 1.0);
+      const spd = (w.def.speed || 440) * getProjSpeedMult();
+      const target = spatial.findNearest(player.x, player.y, range * 1.2);
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      for (let i = 0; i < count; i++) {
+        const off = evolved ? (i / count) * Math.PI * 2 : (count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.42);
+        const ang = baseAng + off;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: ang, def: w.def, damage: baseDmg, level: w.level,
+          size: evolved ? 18 : 14, speed: spd, piercing: true, homing: false, arc: false, boomerang: true,
+          explode: false, explodeRadius: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 2.6, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 1.15,
+          id: w.id, returnClearsHits: true, hasTurned: false, curveSpin: (i % 2 === 0 ? 1 : -1) * 1.35,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: baseAng, range, evolved, count });
+      return;
+    }
+
+    if (type === "daggers") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = (evolved ? 7 : 2 + w.level) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w);
+      const cands = spatial.queryRect(player.x, player.y, range).slice();
+      cands.sort((a, b) => {
+        const sa = (a.whipTagTimer > 0 ? -300 : 0) + (a.boss || a.miniboss ? -200 : 0) + Math.hypot(a.x - player.x, a.y - player.y);
+        const sb = (b.whipTagTimer > 0 ? -300 : 0) + (b.boss || b.miniboss ? -200 : 0) + Math.hypot(b.x - player.x, b.y - player.y);
+        return sa - sb;
+      });
+      for (let i = 0; i < count; i++) {
+        const fanAng = (i / Math.max(1, count)) * Math.PI * 2 + (extRng() - 0.5) * 0.25;
+        const tgt = cands.length ? cands[i % cands.length] : null;
+        if (ext.daggers.length >= 24) ext.daggers.shift();
+        ext.daggers.push({
+          uid: nextUid++,
+          x: player.x + Math.cos(fanAng) * 34,
+          y: player.y + Math.sin(fanAng) * 34,
+          hoverOffsetAngle: fanAng,
+          angle: tgt ? Math.atan2(tgt.y - player.y, tgt.x - player.x) : fanAng,
+          targetUid: tgt ? tgt.uid : null,
+          hoverTimer: 0.22 + i * 0.035,
+          damage: baseDmg,
+          evolved,
+          chainsLeft: evolved ? 1 : 0,
+          weapon: w,
+          weaponId: w.id,
+        });
+      }
+      emitExt({ type: "daggers_summon", x: player.x, y: player.y, count, evolved });
+      return;
+    }
+
+    if (type === "glaive") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = 1 + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w);
+      const spd = (w.def.speed || 620) * getProjSpeedMult() * (evolved ? 1.2 : 1.0);
+      const target = spatial.findNearest(player.x, player.y, range);
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      const maxBounces = evolved ? 10 : (4 + w.level);
+      for (let i = 0; i < count; i++) {
+        const off = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.22;
+        const ang = baseAng + off;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: ang, def: w.def, damage: baseDmg, level: w.level,
+          size: evolved ? 15 : 12, speed: spd, piercing: true, homing: false, arc: false, boomerang: false,
+          explode: false, explodeRadius: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 3.4, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 3.2,
+          id: w.id, glaiveBouncesLeft: maxBounces, glaiveBounceCount: 0, lastHitUid: null,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: baseAng, range, evolved, count });
+      return;
+    }
+
+    if (type === "starfall") {
+      const radius = getWeaponRange(w) * (isWeaponEvolved(w) ? 1.28 : 1.0);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w) * (evolved ? 1.35 : 1.0);
+      // Lock onto densest enemy cluster within 460px
+      const cands = spatial.queryRect(player.x, player.y, 460);
+      let bestX = player.x + ext.lastFacingX * 160;
+      let bestY = player.y + ext.lastFacingY * 160;
+      let bestScore = -1;
+      for (let i = 0; i < cands.length; i += Math.max(1, Math.floor(cands.length / 14))) {
+        const e = cands[i];
+        let sc = (e.boss ? 8 : e.miniboss ? 5 : e.champion ? 3 : 1);
+        const near = spatial.queryRect(e.x, e.y, radius * 0.85);
+        sc += near.length;
+        if (sc > bestScore) { bestScore = sc; bestX = e.x; bestY = e.y; }
+      }
+      const lockDur = evolved ? 1.2 : 1.8;
+      ext.starfalls.push({
+        uid: nextUid++,
+        x: Math.max(80, Math.min(SIM_CONFIG.ARENA_WIDTH - 80, bestX)),
+        y: Math.max(80, Math.min(SIM_CONFIG.ARENA_HEIGHT - 80, bestY)),
+        radius,
+        timer: lockDur,
+        maxTimer: lockDur,
+        damage: baseDmg,
+        evolved,
+        aftershocksLeft: evolved ? 3 : 0,
+        aftershockTimer: 0,
+        landed: false,
+        weapon: w,
+        weaponId: w.id,
+      });
+      emitExt({ type: "starfall_mark", x: bestX, y: bestY, radius, evolved });
+      return;
+    }
+
+    if (type === "epidemic") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w);
+      const spd = (w.def.speed || 480) * getProjSpeedMult();
+      const target = spatial.findNearest(player.x, player.y, range);
+      const ang = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      const jumps = evolved ? 18 : (8 + w.level * 2);
+      pushExtProj(sim.projectiles, {
+        uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+        angle: ang, def: w.def, damage: baseDmg, level: w.level,
+        size: evolved ? 12 : 10, speed: spd, piercing: true, homing: false, arc: false, boomerang: false,
+        explode: false, explodeRadius: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        life: 3.2, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 3.0,
+        id: w.id, epidemicJumpsLeft: jumps,
+      }, MAX_EXT_PLAYER_PROJ);
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: ang, range, evolved, count: 1 });
+      return;
+    }
+
+    if (type === "rocket") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const count = (evolved ? 4 : 1 + Math.floor((w.level - 1) / 2)) + getBonusProjectiles();
+      const baseDmg = getWeaponDamage(w);
+      const initSpd = (w.def.speed || 240) * getProjSpeedMult();
+      const target = spatial.findNearest(player.x, player.y, range);
+      const baseAng = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      for (let i = 0; i < count; i++) {
+        const off = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.28;
+        const ang = baseAng + off;
+        pushExtProj(sim.projectiles, {
+          uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
+          angle: ang, def: w.def, damage: baseDmg, level: w.level,
+          size: evolved ? 11 : 9, speed: initSpd, maxSpeed: 640 * getProjSpeedMult(), accel: 580,
+          piercing: false, homing: true, arc: false, boomerang: false,
+          explode: true, explodeRadius: (evolved ? 96 : 76) * getAreaMult(),
+          vx: Math.cos(ang) * initSpd, vy: Math.sin(ang) * initSpd,
+          life: 2.6, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: range * 1.4,
+          id: w.id, knockback: evolved ? 110 : 80,
+        }, MAX_EXT_PLAYER_PROJ);
+      }
+      emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle: baseAng, range, evolved, count });
+      return;
+    }
+
+    if (type === "gauntlet") {
+      const range = getWeaponRange(w) * (isWeaponEvolved(w) ? 1.55 : 1.0);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w) * (evolved ? 1.35 : 1.0);
+      // Aim into densest nearby pack
+      const cands = spatial.queryRect(player.x, player.y, range + 80);
+      let bestAng = Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      if (cands.length > 0) {
+        const nearest = spatial.findNearest(player.x, player.y, range + 80);
+        if (nearest) bestAng = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+      }
+      const coneHalf = evolved ? 0.62 : 0.52;
+      let wallSlams = 0;
+      for (let i = 0; i < cands.length; i++) {
+        const e = cands[i];
+        const dx = e.x - player.x, dy = e.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > range + e.size) continue;
+        let diff = Math.atan2(dy, dx) - bestAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) > coneHalf && dist > 48) continue;
+
+        const hitDmg = rollWeaponCrit(w, baseDmg);
+        damageEnemy(e, hitDmg, w.id, lastRollWasCrit);
+        // Hurl enemy violently backward — wall collision deals +50% bonus Wall-Slam DMG!
+        const kb = (e.boss ? 22 : e.miniboss ? 52 : 128) * (evolved ? 1.25 : 1.0);
+        const nx = Math.cos(bestAng), ny = Math.sin(bestAng);
+        const destX = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + nx * kb));
+        const destY = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + ny * kb));
+        const hitWall = circleHitsWall(destX, destY, e.size + 4, ext.walls)
+          || destX <= 26 || destX >= SIM_CONFIG.ARENA_WIDTH - 26
+          || destY <= 26 || destY >= SIM_CONFIG.ARENA_HEIGHT - 26;
+        if (hitWall) {
+          wallSlams++;
+          damageEnemy(e, baseDmg * 0.5, w.id, true);
+          if (!e.boss) e.stunTimer = Math.max(e.stunTimer || 0, 0.85);
+          emitExt({ type: "wall_slam", x: e.x, y: e.y, evolved });
+        } else {
+          e.x = destX;
+          e.y = destY;
+        }
+      }
+      emitExt({ type: "gauntlet_punch", x: player.x, y: player.y, angle: bestAng, range, evolved, wallSlams });
+      return;
+    }
+
+    if (type === "turret") {
+      const evolved = isWeaponEvolved(w);
+      const maxTurrets = evolved ? 3 : 2;
+      const baseDmg = getWeaponDamage(w);
+      const ang = extRng() * Math.PI * 2;
+      const dist = 44 + extRng() * 42;
+      let tx = Math.max(60, Math.min(SIM_CONFIG.ARENA_WIDTH - 60, player.x + Math.cos(ang) * dist));
+      let ty = Math.max(60, Math.min(SIM_CONFIG.ARENA_HEIGHT - 60, player.y + Math.sin(ang) * dist));
+      if (circleHitsWall(tx, ty, 18, ext.walls)) { tx = player.x; ty = player.y; }
+      if (ext.turrets.length >= maxTurrets) ext.turrets.shift();
+      ext.turrets.push({
+        uid: nextUid++,
+        x: tx,
+        y: ty,
+        angle: Math.atan2(ext.lastFacingY, ext.lastFacingX),
+        life: w.def.duration || 14.0,
+        maxLife: w.def.duration || 14.0,
+        fireAccum: 0.1,
+        damage: baseDmg,
+        range: getWeaponRange(w),
+        evolved,
+        weapon: w,
+        weaponId: w.id,
+      });
+      emitExt({ type: "turret_plant", x: tx, y: ty, evolved });
+      return;
+    }
+
+    if (type === "nanobomb") {
+      const range = getWeaponRange(w);
+      const evolved = isWeaponEvolved(w);
+      const baseDmg = getWeaponDamage(w);
+      const spd = (w.def.speed || 145) * getProjSpeedMult();
+      const target = spatial.findNearest(player.x, player.y, 480);
+      const ang = target
+        ? Math.atan2(target.y - player.y, target.x - player.x)
+        : Math.atan2(ext.lastFacingY, ext.lastFacingX);
+      if (ext.nanobombs.length >= (evolved ? 4 : 3)) ext.nanobombs.shift();
+      ext.nanobombs.push({
+        uid: nextUid++,
+        x: player.x + Math.cos(ang) * 24,
+        y: player.y + Math.sin(ang) * 24,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        radius: range * (evolved ? 1.25 : 1.0),
+        maxTargets: evolved ? 6 : 3,
+        life: 3.8,
+        maxLife: 3.8,
+        zapAccum: 0.1,
+        damage: baseDmg,
+        evolved,
+        weapon: w,
+        weaponId: w.id,
+      });
+      emitExt({ type: "nanobomb_cast", x: player.x, y: player.y, angle: ang, evolved });
+      return;
+    }
+  }
+
+  // Viewport-first high-priority target selector for Witchfire Arquebus (never shoots blindly offscreen!)
+  function pickRailgunTarget(excludeUids = null) {
+    if (!ext) return null;
+    const halfW = 500;
+    const halfH = 330;
+    const camCx = Math.max(halfW - 40, Math.min(SIM_CONFIG.ARENA_WIDTH - (halfW - 40), player.x));
+    const camCy = Math.max(halfH - 40, Math.min(SIM_CONFIG.ARENA_HEIGHT - (halfH - 40), player.y));
+    const minX = camCx - halfW;
+    const maxX = camCx + halfW;
+    const minY = camCy - halfH;
+    const maxY = camCy + halfH;
+    let best = null;
+    let bestScore = -1;
+    for (let i = 0; i < sim.enemies.length; i++) {
+      const e = sim.enemies[i];
+      if (e.hp <= 0) continue;
+      if (excludeUids && excludeUids.has(e.uid)) continue;
+      if (e.x < minX || e.x > maxX || e.y < minY || e.y > maxY) continue;
+      const dist = Math.hypot(e.x - player.x, e.y - player.y);
+      let score = e.hp / (1 + dist / 240);
+      if (e.whipTagTimer > 0 || e.boss || e.miniboss) score += 100000;
+      else if (e.champion || e.shielded || e.bomber || e.illusionist) score += 50000;
+      if (score > bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
   }
 
   function updateFamiliars(w, dt) {
@@ -3508,14 +4063,65 @@ export function createSim({
     lastTime = now;
   }
 
+  // Smart Blessing upgrade weighting for 39-weapon sandbox (extended: true only — guarantees >=1 owned upgrade!)
+  function pickWeightedUpgrades(live, n) {
+    if (!live.length) return [];
+    const ownedWepMap = new Map(player.weapons.map((w) => [w.id, w.level]));
+    const isOwned = (c) => (c.type === "weapon" ? ownedWepMap.has(c.id) : Boolean(player.passives[c.id]));
+    const weightOf = (c) => {
+      if (c.type === "weapon" && ownedWepMap.has(c.id)) {
+        const lv = ownedWepMap.get(c.id) || 1;
+        return lv >= 4 ? 3.2 : 2.3; // Gently favor finishing Lv.5 Evolutions!
+      }
+      if (c.type === "passive" && player.passives[c.id]) return 1.7;
+      return 1.0;
+    };
+
+    const chosen = [];
+    const pool = live.slice();
+    const pickWeightedFrom = (subPool) => {
+      let totalW = 0;
+      for (let i = 0; i < subPool.length; i++) totalW += weightOf(subPool[i]);
+      let r = extRng() * totalW;
+      for (let i = 0; i < subPool.length; i++) {
+        r -= weightOf(subPool[i]);
+        if (r <= 0) return subPool[i];
+      }
+      return subPool[subPool.length - 1];
+    };
+
+    // Slot 1: Guarantee at least 1 upgrade for an already-equipped non-maxed Weapon or Charm when eligible
+    const ownedPool = pool.filter(isOwned);
+    if (ownedPool.length > 0 && chosen.length < n) {
+      const first = pickWeightedFrom(ownedPool);
+      chosen.push(first);
+      const rmIdx = pool.indexOf(first);
+      if (rmIdx >= 0) pool.splice(rmIdx, 1);
+    }
+
+    // Remaining slots: gentle weighted roll across owned & new items
+    while (chosen.length < n && pool.length > 0) {
+      const pick = pickWeightedFrom(pool);
+      chosen.push(pick);
+      const rmIdx = pool.indexOf(pick);
+      if (rmIdx >= 0) pool.splice(rmIdx, 1);
+    }
+    // Shuffle order lightly so the guaranteed upgrade isn't always stuck in slot 1
+    for (let i = chosen.length - 1; i > 0; i--) {
+      const j = Math.floor(extRng() * (i + 1));
+      const tmp = chosen[i]; chosen[i] = chosen[j]; chosen[j] = tmp;
+    }
+    return chosen;
+  }
+
   function maybeTriggerLevelUp() {
     if (sim.pendingLevelUps > 0 && sim.state === "playing") {
       sim.pendingLevelUps--;
       sim.state = "levelup";
       const { live, maxed } = buildUpgradePool();
-      const picks = pickN(live, 3);
+      const picks = ext ? pickWeightedUpgrades(live, 3) : pickN(live, 3);
       while (picks.length < 3 && maxed.length) {
-        const idx = Math.floor(rng() * maxed.length);
+        const idx = Math.floor((ext ? extRng : rng)() * maxed.length);
         picks.push(maxed.splice(idx, 1)[0]);
       }
       if (picks.length === 0) {
@@ -3537,7 +4143,7 @@ export function createSim({
     const { live, maxed } = buildUpgradePool();
     const freshLive = live.filter((c) => !prevIds.has(`${c.type}:${c.id}`));
     const pool = freshLive.length >= 3 ? freshLive : live;
-    const picks = pickN(pool, 3, extRng);
+    const picks = pickWeightedUpgrades(pool, 3);
     while (picks.length < 3 && maxed.length) {
       const idx = Math.floor(extRng() * maxed.length);
       picks.push(maxed.splice(idx, 1)[0]);
@@ -3584,8 +4190,35 @@ export function createSim({
     if (p.explode) {
       const cands = spatial.queryRect(p.x, p.y, p.explodeRadius);
       for (let i = 0; i < cands.length; i++) {
-        if (Math.hypot(cands[i].x - p.x, cands[i].y - p.y) < p.explodeRadius) {
-          damageEnemy(cands[i], p.damage * 0.6, p.id, false);
+        const e = cands[i];
+        const dx = e.x - p.x, dy = e.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < p.explodeRadius) {
+          damageEnemy(e, p.damage * 0.6, p.id, false);
+          if (ext && p.knockback && !e.boss) {
+            const kb = (e.miniboss ? 0.35 : 1) * p.knockback * (1 - dist / p.explodeRadius);
+            const nx = dist > 1 ? dx / dist : 1, ny = dist > 1 ? dy / dist : 0;
+            e.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + nx * kb));
+            e.y = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + ny * kb));
+          }
+        }
+      }
+      if (ext && p.id === "rocket") {
+        emitExt({ type: "rocket_blast", x: p.x, y: p.y, radius: p.explodeRadius, evolved: p.level >= 5 });
+        // Siege Rockets Lv.5 (Hellfire Salvo): scatter 3 incendiary cluster bomblets on detonation!
+        if (p.level >= 5 && !p.isBomblet) {
+          for (let b = 0; b < 3; b++) {
+            const ba = (b / 3) * Math.PI * 2 + extRng() * 0.6;
+            const bSpd = 180;
+            pushExtProj(sim.projectiles, {
+              uid: nextUid++, x: p.x, y: p.y, startX: p.x, startY: p.y,
+              angle: ba, def: p.def, damage: p.damage * 0.55, level: 5,
+              size: 7, speed: bSpd, piercing: false, homing: false, arc: false, boomerang: false,
+              explode: true, explodeRadius: 56 * getAreaMult(), vx: Math.cos(ba) * bSpd, vy: Math.sin(ba) * bSpd,
+              life: 0.42, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: 95,
+              id: "rocket_bomblet", isBomblet: true, isDuplicate: true,
+            }, MAX_EXT_PLAYER_PROJ);
+          }
         }
       }
     }
@@ -4075,25 +4708,84 @@ export function createSim({
           emitExt({ type: "miniboss_ring", x: bf.x, y: bf.y, radius: bf.radius, color: "#F5C451" });
           ext.bossEffects.splice(i, 1);
         }
+      } else if (bf.kind === "frostwalker_echo") {
+        bf.timer -= dt;
+        if (bf.timer <= 0) {
+          const cands = spatial.queryRect(player.x, player.y, bf.radius);
+          for (let j = 0; j < cands.length; j++) {
+            const e = cands[j];
+            if (Math.hypot(e.x - player.x, e.y - player.y) <= bf.radius) {
+              e.slowTimer = Math.max(e.slowTimer || 0, 2.8);
+              e.slowPct = Math.max(e.slowPct || 0, 0.45);
+              e.chilledByFrost = true;
+              e.frostEvolved = true;
+              const hitDmg = bf.weapon ? rollWeaponCrit(bf.weapon, bf.damage) : bf.damage;
+              damageEnemy(e, hitDmg, bf.weaponId, lastRollWasCrit);
+            }
+          }
+          emitExt({ type: "frostwalker_ring", x: player.x, y: player.y, radius: bf.radius, evolved: true });
+          ext.bossEffects.splice(i, 1);
+        }
       }
     }
 
-    // 7h. Witchfire Arquebus (Railgun) lock-lines -> instant piercing rail-beam
+    // 7h. Reworked Witchfire Arquebus (Live-Tracking Lock -> Instant Hitscan Sniper Lance + Weakpoint Crit!)
     for (let i = ext.railLocks.length - 1; i >= 0; i--) {
       const rl = ext.railLocks[i];
+      // Actively track live target position during lock-on; snap-transfer if target died!
+      let lockedEnemy = null;
+      if (rl.targetUid !== null) {
+        for (let k = 0; k < sim.enemies.length; k++) {
+          if (sim.enemies[k].uid === rl.targetUid && sim.enemies[k].hp > 0) {
+            lockedEnemy = sim.enemies[k];
+            break;
+          }
+        }
+      }
+      if (!lockedEnemy) {
+        lockedEnemy = pickRailgunTarget();
+        rl.targetUid = lockedEnemy ? lockedEnemy.uid : null;
+      }
+      if (lockedEnemy) {
+        rl.tx = lockedEnemy.x;
+        rl.ty = lockedEnemy.y;
+        rl.angle = Math.atan2(lockedEnemy.y - player.y, lockedEnemy.x - player.x) + (rl.spread || 0);
+      } else {
+        rl.tx = player.x + Math.cos(rl.angle) * 420;
+        rl.ty = player.y + Math.sin(rl.angle) * 420;
+      }
+
       rl.timer -= dt;
       if (rl.timer <= 0) {
         const sx = player.x;
         const sy = player.y;
-        const ex = sx + Math.cos(rl.angle) * rl.range;
-        const ey = sy + Math.sin(rl.angle) * rl.range;
+        const dxRay = Math.cos(rl.angle);
+        const dyRay = Math.sin(rl.angle);
+        const ex = sx + dxRay * rl.range;
+        const ey = sy + dyRay * rl.range;
         const abx = ex - sx;
         const aby = ey - sy;
         const len2 = abx * abx + aby * aby || 1;
-        const beamHalf = rl.evolved ? 26 : 16;
-        const cands = spatial.queryRect((sx + ex) * 0.5, (sy + ey) * 0.5, rl.range * 0.55 + 32);
+        const beamHalf = rl.evolved ? 23 : 13; // 26px standard, 46px Lv.5 Judgment Cannon!
+
+        // Compute wall-spark intersections along the beam (beam punches cleanly through cover!)
+        const wallHits = [];
+        if (ext.walls.length) {
+          for (let stepD = 48; stepD < rl.range; stepD += 44) {
+            const wx = sx + dxRay * stepD;
+            const wy = sy + dyRay * stepD;
+            if (circleHitsWall(wx, wy, 6, ext.walls)) {
+              wallHits.push({ x: wx, y: wy });
+              if (wallHits.length >= 4) break;
+            }
+          }
+        }
+
+        let weakpoint = null;
+        const cands = spatial.queryRect((sx + ex) * 0.5, (sy + ey) * 0.5, rl.range * 0.52 + 40);
         for (let j = 0; j < cands.length; j++) {
           const e = cands[j];
+          if (e.hp <= 0) continue;
           const t = Math.max(0, Math.min(1, ((e.x - sx) * abx + (e.y - sy) * aby) / len2));
           const px = sx + abx * t;
           const py = sy + aby * t;
@@ -4104,12 +4796,80 @@ export function createSim({
               e.shieldHp = 0;
               e.shielded = false;
             }
-            const hitDmg = rollWeaponCrit(rl.weapon, rl.damage);
-            damageEnemy(e, hitDmg, rl.weaponId, lastRollWasCrit);
+            const isWeakpoint = (rl.targetUid !== null && e.uid === rl.targetUid);
+            let hitDmg;
+            let isCrit;
+            if (isWeakpoint) {
+              // Railgunner Weakpoint Crit: guaranteed crit + 45% bonus weakpoint damage!
+              hitDmg = rl.damage * 1.45 * 2 * (1 + 0.35 * relicCount("shatterglass_lens"));
+              isCrit = true;
+              weakpoint = { x: e.x, y: e.y };
+            } else {
+              hitDmg = rollWeaponCrit(rl.weapon, rl.damage);
+              isCrit = lastRollWasCrit;
+            }
+            damageEnemy(e, hitDmg, rl.weaponId, isCrit);
+
+            // Lv.5 Judgment Cannon: chain detonation along every pierced enemy!
+            if (rl.evolved) {
+              const detR = 68 * getAreaMult();
+              const near = spatial.queryRect(e.x, e.y, detR);
+              for (let m = 0; m < near.length; m++) {
+                const o = near[m];
+                if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) <= detR) {
+                  damageEnemy(o, rl.damage * 0.4, rl.weaponId, false, true, false);
+                }
+              }
+            }
           }
         }
-        emitExt({ type: "railgun_fire", sx, sy, ex, ey, angle: rl.angle, evolved: rl.evolved });
+        // Lv.5 Judgment Cannon: leave a 1.4s sizzling scorched ground fissure along the shot line!
+        if (rl.evolved) {
+          if (ext.railFissures.length >= 4) ext.railFissures.shift();
+          ext.railFissures.push({
+            uid: nextUid++,
+            sx, sy, ex, ey,
+            angle: rl.angle,
+            life: 1.4,
+            maxLife: 1.4,
+            tickAccum: 0.15,
+            damage: rl.damage * 0.28,
+            weaponId: rl.weaponId,
+          });
+        }
+        emitExt({
+          type: "railgun_fire",
+          sx, sy, ex, ey,
+          angle: rl.angle,
+          evolved: rl.evolved,
+          weakpoint,
+          wallHits,
+        });
         swapRemove(ext.railLocks, i);
+      }
+    }
+
+    // 7h2. Judgment Cannon Lv.5 scorched ground fissures (1.4s burn zone along the beam)
+    for (let i = ext.railFissures.length - 1; i >= 0; i--) {
+      const f = ext.railFissures[i];
+      f.life -= dt;
+      if (f.life <= 0) { swapRemove(ext.railFissures, i); continue; }
+      f.tickAccum += dt;
+      if (f.tickAccum >= 0.28) {
+        f.tickAccum -= 0.28;
+        const abx = f.ex - f.sx, aby = f.ey - f.sy;
+        const len2 = abx * abx + aby * aby || 1;
+        const cands = spatial.queryRect((f.sx + f.ex) * 0.5, (f.sy + f.ey) * 0.5, 580);
+        for (let j = 0; j < cands.length; j++) {
+          const e = cands[j];
+          const t = Math.max(0, Math.min(1, ((e.x - f.sx) * abx + (e.y - f.sy) * aby) / len2));
+          const px = f.sx + abx * t, py = f.sy + aby * t;
+          const dx = e.x - px, dy = e.y - py;
+          const hr = e.size + 22;
+          if (dx * dx + dy * dy <= hr * hr) {
+            damageEnemy(e, f.damage, f.weaponId, false);
+          }
+        }
       }
     }
 
@@ -4159,6 +4919,293 @@ export function createSim({
             }
           }
         }
+      }
+    }
+
+    // 7j. Ember Signet (Kjaro's Band) roaring fire vortices
+    // --- 7k-7q: 15 v1.2 Expansion Active Entity Updates ---
+    // 7k. Abyssal Singularity (Blackhole): pulls enemies inward + crush ticks + implosion burst
+    for (let i = ext.blackholes.length - 1; i >= 0; i--) {
+      const bh = ext.blackholes[i];
+      bh.life -= dt;
+      if (bh.evolved) {
+        bh.orbitPhase += dt * 1.8;
+        bh.x += (bh.vx + Math.cos(bh.orbitPhase) * 34) * dt;
+        bh.y += (bh.vy + Math.sin(bh.orbitPhase) * 34) * dt;
+      } else {
+        bh.x += bh.vx * dt;
+        bh.y += bh.vy * dt;
+      }
+      bh.vx *= Math.pow(0.65, dt);
+      bh.vy *= Math.pow(0.65, dt);
+      bh.x = Math.max(40, Math.min(SIM_CONFIG.ARENA_WIDTH - 40, bh.x));
+      bh.y = Math.max(40, Math.min(SIM_CONFIG.ARENA_HEIGHT - 40, bh.y));
+
+      const cands = spatial.queryRect(bh.x, bh.y, bh.radius);
+      for (let j = 0; j < cands.length; j++) {
+        const e = cands[j];
+        const dx = bh.x - e.x, dy = bh.y - e.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10 && dist <= bh.radius) {
+          const pullMult = e.boss ? 0.2 : e.miniboss ? 0.45 : 1.0;
+          const pull = (135 * pullMult * (bh.evolved ? 1.25 : 1.0)) * dt;
+          e.x += (dx / dist) * pull;
+          e.y += (dy / dist) * pull;
+        }
+      }
+      bh.tickAccum += dt;
+      if (bh.tickAccum >= 0.28) {
+        bh.tickAccum -= 0.28;
+        for (let j = 0; j < cands.length; j++) {
+          const e = cands[j];
+          if (Math.hypot(e.x - bh.x, e.y - bh.y) <= bh.radius * 0.85) {
+            damageEnemy(e, bh.damage, bh.weaponId, false);
+          }
+        }
+      }
+      if (bh.life <= 0) {
+        const impR = bh.radius * 0.92;
+        const impCands = spatial.queryRect(bh.x, bh.y, impR);
+        for (let j = 0; j < impCands.length; j++) {
+          const e = impCands[j];
+          if (Math.hypot(e.x - bh.x, e.y - bh.y) <= impR) {
+            const hitDmg = bh.weapon ? rollWeaponCrit(bh.weapon, bh.damage * 2.6) : bh.damage * 2.6;
+            damageEnemy(e, hitDmg, bh.weaponId, lastRollWasCrit);
+          }
+        }
+        emitExt({ type: "blackhole_implode", x: bh.x, y: bh.y, radius: impR, evolved: bh.evolved });
+        swapRemove(ext.blackholes, i);
+      }
+    }
+
+    // 7l. Phantom Katana: delayed crimson sheathe-snap burst
+    for (let i = ext.katanaSlashes.length - 1; i >= 0; i--) {
+      const ks = ext.katanaSlashes[i];
+      let tgt = null;
+      for (let k = 0; k < sim.enemies.length; k++) {
+        if (sim.enemies[k].uid === ks.targetUid && sim.enemies[k].hp > 0) {
+          tgt = sim.enemies[k];
+          ks.x = tgt.x;
+          ks.y = tgt.y;
+          break;
+        }
+      }
+      ks.timer -= dt;
+      if (ks.timer <= 0) {
+        if (tgt) {
+          const hitDmg = ks.weapon ? rollWeaponCrit(ks.weapon, ks.damage) : ks.damage;
+          damageEnemy(tgt, hitDmg, ks.weaponId, lastRollWasCrit);
+          if (ks.evolved) {
+            const near = spatial.queryRect(ks.x, ks.y, 64);
+            for (let m = 0; m < near.length; m++) {
+              if (near[m] !== tgt && Math.hypot(near[m].x - ks.x, near[m].y - ks.y) <= 64) {
+                damageEnemy(near[m], ks.damage * 0.55, ks.weaponId, false, true, false);
+              }
+            }
+          }
+        }
+        emitExt({ type: "katana_snap", x: ks.x, y: ks.y, angle: ks.angle, evolved: ks.evolved });
+        swapRemove(ext.katanaSlashes, i);
+      }
+    }
+
+    // 7m. Cinder Stride (Flamewalker): blazing hellfire wake + Lv.5 fire geysers
+    for (let i = ext.flameTrails.length - 1; i >= 0; i--) {
+      const ft = ext.flameTrails[i];
+      ft.life -= dt;
+      if (ft.life <= 0) { swapRemove(ext.flameTrails, i); continue; }
+      ft.tickAccum += dt;
+      if (ft.tickAccum >= 0.35) {
+        ft.tickAccum -= 0.35;
+        const cands = spatial.queryRect(ft.x, ft.y, ft.radius);
+        for (let j = 0; j < cands.length; j++) {
+          const e = cands[j];
+          if (Math.hypot(e.x - ft.x, e.y - ft.y) <= ft.radius + e.size) {
+            damageEnemy(e, ft.damage, ft.weaponId, false);
+          }
+        }
+      }
+      if (ft.evolved) {
+        ft.geyserTimer -= dt;
+        if (ft.geyserTimer <= 0) {
+          ft.geyserTimer = 0.85;
+          const gR = ft.radius * 1.45;
+          const cands = spatial.queryRect(ft.x, ft.y, gR);
+          for (let j = 0; j < cands.length; j++) {
+            if (Math.hypot(cands[j].x - ft.x, cands[j].y - ft.y) <= gR) {
+              damageEnemy(cands[j], ft.damage * 1.4, ft.weaponId, false);
+            }
+          }
+          emitExt({ type: "flame_geyser", x: ft.x, y: ft.y, radius: gR });
+        }
+      }
+    }
+
+    // 7n. Sovereign Aegis: smooth shield orbit rotation & initial charge sync
+    const aegisWep = player.weapons.find((w) => w.id === "aegis");
+    if (aegisWep) {
+      const evo = isWeaponEvolved(aegisWep);
+      ext.aegisMax = evo ? 3 : Math.min(3, 1 + Math.floor(aegisWep.level / 2));
+      ext.aegisAngle += dt * (evo ? 2.6 : 1.9);
+      if (ext.aegisCharges > ext.aegisMax) ext.aegisCharges = ext.aegisMax;
+    } else {
+      ext.aegisMax = 0;
+      ext.aegisCharges = 0;
+    }
+
+    // 7o. Whispering Blades (Daggers): hover lock -> instant ambush snap-dart (+20% crit & Lv.5 kill re-chain!)
+    for (let i = ext.daggers.length - 1; i >= 0; i--) {
+      const dg = ext.daggers[i];
+      dg.hoverTimer -= dt;
+      dg.x = player.x + Math.cos(dg.hoverOffsetAngle + sim.gameTime * 1.4) * 34;
+      dg.y = player.y + Math.sin(dg.hoverOffsetAngle + sim.gameTime * 1.4) * 34;
+      let tgt = null;
+      if (dg.targetUid !== null) {
+        for (let k = 0; k < sim.enemies.length; k++) {
+          if (sim.enemies[k].uid === dg.targetUid && sim.enemies[k].hp > 0) { tgt = sim.enemies[k]; break; }
+        }
+      }
+      if (!tgt) {
+        tgt = spatial.findNearest(player.x, player.y, 460);
+        dg.targetUid = tgt ? tgt.uid : null;
+      }
+      if (tgt) dg.angle = Math.atan2(tgt.y - dg.y, tgt.x - dg.x);
+
+      if (dg.hoverTimer <= 0) {
+        if (tgt) {
+          const sx = dg.x, sy = dg.y;
+          const ex = tgt.x, ey = tgt.y;
+          const critChance = getCritChance() + 0.2 + (dg.evolved ? 0.15 : 0);
+          const isCrit = extRng() < critChance;
+          const hitDmg = dg.damage * (isCrit ? 2 * (1 + 0.35 * relicCount("shatterglass_lens")) : 1);
+          damageEnemy(tgt, hitDmg, dg.weaponId, isCrit);
+          emitExt({ type: "dagger_dart", sx, sy, ex, ey, evolved: dg.evolved, isCrit });
+          // Lv.5 Thousand Cuts: on kill, re-teleport straight to a second nearby victim!
+          if (dg.evolved && dg.chainsLeft > 0 && tgt.hp <= 0) {
+            const nextTgt = spatial.findNearest(ex, ey, 340);
+            if (nextTgt && nextTgt !== tgt) {
+              const c2 = extRng() < critChance;
+              damageEnemy(nextTgt, dg.damage * (c2 ? 2 : 1), dg.weaponId, c2);
+              emitExt({ type: "dagger_dart", sx: ex, sy: ey, ex: nextTgt.x, ey: nextTgt.y, evolved: true, isCrit: c2 });
+            }
+          }
+        }
+        swapRemove(ext.daggers, i);
+      }
+    }
+
+    // 7p. Diablo Starfall: countdown mark -> cataclysmic orbital strike (+ Lv.5 3 burning aftershocks)
+    for (let i = ext.starfalls.length - 1; i >= 0; i--) {
+      const sf = ext.starfalls[i];
+      if (!sf.landed) {
+        sf.timer -= dt;
+        if (sf.timer <= 0) {
+          sf.landed = true;
+          const cands = spatial.queryRect(sf.x, sf.y, sf.radius);
+          for (let j = 0; j < cands.length; j++) {
+            const e = cands[j];
+            if (Math.hypot(e.x - sf.x, e.y - sf.y) <= sf.radius + e.size) {
+              const hitDmg = sf.weapon ? rollWeaponCrit(sf.weapon, sf.damage) : sf.damage;
+              damageEnemy(e, hitDmg, sf.weaponId, lastRollWasCrit);
+              if (!e.boss) e.stunTimer = Math.max(e.stunTimer || 0, 0.7);
+            }
+          }
+          emitExt({ type: "starfall_impact", x: sf.x, y: sf.y, radius: sf.radius, evolved: sf.evolved });
+          if (sf.aftershocksLeft <= 0) {
+            swapRemove(ext.starfalls, i);
+          } else {
+            sf.aftershockTimer = 0.55;
+          }
+        }
+      } else {
+        sf.aftershockTimer -= dt;
+        if (sf.aftershockTimer <= 0) {
+          sf.aftershocksLeft--;
+          sf.aftershockTimer = 0.55;
+          const r = sf.radius * 0.88;
+          const cands = spatial.queryRect(sf.x, sf.y, r);
+          for (let j = 0; j < cands.length; j++) {
+            if (Math.hypot(cands[j].x - sf.x, cands[j].y - sf.y) <= r) {
+              damageEnemy(cands[j], sf.damage * 0.42, sf.weaponId, false);
+            }
+          }
+          emitExt({ type: "starfall_aftershock", x: sf.x, y: sf.y, radius: r });
+          if (sf.aftershocksLeft <= 0) swapRemove(ext.starfalls, i);
+        }
+      }
+    }
+
+    // 7q. Clockwork Turrets: autonomous repeating turrets inheriting player Attack Speed & Crit Chance
+    for (let i = ext.turrets.length - 1; i >= 0; i--) {
+      const tu = ext.turrets[i];
+      tu.life -= dt;
+      if (tu.life <= 0) { swapRemove(ext.turrets, i); continue; }
+      tu.fireAccum += dt;
+      const fireCd = Math.max(0.16, (tu.evolved ? 0.30 : 0.48) * getCooldownMult());
+      if (tu.fireAccum >= fireCd) {
+        const tgt = spatial.findNearest(tu.x, tu.y, tu.range);
+        if (tgt) {
+          tu.fireAccum = 0;
+          tu.angle = Math.atan2(tgt.y - tu.y, tgt.x - tu.x);
+          const barrels = tu.evolved ? 2 : 1;
+          const spd = 640 * getProjSpeedMult();
+          for (let b = 0; b < barrels; b++) {
+            const perp = (b === 0 ? -1 : 1) * (barrels === 2 ? 6 : 0);
+            const bx = tu.x - Math.sin(tu.angle) * perp;
+            const by = tu.y + Math.cos(tu.angle) * perp;
+            pushExtProj(sim.projectiles, {
+              uid: nextUid++, x: bx, y: by, startX: bx, startY: by,
+              angle: tu.angle, def: tu.weapon?.def || ALL_WEAPON_BY_ID.turret,
+              damage: tu.damage, level: tu.evolved ? 5 : (tu.weapon?.level || 1),
+              size: tu.evolved ? 8 : 6, speed: spd, piercing: tu.evolved, homing: false, arc: false, boomerang: false,
+              explode: false, explodeRadius: 0, vx: Math.cos(tu.angle) * spd, vy: Math.sin(tu.angle) * spd,
+              life: 1.4, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: tu.range * 1.2,
+              id: "turret", isDuplicate: true,
+            }, MAX_EXT_PLAYER_PROJ);
+          }
+          emitExt({ type: "turret_fire", x: tu.x, y: tu.y, angle: tu.angle, evolved: tu.evolved });
+        } else {
+          tu.fireAccum = fireCd;
+        }
+      }
+    }
+
+    // 7r. Tempest Orb (Nanobomb): slow drifting storm sphere zapping nearby foes -> thunder detonation
+    for (let i = ext.nanobombs.length - 1; i >= 0; i--) {
+      const nb = ext.nanobombs[i];
+      nb.life -= dt;
+      nb.x += nb.vx * dt;
+      nb.y += nb.vy * dt;
+      const hitWall = ext.walls.length && circleHitsWall(nb.x, nb.y, 16, ext.walls);
+      const outBounds = nb.x < 30 || nb.x > SIM_CONFIG.ARENA_WIDTH - 30 || nb.y < 30 || nb.y > SIM_CONFIG.ARENA_HEIGHT - 30;
+      nb.zapAccum += dt;
+      if (nb.zapAccum >= 0.28) {
+        nb.zapAccum -= 0.28;
+        const cands = spatial.queryRect(nb.x, nb.y, nb.radius).slice();
+        cands.sort((a, b) => Math.hypot(a.x - nb.x, a.y - nb.y) - Math.hypot(b.x - nb.x, b.y - nb.y));
+        const arcs = [];
+        for (let k = 0; k < Math.min(nb.maxTargets, cands.length); k++) {
+          const e = cands[k];
+          if (Math.hypot(e.x - nb.x, e.y - nb.y) <= nb.radius) {
+            damageEnemy(e, nb.damage * 0.55, nb.weaponId, false);
+            arcs.push({ x: e.x, y: e.y });
+          }
+        }
+        if (arcs.length > 0) {
+          emitExt({ type: "nanobomb_zap", x: nb.x, y: nb.y, targets: arcs, evolved: nb.evolved });
+        }
+      }
+      if (nb.life <= 0 || hitWall || outBounds) {
+        const detR = nb.radius * 0.95;
+        const cands = spatial.queryRect(nb.x, nb.y, detR);
+        for (let j = 0; j < cands.length; j++) {
+          if (Math.hypot(cands[j].x - nb.x, cands[j].y - nb.y) <= detR) {
+            const hitDmg = nb.weapon ? rollWeaponCrit(nb.weapon, nb.damage * 2.2) : nb.damage * 2.2;
+            damageEnemy(cands[j], hitDmg, nb.weaponId, lastRollWasCrit);
+          }
+        }
+        emitExt({ type: "nanobomb_detonate", x: nb.x, y: nb.y, radius: detR, evolved: nb.evolved });
+        swapRemove(ext.nanobombs, i);
       }
     }
 
@@ -4684,6 +5731,25 @@ export function createSim({
             emitExt({ type: "plague_shatter", x: e.x, y: e.y, radius: 56, evolved: Boolean(e.blightEvolved) });
           }
 
+          // Rimequake Boots (Frostwalker): slain chilled enemy shatters into 4 piercing ice splinters!
+          if (e.chilledByFrost && e.slowTimer > 0) {
+            const splDmg = (e.frostEvolved ? 26 : 18) * getDamageMult();
+            const baseA = extRng() * Math.PI * 2;
+            for (let s = 0; s < 4; s++) {
+              const sa = baseA + (s / 4) * Math.PI * 2;
+              const spd = 480;
+              pushExtProj(sim.projectiles, {
+                uid: nextUid++, x: e.x, y: e.y, startX: e.x, startY: e.y,
+                angle: sa, def: ALL_WEAPON_BY_ID.frostwalker, damage: splDmg, level: e.frostEvolved ? 5 : 1,
+                size: 8, speed: spd, piercing: true, homing: false, arc: false, boomerang: false,
+                explode: false, explodeRadius: 0, vx: Math.cos(sa) * spd, vy: Math.sin(sa) * spd,
+                life: 0.75, hitEnemies: new Set([e]), shouldRemove: false, travelDist: 0, maxDist: 280,
+                id: "frost_splinter", isDuplicate: true,
+              }, MAX_EXT_PLAYER_PROJ);
+            }
+            emitExt({ type: "frost_shatter", x: e.x, y: e.y, evolved: Boolean(e.frostEvolved) });
+          }
+
           // Wisp Lantern (Will-o'-the-Wisp): slain foes erupt in spectral flame blast (chainDepth < 3)
           const wispLanCnt = relicCount("wisp_lantern");
           const deathDepth = e.deathChainDepth || 0;
@@ -4830,24 +5896,38 @@ export function createSim({
           p.vy = crSin(p.angle) * p.speed;
         }
       }
+      if (ext && p.accel && p.maxSpeed && p.speed < p.maxSpeed) {
+        p.speed = Math.min(p.maxSpeed, p.speed + p.accel * dt);
+        p.vx = Math.cos(p.angle) * p.speed;
+        p.vy = Math.sin(p.angle) * p.speed;
+      }
       if (p.arc) p.vy += 420 * dt;
       if (p.boomerang) {
         const d = Math.hypot(p.x - p.startX, p.y - p.startY);
         if (d > p.maxDist * 0.5) {
+          if (ext && p.returnClearsHits && !p.hasTurned) {
+            p.hasTurned = true;
+            p.hitEnemies.clear();
+            p.speed *= 1.25;
+          }
           const ra = crAtan2(player.y - p.y, player.x - p.x);
           p.vx = crCos(ra) * p.speed;
           p.vy = crSin(ra) * p.speed;
+        } else if (ext && p.curveSpin) {
+          p.angle += p.curveSpin * dt;
+          p.vx = Math.cos(p.angle) * p.speed;
+          p.vy = Math.sin(p.angle) * p.speed;
         }
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.travelDist += Math.hypot(p.vx, p.vy) * dt;
       p.life -= dt;
-      // Extended wall interactions: Crossbow & Sawblade ricochet off walls; physical bolts impact walls
-      if (ext && ext.walls.length && !p.boomerang && p.id !== "soul_spark" && p.id !== "mirror_lance" && p.id !== "atg_missile" && p.id !== "tome" && p.id !== "bone_needle") {
+      // Extended wall interactions: Crossbow, Sawblade & Dice ricochet off walls; aerial/ethereal pass over
+      if (ext && ext.walls.length && !p.boomerang && p.id !== "soul_spark" && p.id !== "mirror_lance" && p.id !== "atg_missile" && p.id !== "tome" && p.id !== "bone_needle" && p.id !== "glaive" && p.id !== "epidemic" && p.id !== "aegis_bolt" && p.id !== "frost_splinter" && p.id !== "rocket_bomblet") {
         const wHit = circleHitsWall(p.x, p.y, p.size * 0.65, ext.walls);
         if (wHit) {
-          if ((p.id === "crossbow" || p.id === "sawblade") && p.bouncesLeft > 0) {
+          if ((p.id === "crossbow" || p.id === "sawblade" || p.id === "dice") && p.bouncesLeft > 0) {
             p.bouncesLeft--;
             const dot = p.vx * wHit.nx + p.vy * wHit.ny;
             p.vx -= 2 * dot * wHit.nx;
@@ -4928,19 +6008,139 @@ export function createSim({
         const hitR = enemy.size + p.size;
         if (ext ? (hdx * hdx + hdy * hdy < hitR * hitR) : (Math.hypot(hdx, hdy) < hitR)) {
           let dmg = p.damage;
-          const chance = getCritChance() + (p.def?.evolveBonusCrit && p.level >= 5 ? p.def.evolveBonusCrit : 0);
+          let chance = getCritChance() + (p.def?.evolveBonusCrit && p.level >= 5 ? p.def.evolveBonusCrit : 0);
+          if (ext && p.id === "dice") chance += (ext.diceCritBonus || 0);
           let isCrit = false;
-          if (chance > 0 && rng() < chance) {
+
+          // Cursed Dice (Megabonk): damage scales 0.6x..2.2x by die face; rolling 6 super-crits + permanent +1% crit!
+          if (ext && p.id === "dice") {
+            const face = p.diceFace || (1 + Math.floor(extRng() * 6));
+            const faceMult = [0.6, 0.85, 1.05, 1.35, 1.7, 2.2][face - 1] || 1.0;
+            dmg *= faceMult;
+            if (face === 6) {
+              isCrit = true;
+              dmg *= 1.85;
+              ext.diceCritBonus = Math.min(0.25, (ext.diceCritBonus || 0) + 0.01);
+              const splashR = (p.diceDoubleSix ? 150 : 72) * getAreaMult();
+              const sc = spatial.queryRect(enemy.x, enemy.y, splashR);
+              for (let k = 0; k < sc.length; k++) {
+                if (sc[k] !== enemy && Math.hypot(sc[k].x - enemy.x, sc[k].y - enemy.y) <= splashR) {
+                  damageEnemy(sc[k], dmg * (p.diceDoubleSix ? 0.85 : 0.45), "dice", true, true, false);
+                }
+              }
+            } else if (chance > 0 && extRng() < chance) {
+              dmg *= 2;
+              isCrit = true;
+            }
+            emitExt({ type: "dice_roll", x: enemy.x, y: enemy.y, face, superCrit: face === 6, jackpot: Boolean(p.diceDoubleSix) });
+          } else if (chance > 0 && rng() < chance) {
             dmg *= 2 * (p.critBonusMult || 1);
             isCrit = true;
           }
+
           if (ext && p.id === "sawblade") {
             enemy.vulnTimer = Math.max(enemy.vulnTimer || 0, 3.0);
             enemy.vulnPct = Math.max(enemy.vulnPct || 0, p.level >= 5 ? 0.25 : 0.15);
           }
+          if (ext && p.id === "epidemic") {
+            enemy.vulnTimer = Math.max(enemy.vulnTimer || 0, 4.0);
+            enemy.vulnPct = Math.max(enemy.vulnPct || 0, 0.12);
+            enemy.blightTimer = Math.max(enemy.blightTimer || 0, 4.0);
+            enemy.blightDmg = Math.max(enemy.blightDmg || 0, p.damage * 0.48);
+            if (p.level >= 5) enemy.blightEvolved = true;
+          }
           damageEnemy(enemy, dmg, p.id, isCrit, false, false, p.chainDepth || 0);
           if (ext) emitExt({ type: "proj_hit", weaponId: p.id, x: p.x, y: p.y, angle: p.angle, evolved: p.level >= 5 });
           p.hitEnemies.add(enemy);
+
+          // Hunting Glaive: snap rapidly to next enemy with +14% compounding DMG per bounce!
+          if (ext && p.id === "glaive") {
+            if (p.glaiveBouncesLeft > 0) {
+              p.glaiveBouncesLeft--;
+              p.glaiveBounceCount = (p.glaiveBounceCount || 0) + 1;
+              p.damage *= 1.14;
+              const bounceR = p.level >= 5 ? 360 : 280;
+              const near = spatial.queryRect(enemy.x, enemy.y, bounceR);
+              let nextTgt = null;
+              let bestScore = -1e9;
+              for (let k = 0; k < near.length; k++) {
+                const o = near[k];
+                if (o.uid === enemy.uid || o.hp <= 0) continue;
+                const d = Math.hypot(o.x - enemy.x, o.y - enemy.y);
+                if (d > bounceR) continue;
+                const sc = (p.level >= 5 && (o.boss || o.miniboss) ? 400 : 0) + (!p.hitEnemies.has(o) ? 200 : 0) - d;
+                if (sc > bestScore) { bestScore = sc; nextTgt = o; }
+              }
+              if (nextTgt) {
+                p.hitEnemies.delete(nextTgt);
+                p.angle = Math.atan2(nextTgt.y - enemy.y, nextTgt.x - enemy.x);
+                p.vx = Math.cos(p.angle) * p.speed;
+                p.vy = Math.sin(p.angle) * p.speed;
+                p.x = enemy.x;
+                p.y = enemy.y;
+                p.travelDist = 0;
+                emitExt({ type: "glaive_bounce", x1: enemy.x, y1: enemy.y, x2: nextTgt.x, y2: nextTgt.y, evolved: p.level >= 5 });
+                break;
+              } else {
+                p.shouldRemove = true;
+                break;
+              }
+            } else {
+              p.shouldRemove = true;
+              break;
+            }
+          }
+
+          // Blight Contagion (Epidemic): exponential snap-leap across enemy pack!
+          if (ext && p.id === "epidemic") {
+            if (p.epidemicJumpsLeft > 0) {
+              p.epidemicJumpsLeft--;
+              const jumpR = 260;
+              const near = spatial.queryRect(enemy.x, enemy.y, jumpR);
+              let nextTgt = null;
+              let bestD = Infinity;
+              for (let k = 0; k < near.length; k++) {
+                const o = near[k];
+                if (o.hp <= 0 || p.hitEnemies.has(o)) continue;
+                const d = Math.hypot(o.x - enemy.x, o.y - enemy.y);
+                if (d < bestD && d <= jumpR) { bestD = d; nextTgt = o; }
+              }
+              if (nextTgt) {
+                p.angle = Math.atan2(nextTgt.y - enemy.y, nextTgt.x - enemy.x);
+                p.vx = Math.cos(p.angle) * p.speed;
+                p.vy = Math.sin(p.angle) * p.speed;
+                p.x = enemy.x;
+                p.y = enemy.y;
+                p.travelDist = 0;
+                emitExt({ type: "epidemic_jump", x1: enemy.x, y1: enemy.y, x2: nextTgt.x, y2: nextTgt.y, evolved: p.level >= 5 });
+                break;
+              } else {
+                p.shouldRemove = true;
+                break;
+              }
+            } else {
+              p.shouldRemove = true;
+              break;
+            }
+          }
+
+          // Cursed Dice: bounce once onto a nearby second enemy!
+          if (ext && p.id === "dice" && p.bouncesLeft > 0) {
+            p.bouncesLeft--;
+            const near = spatial.queryRect(enemy.x, enemy.y, 220);
+            let nextTgt = null;
+            for (let k = 0; k < near.length; k++) {
+              if (near[k] !== enemy && near[k].hp > 0) { nextTgt = near[k]; break; }
+            }
+            if (nextTgt) {
+              p.angle = Math.atan2(nextTgt.y - enemy.y, nextTgt.x - enemy.x);
+              p.vx = Math.cos(p.angle) * p.speed;
+              p.vy = Math.sin(p.angle) * p.speed;
+              p.diceFace = p.level >= 5 ? [4, 4, 5, 5, 6, 6][Math.floor(extRng() * 6)] : (1 + Math.floor(extRng() * 6));
+              break;
+            }
+          }
+
           if (!p.piercing) {
             onProjectileEnd(p);
             p.shouldRemove = true;
@@ -5001,7 +6201,7 @@ export function createSim({
           if (ext && ext.dashTimer > 0) {
             triggerPerfectDodge(ep.x - ep.vx * 0.25, ep.y - ep.vy * 0.25);
           } else {
-            if (!player.invincible) damagePlayer(ep.damage);
+            if (!player.invincible) damagePlayer(ep.damage, ep);
             ep.shouldRemove = true;
           }
         }
