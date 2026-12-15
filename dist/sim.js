@@ -13,6 +13,8 @@ import {
 import {
   BOSS_MYTHIC_BY_BOSS,
   EXT_CHARM_DEFS,
+  EXT_ENEMY_DEFS,
+  EXT_MAX_WEAPON_LV,
   EXT_WAVE_DEFS,
   EXT_WEAPON_DEFS,
   MINIBOSS_DEFS,
@@ -30,6 +32,8 @@ import {
   softLinear,
   sqrtScale,
 } from "./content.js";
+
+export { EXT_MAX_WEAPON_LV };
 
 export const RELIC_SALVAGE_BY_RARITY = Object.freeze({
   common: 15,
@@ -689,6 +693,14 @@ export function createSim({
   descentLevel = 0,
   starterDraft = false,
 } = {}) {
+  const maxWeaponLv = extended ? EXT_MAX_WEAPON_LV : SIM_CONFIG.WEAPON_MAX_LEVEL;
+  const evolveLvOf = (def) => (def?.evolveLevel ? (extended ? EXT_MAX_WEAPON_LV : def.evolveLevel) : 0);
+  function isWeaponEvolved(w) {
+    const def = w?.def || ALL_WEAPON_BY_ID[w?.id];
+    const elv = evolveLvOf(def);
+    return Boolean(elv) && w.level >= elv;
+  }
+
   const stageDef = STAGE_DEFS[stage] || STAGE_DEFS.forest;
   const diffDef = DIFFICULTY_DEFS[difficulty] || DIFFICULTY_DEFS.normal;
 
@@ -744,7 +756,7 @@ export function createSim({
     hp: 100,
     level: 1,
     exp: 0,
-    expToNext: 50,
+    expToNext: extended ? 55 : 50,
     weapons: [makeWeapon(WEAPON_BY_ID.whip)],
     passives: Object.create(null),
     invincible: false,
@@ -790,12 +802,20 @@ export function createSim({
       alcoves: layout.alcoves,
       nearWall: false,
       dashCooldown: 0,
-      dashMaxCooldown: 3.0,
+      dashMaxCooldown: 2.6,
       dashTimer: 0,
-      dashDuration: 0.18,
+      dashDuration: 0.22,
       dashDirX: 1,
       dashDirY: 0,
       dashSpeed: 700,
+      sustainHealIcd: 0,
+      playerVelX: 0,
+      playerVelY: 0,
+      wardenLinks: [],
+      lobberFlasks: [],
+      enemyPools: [],
+      bossDreadRing: null,
+      eclipseDarkness: 0,
       perfectDodgeTriggered: false,
       perfectDodges: carryOver ? (carryOver.perfectDodges || 0) : 0,
       // DMC Gothic Style Rank System (replaces old kill-streak system)
@@ -825,7 +845,7 @@ export function createSim({
       relicSet: new Set(),
       maxRelics: Infinity,
       // Continuous Night Escalation
-      nightTier: getNightEscalation(carryOver ? (carryOver.totalRunTime || 0) : 0),
+      nightTier: getNightEscalation(carryOver ? (carryOver.totalRunTime || 0) : 0, diffDef.id === "nightmare"),
       // Relic & Charm internal cooldowns / states
       bucklerTimer: 0,
       vampireKills: 0,
@@ -1533,7 +1553,7 @@ export function createSim({
   function getDashMaxCooldown() {
     if (!ext) return 3.0;
     const qsCnt = relicCount("quicksilver_spur");
-    const base = 3.0 * (1 - hyperbolic(qsCnt, 0.25));
+    const base = 2.6 * (1 - hyperbolic(qsCnt, 0.25));
     const riftCnt = player.passives.rift_treads?.count || 0;
     return Math.max(0.75, base * Math.pow(0.9, riftCnt));
   }
@@ -1549,6 +1569,11 @@ export function createSim({
   }
 
   function healPlayer(amount, source = null) {
+    if (ext && (source === "vampire_fang" || source === "drain")) {
+      if (ext.sustainHealIcd > 0) return;
+      amount = Math.min(amount, player.maxHp * 0.06);
+      ext.sustainHealIcd = 0.6;
+    }
     const prev = player.hp;
     player.hp = Math.min(player.hp + amount, player.maxHp);
     if (ext && player.hp - prev >= 0.9 && source && source !== "regen") {
@@ -1562,8 +1587,10 @@ export function createSim({
     while (player.exp >= player.expToNext) {
       player.exp -= player.expToNext;
       player.level++;
-      player.expToNext = Math.floor(player.expToNext * 1.2);
-      player.hp = Math.min(player.hp + 20, player.maxHp);
+      player.expToNext = ext
+        ? Math.floor(player.expToNext * (player.level < 14 ? 1.14 : 1.115))
+        : Math.floor(player.expToNext * 1.2);
+      player.hp = Math.min(player.hp + (ext ? 14 : 20), player.maxHp);
       ups++;
     }
     if (ups > 0) sim.pendingLevelUps += ups;
@@ -1589,7 +1616,7 @@ export function createSim({
         if (dist <= shockR) {
           const hitDmg = aegisW ? rollWeaponCrit(aegisW, shockDmg) : shockDmg;
           damageEnemy(e, hitDmg, "aegis", lastRollWasCrit);
-          const kb = (e.boss ? 18 : e.miniboss ? 36 : 95) * (evolved ? 1.35 : 1.0);
+          const kb = (e.boss ? 18 : e.miniboss ? 36 : 95) * (evolved ? 1.35 : 1.0) * (e.wardedBy ? 0.35 : 1);
           const nx = dist > 1 ? dx / dist : 1;
           const ny = dist > 1 ? dy / dist : 0;
           e.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + nx * kb));
@@ -1684,6 +1711,7 @@ export function createSim({
     const fireTimer = type.fireCooldown ? type.fireCooldown * (0.5 + rng() * 0.5) : 0;
     const dashTimer = type.dashInterval ? type.dashInterval * (0.3 + rng() * 0.7) : 0;
     const cloneTimer = type.cloneCooldown ? type.cloneCooldown * (0.6 + rng() * 0.8) : 0;
+    const extSpdMult = ext ? (diffDef.id === "nightmare" ? 1.18 : 1.1) : 1;
     return {
       uid: nextUid++,
       x,
@@ -1692,7 +1720,7 @@ export function createSim({
       size: type.size,
       maxHp,
       hp: maxHp,
-      speed: type.speed,
+      speed: type.speed * extSpdMult,
       damage: type.damage * dmgMult,
       expValue: type.exp,
       id: type.id,
@@ -1700,13 +1728,17 @@ export function createSim({
       miniboss: Boolean(type.miniboss),
       flashTimer: 0,
       ability: type.ability,
-      abilityTimer: type.miniboss ? 2.4 : 3,
+      abilityTimer: extended ? (type.miniboss ? 2.1 : 2.3) : 3,
       telegraphTimer: 0,
       telegraphAngle: 0,
       telegraphKind: null,
       spiralPhase: 0,
       archetype: type.archetype || "chaser",
       ranged: Boolean(type.ranged),
+      sniper: Boolean(type.sniper),
+      warden: Boolean(type.warden),
+      lobber: Boolean(type.lobber),
+      rusher: Boolean(type.rusher),
       splitter: Boolean(type.splitter),
       dasher: Boolean(type.dasher),
       shielded: Boolean(type.shielded),
@@ -1716,6 +1748,12 @@ export function createSim({
       dashTimer,
       dashActive: 0,
       dashAngle: 0,
+      lungeWindup: 0,
+      sniperLockTimer: 0,
+      sniperAngle: 0,
+      sniperFrozen: false,
+      rushing: false,
+      wardedBy: 0,
       shieldHp: type.shieldHp ? type.shieldHp * hpMult : 0,
       fuseTimer: 0,
       fuseArmed: false,
@@ -1742,6 +1780,14 @@ export function createSim({
       bossAttackIdx: 0,
       bossSubTimer: 0,
       bossChainLeft: 0,
+      bossDpsAccum: 0,
+      bossOverlapTimer: 2.4,
+      staggerTimer: 0,
+      boneWardTimer: 0,
+      miniChainLeft: 0,
+      miniBurstLeft: 0,
+      miniBurstTimer: 0,
+      slamPending: false,
       isBossEcho: false,
       isClone: false,
     };
@@ -1794,6 +1840,25 @@ export function createSim({
         if (effectiveCrit) dmg *= (1 + softLinear(metCnt, 0.175));
         else dmg *= (1 + softLinear(metCnt, 0.12));
       }
+      // Hex Warden Aegis Tether: 38% damage reduction while linked to a live Hex Warden!
+      if (enemy.wardedBy && !enemy.boss && !enemy.miniboss) {
+        dmg *= 0.62;
+      }
+      // Staggered Boss vulnerability bonus (+35% damage taken when Bone Ward shattered!)
+      if (enemy.staggerTimer > 0) {
+        dmg *= 1.35;
+      }
+      // Anti-Melt Adaptive Boss Armor: 4.5% single-hit cap + rolling 1.0s DPS dampening above 11% Max HP/s
+      if (enemy.boss && !enemy.isBossEcho && enemy.maxHp > 0) {
+        const hitCap = enemy.maxHp * 0.045;
+        if (dmg > hitCap) dmg = hitCap;
+        const dpsCap = enemy.maxHp * 0.11;
+        if (enemy.bossDpsAccum > dpsCap) {
+          const over = enemy.bossDpsAccum / dpsCap - 1;
+          dmg *= Math.max(0.22, 1 / (1 + over * 1.8));
+        }
+        enemy.bossDpsAccum += dmg;
+      }
     }
     isCrit = effectiveCrit;
     let totalApplied = 0;
@@ -1807,6 +1872,14 @@ export function createSim({
       if (enemy.shieldHp <= 0) {
         enemy.shieldHp = 0;
         enemy.shielded = false;
+        // Shattering Necromancer's Breakable Bone Ward within 5s staggers him for 1.8s (+35% DMG taken)!
+        if (ext && enemy.boss && enemy.id === "necromancer" && enemy.boneWardTimer > 0) {
+          enemy.boneWardTimer = 0;
+          enemy.staggerTimer = 1.8;
+          enemy.telegraphTimer = 0;
+          enemy.telegraphKind = null;
+          emitExt({ type: "boss_stagger", x: enemy.x, y: enemy.y, name: enemy.type.name });
+        }
       }
     }
     const hpBefore = Math.max(0, enemy.hp);
@@ -2017,39 +2090,56 @@ export function createSim({
 
   function updateMiniBoss(e, dt, dx, dy, d, tx, ty, slowMult) {
     const ab = e.ability;
+    const dmgBase = 17 * (sim.enemyDmgMult || 1);
+
+    // Chained multi-burst (Blood Inquisitor triple censer sweep)
+    if (e.miniBurstLeft > 0) {
+      e.miniBurstTimer -= dt;
+      if (e.miniBurstTimer <= 0) {
+        e.miniBurstLeft--;
+        e.miniBurstTimer = 0.36;
+        e.spiralPhase = (e.spiralPhase || 0) + 0.42;
+        for (let k = 0; k < 10; k++) {
+          const a = e.spiralPhase + (k / 10) * Math.PI * 2;
+          sim.enemyProjectiles.push({
+            uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235,
+            damage: dmgBase, life: 3.4, size: 7, shouldRemove: false,
+          });
+        }
+      }
+    }
+
     // Active telegraphed windup -> execute!
     if (e.telegraphTimer > 0) {
       e.telegraphTimer -= dt;
       if (e.telegraphTimer <= 0) {
-        const dmgBase = 16 * (sim.enemyDmgMult || 1);
         if (ab === "briar_lunge") {
           e.dashAngle = e.telegraphAngle;
-          e.dashActive = 0.55;
-          // 6-way radial thorn bolts (blockable by walls!)
-          for (let k = 0; k < 6; k++) {
-            const a = e.telegraphAngle + (k / 6) * Math.PI * 2;
+          e.dashActive = 0.52;
+          e.slamPending = true;
+          // 8-way radial thorn bolts (blockable by walls!) + thorny root-wave slam at takeoff
+          for (let k = 0; k < 8; k++) {
+            const a = e.telegraphAngle + (k / 8) * Math.PI * 2;
             sim.enemyProjectiles.push({
-              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235,
+              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 250, vy: Math.sin(a) * 250,
               damage: dmgBase, life: 3.2, size: 7, shouldRemove: false,
             });
           }
+          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: 135, color: "#5EEAD4" });
         } else if (ab === "bone_slam") {
-          // Ground-slam shockwave ring + regenerate bone shield
-          const r = 165;
-          if (Math.hypot(player.x - e.x, player.y - e.y) < r && !player.invincible) {
-            damagePlayer(dmgBase * 1.35);
-          }
-          e.shielded = true;
-          e.shieldHp = Math.min(e.maxHp * 0.3, (e.shieldHp || 0) + 95);
-          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: r, color: "#F2EAD8" });
+          // Cleaver leap toward player -> shockwave slam on landing!
+          e.dashAngle = e.telegraphAngle;
+          e.dashActive = 0.34;
+          e.slamPending = true;
         } else if (ab === "rime_dash") {
           e.dashAngle = e.telegraphAngle;
-          e.dashActive = 0.48;
-          // Twin sweeping frost-shard spreads
+          e.dashActive = 0.42;
+          // Triple frost-pounce chain!
+          if (e.miniChainLeft <= 0) e.miniChainLeft = 2;
           for (let k = -2; k <= 2; k++) {
-            const a = e.telegraphAngle + k * 0.22;
+            const a = e.telegraphAngle + k * 0.2;
             sim.enemyProjectiles.push({
-              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260,
+              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 275, vy: Math.sin(a) * 275,
               damage: dmgBase, life: 3.0, size: 6, shouldRemove: false,
             });
           }
@@ -2058,10 +2148,12 @@ export function createSim({
           for (let k = 0; k < 10; k++) {
             const a = e.spiralPhase + (k / 10) * Math.PI * 2;
             sim.enemyProjectiles.push({
-              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 215, vy: Math.sin(a) * 215,
-              damage: dmgBase, life: 3.6, size: 7, shouldRemove: false,
+              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235,
+              damage: dmgBase, life: 3.4, size: 7, shouldRemove: false,
             });
           }
+          e.miniBurstLeft = 2;
+          e.miniBurstTimer = 0.36;
           if (sim.enemies.length < SIM_CONFIG.MAX_ENEMIES - 2) {
             for (let m = 0; m < 2; m++) {
               const a = extRng() * Math.PI * 2;
@@ -2069,33 +2161,30 @@ export function createSim({
             }
           }
         } else if (ab === "cinder_mortar") {
-          // 3 delayed telegraphed brimstone mortar rings around player
-          for (let m = 0; m < 3; m++) {
+          // 4 predicted brimstone mortar rings leaving scorched ground pools!
+          for (let m = 0; m < 4; m++) {
             const a = extRng() * Math.PI * 2;
-            const dist = m === 0 ? 14 : 75 + extRng() * 75;
+            const dist = m === 0 ? 12 : 68 + extRng() * 82;
+            const px = Math.max(50, Math.min(SIM_CONFIG.ARENA_WIDTH - 50, player.x + (ext.playerVelX || 0) * 0.35 + Math.cos(a) * dist));
+            const py = Math.max(50, Math.min(SIM_CONFIG.ARENA_HEIGHT - 50, player.y + (ext.playerVelY || 0) * 0.35 + Math.sin(a) * dist));
             ext.bossHazards.push({
-              uid: nextUid++,
-              x: Math.max(50, Math.min(SIM_CONFIG.ARENA_WIDTH - 50, player.x + Math.cos(a) * dist)),
-              y: Math.max(50, Math.min(SIM_CONFIG.ARENA_HEIGHT - 50, player.y + Math.sin(a) * dist)),
-              radius: 78,
-              fuse: 1.15,
-              maxFuse: 1.15,
-              damage: dmgBase * 1.4,
-              color: "#FF7A3D",
+              uid: nextUid++, x: px, y: py, radius: 78, fuse: 1.05, maxFuse: 1.05,
+              damage: dmgBase * 1.4, color: "#FF7A3D", leavePool: true,
             });
           }
         } else if (ab === "glacial_wave") {
-          // Heavy frost-orb barrage + frost shockwave
-          for (let k = 0; k < 8; k++) {
-            const a = (e.spiralPhase || 0) + (k / 8) * Math.PI * 2;
+          // Dual-speed 10-orb frost wave + frost shockwave
+          for (let k = 0; k < 10; k++) {
+            const a = (e.spiralPhase || 0) + (k / 10) * Math.PI * 2;
+            const spd = k % 2 === 0 ? 235 : 175;
             sim.enemyProjectiles.push({
-              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 205, vy: Math.sin(a) * 205,
-              damage: dmgBase * 1.1, life: 3.6, size: 8, shouldRemove: false,
+              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+              damage: dmgBase * 1.15, life: 3.6, size: 8, shouldRemove: false,
             });
           }
           e.spiralPhase = (e.spiralPhase || 0) + 0.35;
-          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: 150, color: "#9AE6FF" });
-          if (Math.hypot(player.x - e.x, player.y - e.y) < 150 && !player.invincible) damagePlayer(dmgBase * 1.25);
+          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: 170, color: "#9AE6FF" });
+          if (Math.hypot(player.x - e.x, player.y - e.y) < 170 && !player.invincible) damagePlayer(dmgBase * 1.3);
         }
         e.telegraphKind = null;
       }
@@ -2107,8 +2196,29 @@ export function createSim({
     let vy = ty * e.speed * slowMult;
     if (e.dashActive > 0) {
       e.dashActive -= dt;
-      vx = Math.cos(e.dashAngle) * 340 * slowMult;
-      vy = Math.sin(e.dashAngle) * 340 * slowMult;
+      const rushV = ab === "bone_slam" ? 410 : ab === "rime_dash" ? 400 : 365;
+      vx = Math.cos(e.dashAngle) * rushV * slowMult;
+      vy = Math.sin(e.dashAngle) * rushV * slowMult;
+      if (e.dashActive <= 0) {
+        if (e.slamPending) {
+          e.slamPending = false;
+          const r = ab === "bone_slam" ? 185 : 130;
+          if (Math.hypot(player.x - e.x, player.y - e.y) < r && !player.invincible) {
+            damagePlayer(dmgBase * 1.4);
+          }
+          if (ab === "bone_slam") {
+            e.shielded = true;
+            e.shieldHp = Math.min(e.maxHp * 0.3, (e.shieldHp || 0) + 125);
+          }
+          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: r, color: ab === "bone_slam" ? "#F2EAD8" : "#5EEAD4" });
+        }
+        if (ab === "rime_dash" && e.miniChainLeft > 0) {
+          e.miniChainLeft--;
+          e.telegraphAngle = Math.atan2(player.y - e.y, player.x - e.x);
+          e.telegraphTimer = 0.36;
+          e.telegraphKind = "lane";
+        }
+      }
     }
     e.x += vx * dt;
     e.y += vy * dt;
@@ -2121,29 +2231,118 @@ export function createSim({
     if (e.flashTimer > 0) e.flashTimer -= dt;
 
     e.abilityTimer -= dt;
-    if (e.abilityTimer <= 0 && d < 560) {
-      e.abilityTimer = ab === "blood_spiral" ? 3.2 : ab === "rime_dash" ? 2.8 : 3.6;
+    if (e.abilityTimer <= 0 && d < 580 && e.dashActive <= 0) {
+      e.abilityTimer = ab === "blood_spiral" ? 2.8 : ab === "rime_dash" ? 2.6 : 3.1;
       e.telegraphAngle = Math.atan2(dy, dx);
-      e.telegraphTimer = 0.62;
-      e.telegraphKind = ab === "briar_lunge" || ab === "rime_dash" ? "lane" : "ring";
+      e.telegraphTimer = 0.56;
+      e.telegraphKind = ab === "briar_lunge" || ab === "rime_dash" || ab === "bone_slam" ? "lane" : "ring";
     }
   }
 
   function updateMainBoss(e, dt, dx, dy, d, tx, ty, slowMult) {
-    const dmgBase = 18 * (sim.enemyDmgMult || 1);
+    const dmgBase = 19 * (sim.enemyDmgMult || 1);
+    e.bossDpsAccum *= Math.exp(-dt * 1.15);
 
     // Phase 2 Enrage Transition (< 50% HP)
     if (e.phase !== 2 && e.hp <= e.maxHp * 0.5) {
       e.phase = 2;
-      e.abilityTimer = Math.min(e.abilityTimer, 1.0);
+      e.abilityTimer = Math.min(e.abilityTimer, 0.75);
+      e.bossOverlapTimer = 1.6;
       if (e.id === "necromancer") {
         e.shielded = true;
         e.shieldHp = e.maxHp * 0.18;
+        e.boneWardTimer = 5.0;
+      } else if (e.id === "reaper") {
+        ext.eclipseDarkness = 0.25;
+      } else if (e.id === "chrono_lich") {
+        // Final Hour: Clock Rewind Surge accelerates all active enemy bullets by +30%!
+        for (let k = 0; k < sim.enemyProjectiles.length; k++) {
+          sim.enemyProjectiles[k].vx *= 1.3;
+          sim.enemyProjectiles[k].vy *= 1.3;
+        }
+        emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: 280, color: "#F5C451" });
       }
       emitExt({ type: "boss_phase2", bossId: e.id, name: e.type.name, x: e.x, y: e.y });
     }
     const p2 = e.phase === 2;
-    const tempo = (e.id === "chrono_lich" && p2) ? 1.2 : 1.0;
+    if (e.id === "reaper" && p2) ext.eclipseDarkness = 0.25;
+    const tempo = (e.id === "chrono_lich" && p2) ? 1.25 : 1.0;
+
+    // Stagger state (from shattering Necromancer's Bone Ward!)
+    if (e.staggerTimer > 0) {
+      e.staggerTimer = Math.max(0, e.staggerTimer - dt);
+      e.flashTimer = Math.max(e.flashTimer, 0.04);
+      return;
+    }
+
+    // Necromancer Breakable Bone Ward 5s countdown -> Necrotic Nova if unbroken!
+    if (e.boneWardTimer > 0) {
+      e.boneWardTimer -= dt;
+      if (e.boneWardTimer <= 0) {
+        if (e.shielded && e.shieldHp > 0) {
+          e.shielded = false;
+          e.shieldHp = 0;
+          const novaR = 240;
+          if (Math.hypot(player.x - e.x, player.y - e.y) < novaR && !player.invincible) {
+            damagePlayer(dmgBase * 1.65);
+          }
+          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: novaR, color: "#C056FF" });
+        }
+      }
+    }
+
+    // Phase II Overlapping Secondary Cadence!
+    if (p2 && e.telegraphTimer <= 0 && e.dashActive <= 0) {
+      e.bossOverlapTimer -= dt * tempo;
+      if (e.bossOverlapTimer <= 0) {
+        e.bossOverlapTimer = 3.8;
+        if (e.id === "reaper") {
+          // P2 Dusk Eclipse: 360° Reaping Spiral with crisp dash-through gaps
+          const n = 14;
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * Math.PI * 2 + (e.spiralPhase || 0) * 0.3;
+            sim.enemyProjectiles.push({
+              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 235, vy: Math.sin(a) * 235,
+              damage: dmgBase, life: 3.5, size: 8, shouldRemove: false, curveRate: 0.28, kind: "scythe",
+            });
+          }
+          e.spiralPhase = (e.spiralPhase || 0) + 1;
+        } else if (e.id === "necromancer") {
+          // P2 Sovereign's Dirge: tracking Twin Skeletal Claw Slams
+          for (let c = 0; c < 2; c++) {
+            const lead = 0.25 + c * 0.35;
+            const cx = Math.max(70, Math.min(SIM_CONFIG.ARENA_WIDTH - 70, player.x + (ext.playerVelX || 0) * lead + (c === 0 ? -36 : 36)));
+            const cy = Math.max(70, Math.min(SIM_CONFIG.ARENA_HEIGHT - 70, player.y + (ext.playerVelY || 0) * lead));
+            ext.bossHazards.push({
+              uid: nextUid++, x: cx, y: cy, radius: 84, fuse: 0.72 + c * 0.22, maxFuse: 0.72 + c * 0.22,
+              damage: dmgBase * 1.45, color: "#C056FF",
+            });
+          }
+        } else if (e.id === "void_lord" || e.id === "ice_queen") {
+          // P2 Event Horizon: crisscrossing Void Rift Lasers + chilling frost-void pool
+          for (let rl = 0; rl < 2; rl++) {
+            const ang = (rl === 0 ? 0.35 : -0.35) + Math.atan2(dy, dx);
+            ext.bossEffects.push({
+              uid: nextUid++, kind: "rift_laser",
+              x: player.x + (rl === 0 ? -40 : 40), y: player.y + (rl === 0 ? 35 : -35),
+              angle: ang, length: 520, chargeTimer: 0.75, maxCharge: 0.75, activeTimer: 0.35,
+              damage: dmgBase * 1.35, hitIcd: 0,
+            });
+          }
+          ext.enemyPools.push({
+            uid: nextUid++, x: player.x, y: player.y, radius: 68,
+            life: 3.4, maxLife: 3.4, tickAccum: 0.35, damage: dmgBase * 0.55, kind: "frost_void",
+          });
+        } else {
+          // Chrono Lich P2 Final Hour: Clock Rewind Surge (+30% active enemy bullet speed!)
+          for (let k = 0; k < sim.enemyProjectiles.length; k++) {
+            sim.enemyProjectiles[k].vx *= 1.3;
+            sim.enemyProjectiles[k].vy *= 1.3;
+          }
+          emitExt({ type: "miniboss_ring", x: e.x, y: e.y, radius: 220, color: "#F5C451" });
+        }
+      }
+    }
 
     // Active telegraph windup -> execute attack
     if (e.telegraphTimer > 0) {
@@ -2155,172 +2354,168 @@ export function createSim({
         if (atk === "reaper_rush") {
           e.dashAngle = e.telegraphAngle;
           e.dashActive = 0.42;
-          e.bossChainLeft = p2 ? 1 : 0; // Phase 2: back-and-forth double cross-slash!
-          emitExt({ type: "boss_slash", x: e.x, y: e.y, angle: e.dashAngle, length: 280 });
+          // 2 rapid angled rushes in P1, 3 blistering cross-slashes in P2!
+          if (!e.bossChainInProgress) {
+            e.bossChainInProgress = true;
+            e.bossChainLeft = p2 ? 2 : 1;
+          }
+          emitExt({ type: "boss_slash", x: e.x, y: e.y, angle: e.dashAngle, length: 300 });
         } else if (atk === "reaper_fan") {
-          // 7-bolt crescent arc of curving spectral scythes (wall-blockable!)
-          const n = 7;
+          // 5 Returning Harvester Boomerangs: fly out 0.65s -> pause 0.35s at apex -> snap straight back at player!
+          const n = 5;
           for (let k = 0; k < n; k++) {
-            const off = (k - (n - 1) / 2) * 0.19;
+            const off = (k - (n - 1) / 2) * 0.24;
             const a = e.telegraphAngle + off;
             sim.enemyProjectiles.push({
-              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 245, vy: Math.sin(a) * 245,
-              damage: dmgBase, life: 3.2, size: 8, shouldRemove: false,
-              curveRate: -off * 0.55, kind: "scythe",
+              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320,
+              damage: dmgBase * 1.1, life: 3.8, size: 10, shouldRemove: false,
+              kind: "reaper_boom", boomState: "out", boomTimer: 0.65,
             });
           }
           if (p2 && sim.enemies.length < SIM_CONFIG.MAX_ENEMIES - 2) {
             for (let m = 0; m < 2; m++) {
               const a = extRng() * Math.PI * 2;
-              sim.enemies.push(createEnemy(e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, ENEMY_DEFS.ghost, 1.3, sim.enemyDmgMult || 1));
+              sim.enemies.push(createEnemy(e.x + Math.cos(a) * 85, e.y + Math.sin(a) * 85, ENEMY_DEFS.ghost, 1.35, sim.enemyDmgMult || 1));
             }
           }
         } else if (atk === "reaper_ring") {
-          // 3 delayed expanding death-sigil circles
-          for (let m = 0; m < 3; m++) {
-            const a = extRng() * Math.PI * 2;
-            const dist = m === 0 ? 12 : 82 + extRng() * 64;
+          // 4 staggered Soul Toll execution death-sigil blasts
+          for (let m = 0; m < 4; m++) {
+            const a = (m / 4) * Math.PI * 2 + extRng() * 0.4;
+            const dist = m === 0 ? 10 : 78 + extRng() * 64;
+            const fuse = 0.72 + m * 0.14;
             ext.bossHazards.push({
               uid: nextUid++,
               x: Math.max(60, Math.min(SIM_CONFIG.ARENA_WIDTH - 60, player.x + Math.cos(a) * dist)),
               y: Math.max(60, Math.min(SIM_CONFIG.ARENA_HEIGHT - 60, player.y + Math.sin(a) * dist)),
-              radius: 76, fuse: 0.85, maxFuse: 0.85, damage: dmgBase * 1.35, color: "#E03E4F",
+              radius: 78, fuse, maxFuse: fuse, damage: dmgBase * 1.4, color: "#E03E4F",
             });
           }
         } else if (atk === "necro_spiral") {
-          // Alternating CW/CCW wall-blockable bone orb curtains (Phase 2: twin cross-spirals)
+          // Dual-Speed Counter-Rotating Bone Spirals (wall-blockable!)
           const dir = (e.spiralPhase || 0) % 2 === 0 ? 1 : -1;
           e.spiralPhase = (e.spiralPhase || 0) + 1;
-          const streams = p2 ? 2 : 1;
-          for (let s = 0; s < streams; s++) {
-            const cnt = 10;
-            const spinDir = s === 0 ? dir : -dir;
-            for (let k = 0; k < cnt; k++) {
-              const a = (k / cnt) * Math.PI * 2 + e.spiralPhase * 0.35 * spinDir;
+          const rings = [
+            { cnt: p2 ? 12 : 9, spd: 240, spin: dir },
+            { cnt: p2 ? 10 : 8, spd: 165, spin: -dir },
+          ];
+          for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+            const rg = rings[rIdx];
+            for (let k = 0; k < rg.cnt; k++) {
+              const a = (k / rg.cnt) * Math.PI * 2 + e.spiralPhase * 0.32 * rg.spin;
               sim.enemyProjectiles.push({
-                uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * 205, vy: Math.sin(a) * 205,
-                damage: dmgBase, life: 3.8, size: 7, shouldRemove: false,
-                curveRate: spinDir * 0.22, kind: "bone",
+                uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * rg.spd, vy: Math.sin(a) * rg.spd,
+                damage: dmgBase, life: 4.0, size: 7, shouldRemove: false,
+                curveRate: rg.spin * 0.2, kind: "bone",
               });
             }
           }
         } else if (atk === "necro_cage") {
-          // Grave Cage: circular ring of bone spikes with ONE clear 75° escape gap!
+          // Grave Cage (68° escape gap!) + Inner Crimson Curse blast forcing dash-out!
+          const cx = player.x, cy = player.y;
           ext.bossEffects.push({
-            uid: nextUid++,
-            kind: "grave_cage",
-            x: player.x,
-            y: player.y,
-            radius: 135,
-            gapAngle: extRng() * Math.PI * 2,
-            gapHalf: (75 * Math.PI) / 360,
-            fuse: 0.9,
-            maxFuse: 0.9,
-            damage: dmgBase * 1.45,
+            uid: nextUid++, kind: "grave_cage", x: cx, y: cy, radius: 138,
+            gapAngle: extRng() * Math.PI * 2, gapHalf: (68 * Math.PI) / 360,
+            fuse: 0.95, maxFuse: 0.95, damage: dmgBase * 1.5,
+          });
+          ext.bossHazards.push({
+            uid: nextUid++, x: cx, y: cy, radius: 106, fuse: 1.05, maxFuse: 1.05,
+            damage: dmgBase * 1.35, color: "#E03E4F",
           });
         } else if (atk === "necro_choir") {
-          if (sim.enemies.length < SIM_CONFIG.MAX_ENEMIES - 4) {
-            for (let m = 0; m < 4; m++) {
-              const a = (m / 4) * Math.PI * 2 + extRng() * 0.3;
-              sim.enemies.push(createEnemy(e.x + Math.cos(a) * 75, e.y + Math.sin(a) * 75, ENEMY_DEFS.mage, 1.25, sim.enemyDmgMult || 1));
+          // Breakable 18% Bone Ward (5s) + 3 Shielded Ossuary Knights!
+          e.shielded = true;
+          e.shieldHp = Math.max(e.shieldHp || 0, e.maxHp * 0.18);
+          e.boneWardTimer = 5.0;
+          if (sim.enemies.length < SIM_CONFIG.MAX_ENEMIES - 3) {
+            for (let m = 0; m < 3; m++) {
+              const a = (m / 3) * Math.PI * 2 + extRng() * 0.35;
+              const kgt = createEnemy(e.x + Math.cos(a) * 80, e.y + Math.sin(a) * 80, ENEMY_DEFS.skeleton, 1.6, sim.enemyDmgMult || 1);
+              kgt.shielded = true;
+              kgt.shieldHp = kgt.maxHp * 0.6;
+              sim.enemies.push(kgt);
             }
           }
-          if (p2) {
-            e.shielded = true;
-            e.shieldHp = Math.min(e.maxHp * 0.2, (e.shieldHp || 0) + 180);
-          }
         } else if (atk === "void_singularity") {
+          // Singularity Pull + Collapsing Void Ring (250px -> 36px, forcing clean Shadowstep Dash through!)
+          const sx = Math.max(120, Math.min(SIM_CONFIG.ARENA_WIDTH - 120, (e.x + player.x) * 0.5));
+          const sy = Math.max(120, Math.min(SIM_CONFIG.ARENA_HEIGHT - 120, (e.y + player.y) * 0.5));
           ext.bossEffects.push({
-            uid: nextUid++,
-            kind: "singularity",
-            x: Math.max(100, Math.min(SIM_CONFIG.ARENA_WIDTH - 100, (e.x + player.x) * 0.5)),
-            y: Math.max(100, Math.min(SIM_CONFIG.ARENA_HEIGHT - 100, (e.y + player.y) * 0.5)),
-            radius: 175,
-            life: 1.8,
-            maxLife: 1.8,
-            damage: dmgBase * 1.45,
+            uid: nextUid++, kind: "singularity", x: sx, y: sy, radius: 175,
+            life: 1.8, maxLife: 1.8, damage: dmgBase * 1.45,
+          });
+          ext.bossEffects.push({
+            uid: nextUid++, kind: "collapsing_ring", x: sx, y: sy,
+            startR: 255, endR: 34, radius: 255, life: 1.65, maxLife: 1.65,
+            damage: dmgBase * 1.35, hitIcd: 0,
           });
         } else if (atk === "void_beams") {
-          // Rotating Abyssal Beams (4 in P1, 6 in P2), 0.9s telegraph then 2.4s sweep at 35°/s
+          // Reversing Abyssal Beams (4 P1 / 6 P2): mid-sweep 0.45s gold warning flash -> reverses direction!
+          const dir = ((e.spiralPhase || 0) % 2 === 1 ? -1 : 1);
           ext.bossEffects.push({
-            uid: nextUid++,
-            kind: "abyssal_beams",
-            bossUid: e.uid,
-            x: e.x,
-            y: e.y,
-            count: p2 ? 6 : 4,
-            angle: e.telegraphAngle,
-            rotSpeed: ((p2 && (e.spiralPhase || 0) % 2 === 1) ? -1 : 1) * (35 * Math.PI) / 180,
-            chargeTimer: 0.9,
-            maxCharge: 0.9,
-            activeTimer: 2.4,
-            length: 460,
-            damage: dmgBase * 1.15,
-            hitIcd: 0,
+            uid: nextUid++, kind: "abyssal_beams", bossUid: e.uid, x: e.x, y: e.y,
+            count: p2 ? 6 : 4, angle: e.telegraphAngle,
+            rotSpeed: dir * (40 * Math.PI) / 180,
+            chargeTimer: 0.85, maxCharge: 0.85, activeTimer: 2.8, maxActive: 2.8,
+            reverseWarn: 0, reversed: false, reverseAt: 1.45,
+            length: 480, damage: dmgBase * 1.2, hitIcd: 0,
           });
           e.spiralPhase = (e.spiralPhase || 0) + 1;
         } else if (atk === "void_rifts") {
-          // Fast converging diamond void shards from off-angle rifts (wall-blockable)
-          for (let r = 0; r < 3; r++) {
-            const ra = e.telegraphAngle + (r - 1) * 0.9;
-            const rx = Math.max(60, Math.min(SIM_CONFIG.ARENA_WIDTH - 60, player.x + Math.cos(ra) * 280));
-            const ry = Math.max(60, Math.min(SIM_CONFIG.ARENA_HEIGHT - 60, player.y + Math.sin(ra) * 280));
-            const aim = Math.atan2(player.y - ry, player.x - rx);
-            for (let k = -1; k <= 1; k++) {
-              const a = aim + k * 0.14;
-              sim.enemyProjectiles.push({
-                uid: nextUid++, x: rx, y: ry, vx: Math.cos(a) * 275, vy: Math.sin(a) * 275,
-                damage: dmgBase, life: 2.6, size: 7, shouldRemove: false, kind: "void",
-              });
-            }
-          }
+          // Dimensional Blink Ambush: 0.7s violet rift ahead of player movement -> teleport + diamond shard burst!
+          const bx = Math.max(100, Math.min(SIM_CONFIG.ARENA_WIDTH - 100, player.x + (ext.playerVelX || ext.lastFacingX * 160) * 0.65));
+          const by = Math.max(100, Math.min(SIM_CONFIG.ARENA_HEIGHT - 100, player.y + (ext.playerVelY || ext.lastFacingY * 160) * 0.65));
+          ext.bossEffects.push({
+            uid: nextUid++, kind: "void_blink", bossUid: e.uid, x: bx, y: by,
+            fuse: 0.7, maxFuse: 0.7, damage: dmgBase * 1.15,
+          });
         } else if (atk === "chrono_fracture") {
-          for (let m = 0; m < 3; m++) {
-            const a = (m / 3) * Math.PI * 2 + extRng() * 0.5;
-            const dist = m === 0 ? 15 : 105 + extRng() * 55;
+          // 4 Expanding Golden Temporal Fracture slow zones (-50% speed) -> heavy shatter!
+          for (let m = 0; m < 4; m++) {
+            const a = (m / 4) * Math.PI * 2 + extRng() * 0.45;
+            const dist = m === 0 ? 14 : 102 + extRng() * 58;
             ext.bossEffects.push({
-              uid: nextUid++,
-              kind: "chrono_zone",
+              uid: nextUid++, kind: "chrono_zone",
               x: Math.max(80, Math.min(SIM_CONFIG.ARENA_WIDTH - 80, player.x + Math.cos(a) * dist)),
               y: Math.max(80, Math.min(SIM_CONFIG.ARENA_HEIGHT - 80, player.y + Math.sin(a) * dist)),
-              radius: 92,
-              fuse: 0.85,
-              maxFuse: 0.85,
-              damage: dmgBase * 1.5,
+              radius: 96, fuse: 0.9, maxFuse: 0.9, damage: dmgBase * 1.5,
             });
           }
         } else if (atk === "chrono_pendulum") {
-          // Clockwork bullet ring that FREEZES mid-air for 0.6s then bursts outward!
-          const cnt = p2 ? 16 : 12;
-          for (let k = 0; k < cnt; k++) {
-            const a = (k / cnt) * Math.PI * 2 + (e.spiralPhase || 0) * 0.2;
-            const spd = 210 * tempo;
-            sim.enemyProjectiles.push({
-              uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
-              damage: dmgBase, life: 4.0, size: 7, shouldRemove: false,
-              freezeAt: 0.45, frozenTimer: 0.6, origVx: Math.cos(a) * spd * 1.65, origVy: Math.sin(a) * spd * 1.65,
-              pendulumState: "flying", kind: "chrono",
-            });
+          // Staggered Time-Stop Volley: 2 waves that freeze mid-air and RE-AIM toward player's NEW position!
+          const cnt = p2 ? 14 : 10;
+          for (let wv = 0; wv < 2; wv++) {
+            for (let k = 0; k < cnt; k++) {
+              const a = (k / cnt) * Math.PI * 2 + (e.spiralPhase || 0) * 0.25 + wv * 0.16;
+              const spd = (195 + wv * 35) * tempo;
+              sim.enemyProjectiles.push({
+                uid: nextUid++, x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                damage: dmgBase, life: 4.4, size: 7, shouldRemove: false,
+                freezeAt: 0.36 + wv * 0.18, frozenTimer: 0.65 + wv * 0.15,
+                burstSpeed: 335 * tempo, reaimOnUnfreeze: true,
+                pendulumState: "flying", kind: "chrono",
+              });
+            }
           }
           e.spiralPhase = (e.spiralPhase || 0) + 1;
         } else if (atk === "chrono_mirage") {
-          // Spawn 2 translucent golden Echo Mirages
+          // True Echo Trio (1 Real Lich with crimson-gold cracked mask gleam + 2 Echoes)
           let existingEchoes = 0;
           for (let k = 0; k < sim.enemies.length; k++) if (sim.enemies[k].isBossEcho) existingEchoes++;
           if (existingEchoes < 2) {
             for (let m = 0; m < 2 - existingEchoes; m++) {
               const a = extRng() * Math.PI * 2;
               const echo = createEnemy(
-                Math.max(80, Math.min(SIM_CONFIG.ARENA_WIDTH - 80, e.x + Math.cos(a) * 140)),
-                Math.max(80, Math.min(SIM_CONFIG.ARENA_HEIGHT - 80, e.y + Math.sin(a) * 140)),
+                Math.max(80, Math.min(SIM_CONFIG.ARENA_WIDTH - 80, e.x + Math.cos(a) * 145)),
+                Math.max(80, Math.min(SIM_CONFIG.ARENA_HEIGHT - 80, e.y + Math.sin(a) * 145)),
                 e.type, 0.2, sim.enemyDmgMult || 1
               );
               echo.boss = false;
               echo.isBossEcho = true;
-              echo.hp = Math.max(80, e.maxHp * 0.08);
+              echo.hp = Math.max(90, e.maxHp * 0.08);
               echo.maxHp = echo.hp;
               echo.ranged = true;
-              echo.fireTimer = 1.1;
+              echo.fireTimer = 1.0;
               sim.enemies.push(echo);
             }
           }
@@ -2330,26 +2525,41 @@ export function createSim({
       return;
     }
 
-    // Movement (including Reaper Scythe Rush dash & Phase 2 double cross-slash)
+    // Movement (including Reaper Scythe Rush leaving 2.5s burning crimson slash rifts!)
     let vx = tx * e.speed * slowMult * tempo;
     let vy = ty * e.speed * slowMult * tempo;
     if (e.dashActive > 0) {
       e.dashActive -= dt;
-      const rushSpd = p2 ? 560 : 490;
+      const rushSpd = p2 ? 590 : 520;
       vx = Math.cos(e.dashAngle) * rushSpd;
       vy = Math.sin(e.dashAngle) * rushSpd;
-      if (e.dashActive <= 0 && e.bossChainLeft > 0) {
-        e.bossChainLeft--;
-        e.telegraphAngle = Math.atan2(player.y - e.y, player.x - e.x);
-        e.telegraphTimer = 0.42;
-        e.telegraphKind = "reaper_rush";
+      // Drop 2.5s burning crimson slash rifts along Reaper's rush path!
+      if (e.id === "reaper") {
+        e.bossSubTimer = (e.bossSubTimer || 0) - dt;
+        if (e.bossSubTimer <= 0 && ext.enemyPools.length < 28) {
+          e.bossSubTimer = 0.095;
+          ext.enemyPools.push({
+            uid: nextUid++, x: e.x, y: e.y, radius: 42,
+            life: 2.5, maxLife: 2.5, tickAccum: 0.25, damage: dmgBase * 0.65, kind: "slash_rift",
+          });
+        }
+      }
+      if (e.dashActive <= 0) {
+        if (e.bossChainLeft > 0) {
+          e.bossChainLeft--;
+          e.telegraphAngle = Math.atan2(player.y - e.y, player.x - e.x);
+          e.telegraphTimer = p2 ? 0.34 : 0.4;
+          e.telegraphKind = "reaper_rush";
+        } else {
+          e.bossChainInProgress = false;
+        }
       }
     }
     e.x = Math.max(e.size + 10, Math.min(SIM_CONFIG.ARENA_WIDTH - e.size - 10, e.x + vx * dt));
     e.y = Math.max(e.size + 10, Math.min(SIM_CONFIG.ARENA_HEIGHT - e.size - 10, e.y + vy * dt));
     if (e.flashTimer > 0) e.flashTimer -= dt;
 
-    // Cycle through the boss's 3 signature attacks
+    // Cycle through the boss's signature attacks (-28% tighter recovery!)
     e.abilityTimer -= dt * tempo;
     if (e.abilityTimer <= 0 && e.dashActive <= 0) {
       const idx = e.bossAttackIdx % 3;
@@ -2358,24 +2568,23 @@ export function createSim({
       if (e.id === "reaper") {
         const seq = ["reaper_rush", "reaper_fan", "reaper_ring"];
         e.telegraphKind = seq[idx];
-        e.telegraphTimer = idx === 0 ? 0.75 : 0.65;
-        e.abilityTimer = p2 ? 2.8 : 3.4;
+        e.telegraphTimer = idx === 0 ? 0.62 : 0.56;
+        e.abilityTimer = p2 ? 1.95 : 2.45;
       } else if (e.id === "necromancer") {
         const seq = ["necro_spiral", "necro_cage", "necro_choir"];
         e.telegraphKind = seq[idx];
-        e.telegraphTimer = 0.7;
-        e.abilityTimer = p2 ? 3.0 : 3.6;
+        e.telegraphTimer = 0.6;
+        e.abilityTimer = p2 ? 2.1 : 2.6;
       } else if (e.id === "void_lord" || e.id === "ice_queen") {
         const seq = ["void_singularity", "void_beams", "void_rifts"];
         e.telegraphKind = seq[idx];
-        e.telegraphTimer = idx === 1 ? 0.45 : 0.75; // void_beams has its own 0.9s laser charge
-        e.abilityTimer = p2 ? 3.4 : 4.1;
+        e.telegraphTimer = idx === 1 ? 0.4 : 0.62;
+        e.abilityTimer = p2 ? 2.4 : 2.95;
       } else {
-        // chrono_lich
         const seq = ["chrono_fracture", "chrono_pendulum", "chrono_mirage"];
         e.telegraphKind = seq[idx];
-        e.telegraphTimer = 0.75;
-        e.abilityTimer = p2 ? 2.9 : 3.6;
+        e.telegraphTimer = 0.62;
+        e.abilityTimer = p2 ? 2.05 : 2.6;
       }
     }
   }
@@ -2484,7 +2693,77 @@ export function createSim({
       }
     }
 
-    if (e.ranged && e.type.keepDistance) {
+    // --- 5 New Tactical Extended Enemy Behaviors (strictly extended: true!) ---
+    if (ext && e.sniper) {
+      // Dusk Marksman: halts at 240-360px, projects 0.85s crimson laser sight, fires fast 440px/s wall-blockable sniper bolt!
+      if (e.sniperLockTimer > 0) {
+        e.sniperLockTimer -= dt;
+        if (e.sniperLockTimer > 0.23) {
+          e.sniperAngle = Math.atan2(dy, dx);
+          e.sniperFrozen = false;
+        } else {
+          if (!e.sniperFrozen) {
+            e.sniperFrozen = true;
+            emitExt({ type: "sniper_lock", x: e.x, y: e.y });
+          }
+        }
+        if (e.sniperLockTimer <= 0) {
+          const pspeed = e.type.projectileSpeed || 440;
+          sim.enemyProjectiles.push({
+            uid: nextUid++, x: e.x, y: e.y,
+            vx: Math.cos(e.sniperAngle) * pspeed, vy: Math.sin(e.sniperAngle) * pspeed,
+            damage: (e.type.projectileDamage || 22) * (sim.enemyDmgMult || 1),
+            life: 2.2, size: 6, shouldRemove: false, kind: "sniper",
+          });
+          e.fireTimer = e.type.fireCooldown || 3.1;
+          e.sniperFrozen = false;
+        }
+        if (e.flashTimer > 0) e.flashTimer -= dt;
+        return;
+      }
+      const dir = d > 360 ? 1 : d < 240 ? -1 : 0;
+      vx = tx * e.speed * dir * slowMult;
+      vy = ty * e.speed * dir * slowMult;
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && d < (e.type.firingRange || 440)) {
+        e.sniperLockTimer = 0.85;
+        e.sniperAngle = Math.atan2(dy, dx);
+        e.sniperFrozen = false;
+      }
+    } else if (ext && e.warden) {
+      // Hex Warden: stays near mid-range allies (165-250px) while projecting Aegis Tethers
+      const dir = d > 250 ? 1 : d < 165 ? -1 : 0;
+      vx = tx * e.speed * dir * slowMult;
+      vy = ty * e.speed * dir * slowMult;
+    } else if (ext && e.lobber) {
+      // Cinder Lobber: lobs high-arcing cursed fire flasks OVER cover walls onto player's predicted spot!
+      const dir = d > 330 ? 1 : d < 210 ? -1 : 0;
+      vx = tx * e.speed * dir * slowMult;
+      vy = ty * e.speed * dir * slowMult;
+      e.fireTimer -= dt;
+      if (e.fireTimer <= 0 && d < (e.type.firingRange || 400)) {
+        e.fireTimer = e.type.fireCooldown || 3.7;
+        const txp = Math.max(55, Math.min(SIM_CONFIG.ARENA_WIDTH - 55, player.x + (ext.playerVelX || 0) * 0.45));
+        const typ = Math.max(55, Math.min(SIM_CONFIG.ARENA_HEIGHT - 55, player.y + (ext.playerVelY || 0) * 0.45));
+        if (ext.lobberFlasks.length < 18) {
+          ext.lobberFlasks.push({
+            uid: nextUid++, sx: e.x, sy: e.y, x: e.x, y: e.y, tx: txp, ty: typ,
+            elapsed: 0, dur: 0.85, radius: 56,
+            damage: (e.type.projectileDamage || 18) * (sim.enemyDmgMult || 1),
+          });
+        }
+      }
+    } else if (ext && e.rusher) {
+      // Volatile Rusher: accelerates 1.55x within 170px, primes 0.55s amber blast ring on proximity!
+      e.rushing = d < (e.type.surgeRange || 170);
+      const mult = e.rushing ? 1.55 : 1.0;
+      vx = tx * e.speed * mult * slowMult;
+      vy = ty * e.speed * mult * slowMult;
+      if (d < 54 && !e.fuseArmed) {
+        e.fuseArmed = true;
+        e.hp = 0; // Triggers immediate 0.55s amber detonation blast ring on death!
+      }
+    } else if (e.ranged && e.type.keepDistance) {
       const keep = e.type.keepDistance;
       const dir = d > keep + 30 ? 1 : d < keep - 30 ? -1 : 0;
       vx = tx * e.speed * dir * slowMult;
@@ -2507,18 +2786,51 @@ export function createSim({
         e.fireTimer = e.type.fireCooldown || 2;
       }
     } else if (e.dasher) {
-      e.dashTimer -= dt;
-      if (e.dashActive > 0) {
-        e.dashActive -= dt;
-        vx = crCos(e.dashAngle) * (e.type.dashSpeed || 300) * slowMult;
-        vy = crSin(e.dashAngle) * (e.type.dashSpeed || 300) * slowMult;
-      } else if (e.dashTimer <= 0) {
-        e.dashAngle = crAtan2(dy, dx);
-        e.dashActive = e.type.dashDuration || 0.5;
-        e.dashTimer = e.type.dashInterval || 3.5;
+      if (ext) {
+        // Predictive Flank-Lunger: leads player velocity (0.55s), pauses 0.38s crimson eye-gleam crouch -> directional lunge!
+        e.dashTimer -= dt;
+        if (e.dashActive > 0) {
+          e.dashActive -= dt;
+          vx = Math.cos(e.dashAngle) * 365 * slowMult;
+          vy = Math.sin(e.dashAngle) * 365 * slowMult;
+        } else if (e.lungeWindup > 0) {
+          e.lungeWindup -= dt;
+          vx = 0;
+          vy = 0;
+          if (e.lungeWindup <= 0) {
+            e.dashActive = 0.52;
+            e.dashTimer = (e.type.dashInterval || 3.5) * 0.85;
+          }
+        } else if (e.dashTimer <= 0 && d < 330) {
+          const predX = player.x + (ext.playerVelX || 0) * 0.55;
+          const predY = player.y + (ext.playerVelY || 0) * 0.55;
+          e.dashAngle = Math.atan2(predY - e.y, predX - e.x);
+          e.lungeWindup = 0.38;
+          vx = 0;
+          vy = 0;
+        } else {
+          // Predictive flanking pursuit
+          const predX = player.x + (ext.playerVelX || 0) * 0.45;
+          const predY = player.y + (ext.playerVelY || 0) * 0.45;
+          const pdx = predX - e.x, pdy = predY - e.y;
+          const pd = Math.hypot(pdx, pdy) || 1;
+          vx = (pdx / pd) * e.speed * slowMult;
+          vy = (pdy / pd) * e.speed * slowMult;
+        }
       } else {
-        vx = tx * e.speed * slowMult;
-        vy = ty * e.speed * slowMult;
+        e.dashTimer -= dt;
+        if (e.dashActive > 0) {
+          e.dashActive -= dt;
+          vx = crCos(e.dashAngle) * (e.type.dashSpeed || 300) * slowMult;
+          vy = crSin(e.dashAngle) * (e.type.dashSpeed || 300) * slowMult;
+        } else if (e.dashTimer <= 0) {
+          e.dashAngle = crAtan2(dy, dx);
+          e.dashActive = e.type.dashDuration || 0.5;
+          e.dashTimer = e.type.dashInterval || 3.5;
+        } else {
+          vx = tx * e.speed * slowMult;
+          vy = ty * e.speed * slowMult;
+        }
       }
     } else {
       vx = tx * e.speed * slowMult;
@@ -2582,8 +2894,15 @@ export function createSim({
   }
 
   function getWeaponDamage(w) {
-    if (ext && w.id === "whip") {
-      return 22 * (1 + (w.level - 1) * 0.24) * getDamageMult();
+    if (ext) {
+      if (w.id === "whip") {
+        let d = 22 * (1 + (w.level - 1) * 0.115) * getDamageMult();
+        if (isWeaponEvolved(w) && w.def.evolveDamageMult) d *= w.def.evolveDamageMult;
+        return d;
+      }
+      let base = w.def.baseDamage * (1 + (w.level - 1) * 0.11) * getDamageMult();
+      if (isWeaponEvolved(w) && w.def.evolveDamageMult) base *= w.def.evolveDamageMult;
+      return base;
     }
     let base = w.def.baseDamage * (1 + (w.level - 1) * 0.2) * getDamageMult();
     if (isWeaponEvolved(w) && w.def.evolveDamageMult) base *= w.def.evolveDamageMult;
@@ -2591,8 +2910,11 @@ export function createSim({
   }
 
   function getWeaponCooldown(w) {
-    if (ext && w.id === "whip") {
-      return 1.05 * Math.pow(0.92, w.level - 1) * getCooldownMult();
+    if (ext) {
+      const baseCd = w.id === "whip" ? 1.05 : w.def.baseCooldown;
+      let cd = baseCd * Math.pow(0.96, w.level - 1) * getCooldownMult();
+      if (isWeaponEvolved(w) && w.def.evolveCooldownMult) cd *= w.def.evolveCooldownMult;
+      return cd;
     }
     let cd = w.def.baseCooldown * Math.pow(0.92, w.level - 1) * getCooldownMult();
     if (isWeaponEvolved(w) && w.def.evolveCooldownMult) cd *= w.def.evolveCooldownMult;
@@ -2600,8 +2922,9 @@ export function createSim({
   }
 
   function getWeaponRange(w) {
-    if (ext && w.id === "whip") {
-      return 175 * (1 + (w.level - 1) * 0.12) * getAreaMult();
+    if (ext) {
+      if (w.id === "whip") return 175 * (1 + (w.level - 1) * 0.055) * getAreaMult();
+      return w.def.baseRange * (1 + (w.level - 1) * 0.045) * getAreaMult();
     }
     return w.def.baseRange * (1 + (w.level - 1) * 0.1) * getAreaMult();
   }
@@ -2619,7 +2942,7 @@ export function createSim({
   }
 
   function getOrbitShardCount(w) {
-    let n = w.def.projectileCount + Math.floor((w.level - 1) / 2);
+    let n = w.def.projectileCount + (ext ? Math.floor(w.level / 3) : Math.floor((w.level - 1) / 2));
     if (isWeaponEvolved(w)) n = n * 2;
     const extra = Math.floor((player.passives.cooldown?.count || 0) / 2);
     return Math.min(12, n + extra);
@@ -2686,7 +3009,7 @@ export function createSim({
         let anyCrack = false;
         let crackX = player.x + Math.cos(aimAngle) * reach;
         let crackY = player.y + Math.sin(aimAngle) * reach;
-        const tagFlat = evolved ? 16 : (6 + w.level * 2);
+        const tagFlat = evolved ? 20 : (6 + Math.round(w.level * 1.4));
         const tagCrit = evolved ? 0.18 : 0.08;
         for (let i = 0; i < cands.length; i++) {
           const enemy = cands[i];
@@ -2709,7 +3032,7 @@ export function createSim({
             anyCrack = true;
             crackX = enemy.x;
             crackY = enemy.y;
-            const kb = enemy.boss ? 12 : 28;
+            const kb = (enemy.boss ? 12 : 28) * (enemy.wardedBy ? 0.35 : 1);
             const nx = dist > 0.01 ? dx / dist : Math.cos(aimAngle);
             const ny = dist > 0.01 ? dy / dist : Math.sin(aimAngle);
             enemy.x = Math.max(20, Math.min(SIM_CONFIG.ARENA_WIDTH - 20, enemy.x + nx * kb));
@@ -2762,8 +3085,8 @@ export function createSim({
     }
 
     if (type === "projectile") {
-      let count = w.def.projectileCount + Math.floor((w.level - 1) / 2) + getBonusProjectiles();
-      if (isWeaponEvolved(w) && w.id === "knife") count = Math.max(count, 5 + getBonusProjectiles());
+      let count = w.def.projectileCount + (ext ? Math.floor(w.level / 3) : Math.floor((w.level - 1) / 2)) + getBonusProjectiles();
+      if (isWeaponEvolved(w) && w.id === "knife") count = Math.max(count, (ext ? 6 : 5) + getBonusProjectiles());
       if (isWeaponEvolved(w) && w.id === "magic_wand") count += 2;
       const spreadDeg = count > 1 ? (isWeaponEvolved(w) ? 24 : 14) : 0;
       const target = (ext && w.id === "magic_wand")
@@ -2838,7 +3161,9 @@ export function createSim({
         if (w.def.chain && w.level >= 3) {
           let current = target;
           const chained = new Set([current]);
-          const chainCount = evolved ? w.def.chainCount + 2 : w.def.chainCount;
+          const chainCount = evolved
+            ? w.def.chainCount + (ext ? 4 : 2)
+            : (ext ? w.def.chainCount + Math.max(0, Math.floor(w.level / 3) - 1) : w.def.chainCount);
           for (let c = 0; c < chainCount; c++) {
             let nearest = null;
             let minD = Infinity;
@@ -3035,7 +3360,7 @@ export function createSim({
       if (!best) return;
       const angle = Math.atan2(best.y - player.y, best.x - player.x);
       const speed = (w.def.speed || 740) * getProjSpeedMult();
-      const count = 1 + Math.floor((w.level - 1) / 3) + getBonusProjectiles();
+      const count = 1 + Math.floor(w.level / 3) + getBonusProjectiles();
       emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, angle, evolved });
       for (let i = 0; i < count; i++) {
         const off = (i - (count - 1) / 2) * 0.1;
@@ -3117,7 +3442,7 @@ export function createSim({
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
       const cands = spatial.queryRect(player.x, player.y, range);
-      const shells = (evolved ? 3 : (1 + Math.floor((w.level - 1) / 3))) + getBonusProjectiles();
+      const shells = (evolved ? 4 : (1 + Math.floor(w.level / 3))) + getBonusProjectiles();
       const blastR = (w.def.blastRadius || 92) * getAreaMult();
       emitExt({ type: "weapon_fire", weaponId: w.id, x: player.x, y: player.y, range, evolved });
       for (let s = 0; s < shells; s++) {
@@ -3325,7 +3650,7 @@ export function createSim({
     if (type === "sawblade") {
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
-      const count = 1 + Math.floor((w.level - 1) / 2) + getBonusProjectiles();
+      const count = 1 + Math.floor(w.level / 3) + getBonusProjectiles();
       const baseDmg = getWeaponDamage(w);
       const spd = (w.def.speed || 520) * getProjSpeedMult();
       const target = spatial.findNearest(player.x, player.y, range);
@@ -3351,7 +3676,7 @@ export function createSim({
     if (type === "tome") {
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
-      const count = (evolved ? 4 : 2) + Math.floor((w.level - 1) / 2) + getBonusProjectiles();
+      const count = (evolved ? 4 : 2) + Math.floor(w.level / 3) + getBonusProjectiles();
       const baseDmg = getWeaponDamage(w);
       const spd = (w.def.speed || 400) * getProjSpeedMult();
       const cands = spatial.queryRect(player.x, player.y, range);
@@ -3481,7 +3806,7 @@ export function createSim({
     if (type === "katana") {
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
-      const count = (evolved ? 9 : 2 + w.level) + getBonusProjectiles();
+      const count = (evolved ? 10 : 3 + Math.floor(w.level / 2)) + getBonusProjectiles();
       const baseDmg = getWeaponDamage(w) * (evolved ? 1.25 : 1.0);
       const cands = spatial.queryRect(player.x, player.y, range).slice();
       cands.sort((a, b) => {
@@ -3541,7 +3866,7 @@ export function createSim({
 
     if (type === "aegis") {
       const evolved = isWeaponEvolved(w);
-      const maxCharges = evolved ? 3 : Math.min(3, 1 + Math.floor(w.level / 2));
+      const maxCharges = evolved ? 3 : Math.min(3, 1 + Math.floor(w.level / 3));
       ext.aegisMax = maxCharges;
       if (ext.aegisCharges < maxCharges) {
         ext.aegisCharges++;
@@ -3590,7 +3915,7 @@ export function createSim({
     if (type === "ossuary_arc") {
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
-      const count = (evolved ? 4 : 1 + Math.floor((w.level - 1) / 2)) + getBonusProjectiles();
+      const count = (evolved ? 5 : 1 + Math.floor(w.level / 3)) + getBonusProjectiles();
       const baseDmg = getWeaponDamage(w) * (evolved ? 1.22 : 1.0);
       const spd = (w.def.speed || 440) * getProjSpeedMult();
       const target = spatial.findNearest(player.x, player.y, range * 1.2);
@@ -3616,7 +3941,7 @@ export function createSim({
     if (type === "daggers") {
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
-      const count = (evolved ? 7 : 2 + w.level) + getBonusProjectiles();
+      const count = (evolved ? 8 : 3 + Math.floor(w.level / 2)) + getBonusProjectiles();
       const baseDmg = getWeaponDamage(w);
       const cands = spatial.queryRect(player.x, player.y, range).slice();
       cands.sort((a, b) => {
@@ -3657,7 +3982,7 @@ export function createSim({
       const baseAng = target
         ? Math.atan2(target.y - player.y, target.x - player.x)
         : Math.atan2(ext.lastFacingY, ext.lastFacingX);
-      const maxBounces = evolved ? 10 : (4 + w.level);
+      const maxBounces = evolved ? 12 : (4 + Math.floor(w.level * 0.7));
       for (let i = 0; i < count; i++) {
         const off = count === 1 ? 0 : (i - (count - 1) * 0.5) * 0.22;
         const ang = baseAng + off;
@@ -3719,7 +4044,7 @@ export function createSim({
       const ang = target
         ? Math.atan2(target.y - player.y, target.x - player.x)
         : Math.atan2(ext.lastFacingY, ext.lastFacingX);
-      const jumps = evolved ? 18 : (8 + w.level * 2);
+      const jumps = evolved ? 20 : (8 + w.level);
       pushExtProj(sim.projectiles, {
         uid: nextUid++, x: player.x, y: player.y, startX: player.x, startY: player.y,
         angle: ang, def: w.def, damage: baseDmg, level: w.level,
@@ -3735,7 +4060,7 @@ export function createSim({
     if (type === "rocket") {
       const range = getWeaponRange(w);
       const evolved = isWeaponEvolved(w);
-      const count = (evolved ? 4 : 1 + Math.floor((w.level - 1) / 2)) + getBonusProjectiles();
+      const count = (evolved ? 4 : 1 + Math.floor(w.level / 3)) + getBonusProjectiles();
       const baseDmg = getWeaponDamage(w);
       const initSpd = (w.def.speed || 240) * getProjSpeedMult();
       const target = spatial.findNearest(player.x, player.y, range);
@@ -3786,7 +4111,7 @@ export function createSim({
         const hitDmg = rollWeaponCrit(w, baseDmg);
         damageEnemy(e, hitDmg, w.id, lastRollWasCrit);
         // Hurl enemy violently backward — wall collision deals +50% bonus Wall-Slam DMG!
-        const kb = (e.boss ? 22 : e.miniboss ? 52 : 128) * (evolved ? 1.25 : 1.0);
+        const kb = (e.boss ? 22 : e.miniboss ? 52 : 128) * (evolved ? 1.25 : 1.0) * (e.wardedBy ? 0.35 : 1);
         const nx = Math.cos(bestAng), ny = Math.sin(bestAng);
         const destX = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + nx * kb));
         const destY = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + ny * kb));
@@ -3825,6 +4150,8 @@ export function createSim({
         life: w.def.duration || 14.0,
         maxLife: w.def.duration || 14.0,
         fireAccum: 0.1,
+        recoil: 0,
+        muzzleFlash: 0,
         damage: baseDmg,
         range: getWeaponRange(w),
         evolved,
@@ -4015,7 +4342,7 @@ export function createSim({
       const def = weaponList[i];
       const existing = player.weapons.find((w) => w.id === def.id);
       if (existing) {
-        if (existing.level < SIM_CONFIG.WEAPON_MAX_LEVEL) live.push({ type: "weapon", id: def.id, data: def, maxed: false });
+        if (existing.level < maxWeaponLv) live.push({ type: "weapon", id: def.id, data: def, maxed: false });
         else maxed.push({ type: "weapon", id: def.id, data: def, maxed: true });
       } else if (player.weapons.length < SIM_CONFIG.MAX_WEAPONS) {
         live.push({ type: "weapon", id: def.id, data: def, maxed: false });
@@ -4070,17 +4397,21 @@ export function createSim({
     lastTime = now;
   }
 
-  // Smart Blessing upgrade weighting for 39-weapon sandbox (extended: true only — guarantees >=1 owned upgrade!)
+  // Smart Blessing upgrade weighting for 39-weapon Lv.10 sandbox (extended: true only)
   function pickWeightedUpgrades(live, n) {
     if (!live.length) return [];
     const ownedWepMap = new Map(player.weapons.map((w) => [w.id, w.level]));
+    const hasManyWeps = player.weapons.length >= 3;
+    const ownedBoost = hasManyWeps ? 1.35 : 1.0;
+    const isOwnedWeapon = (c) => c.type === "weapon" && ownedWepMap.has(c.id);
     const isOwned = (c) => (c.type === "weapon" ? ownedWepMap.has(c.id) : Boolean(player.passives[c.id]));
     const weightOf = (c) => {
       if (c.type === "weapon" && ownedWepMap.has(c.id)) {
         const lv = ownedWepMap.get(c.id) || 1;
-        return lv >= 4 ? 3.2 : 2.3; // Gently favor finishing Lv.5 Evolutions!
+        const base = lv >= 9 ? 5.6 : lv >= 6 ? 3.8 : 2.8;
+        return base * ownedBoost;
       }
-      if (c.type === "passive" && player.passives[c.id]) return 1.7;
+      if (c.type === "passive" && player.passives[c.id]) return 2.0 * ownedBoost;
       return 1.0;
     };
 
@@ -4097,8 +4428,9 @@ export function createSim({
       return subPool[subPool.length - 1];
     };
 
-    // Slot 1: Guarantee at least 1 upgrade for an already-equipped non-maxed Weapon or Charm when eligible
-    const ownedPool = pool.filter(isOwned);
+    // Slot 1: Guarantee at least 1 upgrade for an already-equipped non-maxed Weapon (or Charm if all weapons maxed)
+    const ownedWepPool = pool.filter(isOwnedWeapon);
+    const ownedPool = ownedWepPool.length > 0 ? ownedWepPool : pool.filter(isOwned);
     if (ownedPool.length > 0 && chosen.length < n) {
       const first = pickWeightedFrom(ownedPool);
       chosen.push(first);
@@ -4203,7 +4535,7 @@ export function createSim({
         if (dist < p.explodeRadius) {
           damageEnemy(e, p.damage * 0.6, p.id, false);
           if (ext && p.knockback && !e.boss) {
-            const kb = (e.miniboss ? 0.35 : 1) * p.knockback * (1 - dist / p.explodeRadius);
+            const kb = (e.miniboss ? 0.35 : 1) * (e.wardedBy ? 0.35 : 1) * p.knockback * (1 - dist / p.explodeRadius);
             const nx = dist > 1 ? dx / dist : 1, ny = dist > 1 ? dy / dist : 0;
             e.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + nx * kb));
             e.y = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + ny * kb));
@@ -4211,9 +4543,9 @@ export function createSim({
         }
       }
       if (ext && p.id === "rocket") {
-        emitExt({ type: "rocket_blast", x: p.x, y: p.y, radius: p.explodeRadius, evolved: p.level >= 5 });
-        // Siege Rockets Lv.5 (Hellfire Salvo): scatter 3 incendiary cluster bomblets on detonation!
-        if (p.level >= 5 && !p.isBomblet) {
+        emitExt({ type: "rocket_blast", x: p.x, y: p.y, radius: p.explodeRadius, evolved: p.level >= maxWeaponLv });
+        // Siege Rockets Lv.10 (Hellfire Salvo): scatter 3 incendiary cluster bomblets on detonation!
+        if (p.level >= maxWeaponLv && !p.isBomblet) {
           for (let b = 0; b < 3; b++) {
             const ba = (b / 3) * Math.PI * 2 + extRng() * 0.6;
             const bSpd = 180;
@@ -4369,8 +4701,9 @@ export function createSim({
             damageEnemy(e, isExec ? e.hp + 999 : b.damage, b.weaponId, isExec);
             if (!e.boss) {
               e.stunTimer = Math.max(e.stunTimer || 0, b.stun);
-              e.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + (dx / dist) * 28));
-              e.y = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + (dy / dist) * 28));
+              const bkb = e.wardedBy ? 10 : 28;
+              e.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, e.x + (dx / dist) * bkb));
+              e.y = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, e.y + (dy / dist) * bkb));
             }
           }
         }
@@ -4485,17 +4818,120 @@ export function createSim({
       }
     }
 
-    // 7. Mini-Boss & Main-Boss Ground Hazards
+    // 7. Mini-Boss, Main-Boss & Volatile Rusher Ground Hazards
     for (let i = ext.bossHazards.length - 1; i >= 0; i--) {
       const hz = ext.bossHazards[i];
       hz.fuse -= dt;
       if (hz.fuse <= 0) {
-        if (Math.hypot(player.x - hz.x, player.y - hz.y) < hz.radius && !player.invincible) {
-          damagePlayer(hz.damage);
+        if (Math.hypot(player.x - hz.x, player.y - hz.y) < hz.radius) {
+          if (ext.dashTimer > 0) triggerPerfectDodge(hz.x, hz.y);
+          else if (!player.invincible) damagePlayer(hz.damage);
+        }
+        if (hz.leavePool && ext.enemyPools.length < 24) {
+          ext.enemyPools.push({
+            uid: nextUid++, x: hz.x, y: hz.y, radius: Math.round(hz.radius * 0.78),
+            life: 2.8, maxLife: 2.8, tickAccum: 0.35, damage: hz.damage * 0.42, kind: "scorch",
+          });
         }
         emitExt({ type: "mortar_blast", x: hz.x, y: hz.y, radius: hz.radius, evolved: false });
         ext.bossHazards.splice(i, 1);
       }
+    }
+
+    // 7a2. Hex Warden Aegis Tethers (up to 4 nearest non-boss allies within 160px get 38% DR & knockback resist!)
+    ext.wardenLinks.length = 0;
+    for (let i = 0; i < sim.enemies.length; i++) sim.enemies[i].wardedBy = 0;
+    for (let i = 0; i < sim.enemies.length; i++) {
+      const w = sim.enemies[i];
+      if (!w.warden || w.hp <= 0) continue;
+      const tRange = w.type.tetherRange || 160;
+      const near = spatial.queryRect(w.x, w.y, tRange);
+      let linked = 0;
+      for (let j = 0; j < near.length && linked < 4; j++) {
+        const ally = near[j];
+        if (ally === w || ally.hp <= 0 || ally.boss || ally.miniboss || ally.warden || ally.wardedBy) continue;
+        if (Math.hypot(ally.x - w.x, ally.y - w.y) <= tRange) {
+          ally.wardedBy = w.uid;
+          ext.wardenLinks.push({ wx: w.x, wy: w.y, tx: ally.x, ty: ally.y, wUid: w.uid, tUid: ally.uid });
+          linked++;
+        }
+      }
+    }
+
+    // 7a3. Cinder Lobber High-Arcing Cursed Fire Flasks (clear over cover walls -> 2.8s scorched pool!)
+    for (let i = ext.lobberFlasks.length - 1; i >= 0; i--) {
+      const fl = ext.lobberFlasks[i];
+      fl.elapsed += dt;
+      const p = Math.min(1, fl.elapsed / fl.dur);
+      fl.x = fl.sx + (fl.tx - fl.sx) * p;
+      fl.y = fl.sy + (fl.ty - fl.sy) * p;
+      if (p >= 1) {
+        if (Math.hypot(player.x - fl.tx, player.y - fl.ty) < fl.radius) {
+          if (ext.dashTimer > 0) triggerPerfectDodge(fl.tx, fl.ty);
+          else if (!player.invincible) damagePlayer(fl.damage);
+        }
+        if (ext.enemyPools.length < 26) {
+          ext.enemyPools.push({
+            uid: nextUid++, x: fl.tx, y: fl.ty, radius: fl.radius,
+            life: 2.8, maxLife: 2.8, tickAccum: 0.35, damage: fl.damage * 0.55, kind: "scorch",
+          });
+        }
+        emitExt({ type: "mortar_blast", x: fl.tx, y: fl.ty, radius: fl.radius, evolved: false });
+        swapRemove(ext.lobberFlasks, i);
+      }
+    }
+
+    // 7a4. Enemy Ground Hazard Pools (Cinder Lobber scorch, Reaper slash rifts, Void frost-void pools)
+    for (let i = ext.enemyPools.length - 1; i >= 0; i--) {
+      const ep = ext.enemyPools[i];
+      ep.life -= dt;
+      if (ep.life <= 0) { swapRemove(ext.enemyPools, i); continue; }
+      ep.tickAccum += dt;
+      if (ep.tickAccum >= 0.45) {
+        ep.tickAccum -= 0.45;
+        if (Math.hypot(player.x - ep.x, player.y - ep.y) < ep.radius + player.size * 0.4) {
+          if (ext.dashTimer <= 0 && !player.invincible) damagePlayer(ep.damage);
+        }
+      }
+    }
+
+    // 7a5. Main Boss Dread Arena Perimeter (640px radius -> Abyssal Burn 8% Max HP/sec + inward pull if outside!)
+    let activeMainBoss = null;
+    for (let i = 0; i < sim.enemies.length; i++) {
+      const e = sim.enemies[i];
+      if (e.boss && !e.isBossEcho && e.hp > 0) { activeMainBoss = e; break; }
+    }
+    if (activeMainBoss) {
+      if (!ext.bossDreadRing || ext.bossDreadRing.bossUid !== activeMainBoss.uid) {
+        const cx = Math.max(640, Math.min(SIM_CONFIG.ARENA_WIDTH - 640, (player.x + activeMainBoss.x) * 0.5));
+        const cy = Math.max(640, Math.min(SIM_CONFIG.ARENA_HEIGHT - 640, (player.y + activeMainBoss.y) * 0.5));
+        ext.bossDreadRing = { x: cx, y: cy, radius: 640, bossUid: activeMainBoss.uid, burnAccum: 0 };
+      }
+      const ring = ext.bossDreadRing;
+      const rdx = player.x - ring.x, rdy = player.y - ring.y;
+      const rd = Math.hypot(rdx, rdy);
+      if (rd > ring.radius) {
+        // Gentle inward pull toward the Dread Arena + Abyssal Burn (8% Max HP/sec = 4% per 0.5s tick)
+        const inv = rd > 1 ? 1 / rd : 0;
+        player.x -= rdx * inv * 58 * dt;
+        player.y -= rdy * inv * 58 * dt;
+        ring.burnAccum += dt;
+        if (ring.burnAccum >= 0.5) {
+          ring.burnAccum -= 0.5;
+          const burnDmg = Math.max(3, player.maxHp * 0.04);
+          player.hp -= burnDmg;
+          emitExt({ type: "dread_burn", x: player.x, y: player.y, amount: burnDmg });
+          if (player.hp <= 0) {
+            player.hp = 0;
+            player.dead = true;
+          }
+        }
+      } else {
+        ring.burnAccum = 0;
+      }
+    } else {
+      ext.bossDreadRing = null;
+      ext.eclipseDarkness = 0;
     }
 
     // 7b. Spectral Guillotines (0.35s dramatic hang -> colossal slam + Lv.5 chain execution!)
@@ -4685,6 +5121,18 @@ export function createSim({
           bf.chargeTimer -= dt;
         } else {
           bf.activeTimer -= dt;
+          // Mid-sweep 0.45s gold warning flash -> reverse rotation direction!
+          if (!bf.reversed && bf.reverseAt && bf.activeTimer <= bf.reverseAt) {
+            if (bf.reverseWarn <= 0) {
+              bf.reverseWarn = 0.45;
+            } else {
+              bf.reverseWarn -= dt;
+              if (bf.reverseWarn <= 0) {
+                bf.reversed = true;
+                bf.rotSpeed = -bf.rotSpeed * 1.15;
+              }
+            }
+          }
           bf.angle += bf.rotSpeed * dt;
           if (bf.hitIcd > 0) bf.hitIcd -= dt;
           if (bf.hitIcd <= 0) {
@@ -4701,6 +5149,58 @@ export function createSim({
                 else if (!player.invincible) { damagePlayer(bf.damage); bf.hitIcd = 0.45; }
                 break;
               }
+            }
+          }
+          if (bf.activeTimer <= 0) ext.bossEffects.splice(i, 1);
+        }
+      } else if (bf.kind === "collapsing_ring") {
+        bf.life -= dt;
+        const p = Math.max(0, Math.min(1, 1 - bf.life / bf.maxLife));
+        bf.radius = bf.startR + (bf.endR - bf.startR) * p;
+        if (bf.hitIcd > 0) bf.hitIcd -= dt;
+        const dp = Math.hypot(player.x - bf.x, player.y - bf.y);
+        if (bf.hitIcd <= 0 && Math.abs(dp - bf.radius) < 15) {
+          if (ext.dashTimer > 0) { triggerPerfectDodge(bf.x, bf.y); bf.hitIcd = 0.35; }
+          else if (!player.invincible) { damagePlayer(bf.damage); bf.hitIcd = 0.45; }
+        }
+        if (bf.life <= 0) ext.bossEffects.splice(i, 1);
+      } else if (bf.kind === "void_blink") {
+        bf.fuse -= dt;
+        if (bf.fuse <= 0) {
+          const owner = sim.enemies.find((e) => e.uid === bf.bossUid);
+          if (owner) {
+            owner.x = bf.x;
+            owner.y = bf.y;
+          }
+          // Converging diamond shard burst from the blink ambush point!
+          const aim = Math.atan2(player.y - bf.y, player.x - bf.x);
+          for (let k = -3; k <= 3; k++) {
+            const a = aim + k * 0.22;
+            sim.enemyProjectiles.push({
+              uid: nextUid++, x: bf.x, y: bf.y, vx: Math.cos(a) * 290, vy: Math.sin(a) * 290,
+              damage: bf.damage, life: 2.8, size: 7, shouldRemove: false, kind: "void",
+            });
+          }
+          emitExt({ type: "void_pulse", x: bf.x, y: bf.y, radius: 110 });
+          ext.bossEffects.splice(i, 1);
+        }
+      } else if (bf.kind === "rift_laser") {
+        if (bf.chargeTimer > 0) {
+          bf.chargeTimer -= dt;
+        } else {
+          bf.activeTimer -= dt;
+          if (bf.hitIcd > 0) bf.hitIcd -= dt;
+          if (bf.hitIcd <= 0) {
+            const hx = Math.cos(bf.angle) * bf.length * 0.5;
+            const hy = Math.sin(bf.angle) * bf.length * 0.5;
+            const x1 = bf.x - hx, y1 = bf.y - hy;
+            const bx = hx * 2, by = hy * 2;
+            const len2 = bx * bx + by * by || 1;
+            const t = Math.max(0, Math.min(1, ((player.x - x1) * bx + (player.y - y1) * by) / len2));
+            const px = x1 + bx * t, py = y1 + by * t;
+            if (Math.hypot(player.x - px, player.y - py) < player.size + 12) {
+              if (ext.dashTimer > 0) triggerPerfectDodge(px, py);
+              else if (!player.invincible) { damagePlayer(bf.damage); bf.hitIcd = 0.4; }
             }
           }
           if (bf.activeTimer <= 0) ext.bossEffects.splice(i, 1);
@@ -5052,7 +5552,7 @@ export function createSim({
     const aegisWep = player.weapons.find((w) => w.id === "aegis");
     if (aegisWep) {
       const evo = isWeaponEvolved(aegisWep);
-      ext.aegisMax = evo ? 3 : Math.min(3, 1 + Math.floor(aegisWep.level / 2));
+      ext.aegisMax = evo ? 3 : Math.min(3, 1 + Math.floor(aegisWep.level / 3));
       ext.aegisAngle += dt * (evo ? 2.6 : 1.9);
       if (ext.aegisCharges > ext.aegisMax) ext.aegisCharges = ext.aegisMax;
     } else {
@@ -5147,23 +5647,35 @@ export function createSim({
       const tu = ext.turrets[i];
       tu.life -= dt;
       if (tu.life <= 0) { swapRemove(ext.turrets, i); continue; }
+      if (tu.recoil > 0) tu.recoil = Math.max(0, tu.recoil - dt * 6.5);
+      if (tu.muzzleFlash > 0) tu.muzzleFlash = Math.max(0, tu.muzzleFlash - dt);
       tu.fireAccum += dt;
       const fireCd = Math.max(0.16, (tu.evolved ? 0.30 : 0.48) * getCooldownMult());
+      const tgt = spatial.findNearest(tu.x, tu.y, tu.range);
+      if (tgt) {
+        // Smooth live target tracking on the rotating brass head
+        const wantAng = Math.atan2(tgt.y - tu.y, tgt.x - tu.x);
+        let diff = wantAng - tu.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        tu.angle += diff * Math.min(1, dt * 14);
+      }
       if (tu.fireAccum >= fireCd) {
-        const tgt = spatial.findNearest(tu.x, tu.y, tu.range);
         if (tgt) {
           tu.fireAccum = 0;
           tu.angle = Math.atan2(tgt.y - tu.y, tgt.x - tu.x);
+          tu.recoil = 1;
+          tu.muzzleFlash = 0.09;
           const barrels = tu.evolved ? 2 : 1;
           const spd = 640 * getProjSpeedMult();
           for (let b = 0; b < barrels; b++) {
-            const perp = (b === 0 ? -1 : 1) * (barrels === 2 ? 6 : 0);
-            const bx = tu.x - Math.sin(tu.angle) * perp;
-            const by = tu.y + Math.cos(tu.angle) * perp;
+            const perp = (b === 0 ? -1 : 1) * (barrels === 2 ? 5 : 0);
+            const bx = tu.x + Math.cos(tu.angle) * 14 - Math.sin(tu.angle) * perp;
+            const by = tu.y - 3 + Math.sin(tu.angle) * 14 + Math.cos(tu.angle) * perp;
             pushExtProj(sim.projectiles, {
               uid: nextUid++, x: bx, y: by, startX: bx, startY: by,
               angle: tu.angle, def: tu.weapon?.def || ALL_WEAPON_BY_ID.turret,
-              damage: tu.damage, level: tu.evolved ? 5 : (tu.weapon?.level || 1),
+              damage: tu.damage, level: tu.weapon?.level || (tu.evolved ? EXT_MAX_WEAPON_LV : 1),
               size: tu.evolved ? 8 : 6, speed: spd, piercing: tu.evolved, homing: false, arc: false, boomerang: false,
               explode: false, explodeRadius: 0, vx: Math.cos(tu.angle) * spd, vy: Math.sin(tu.angle) * spd,
               life: 1.4, hitEnemies: new Set(), shouldRemove: false, travelDist: 0, maxDist: tu.range * 1.2,
@@ -5471,7 +5983,7 @@ export function createSim({
     const rolledRelic = rollRelic(prefRarity);
     let jackpotWeapon = null;
     if (isJackpot) {
-      const upgradable = player.weapons.filter((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
+      const upgradable = player.weapons.filter((w) => w.level < maxWeaponLv);
       if (upgradable.length) {
         const pick = upgradable[Math.floor(extRng() * upgradable.length)];
         jackpotWeapon = { id: pick.id, fromLevel: pick.level, toLevel: pick.level + 1 };
@@ -5506,13 +6018,16 @@ export function createSim({
     if (ext) {
       ext.totalRunTime += dt;
       ext.procBudgetLeft = 18;
-      const escScale = diffDef.id === "nightmare" ? 1.35 : 1.0;
-      ext.nightTier = getNightEscalation(ext.totalRunTime * escScale);
+      ext.nightTier = getNightEscalation(ext.totalRunTime, diffDef.id === "nightmare");
     }
 
     const timeDiff = 1 + Math.floor(sim.gameTime / 60) * 0.3;
-    const descentHp = ext ? (1 + ext.descentLevel * 0.35) * ext.nightTier.hpMult : 1;
-    const descentDmg = ext ? (1 + ext.descentLevel * 0.2) * ext.nightTier.dmgMult : 1;
+    const isNightmare = diffDef.id === "nightmare";
+    // Rebalanced Hard (+25% HP / +30% DMG) & Nightmare (+55% HP / +65% DMG) multipliers strictly under extended: true!
+    const extDiffHp = ext ? (isNightmare ? (1.55 / diffDef.hpMult) : (1.25 / diffDef.hpMult)) : 1;
+    const extDiffDmg = ext ? (isNightmare ? (1.65 / diffDef.dmgMult) : (1.30 / diffDef.dmgMult)) : 1;
+    const descentHp = ext ? (1 + ext.descentLevel * 0.38) * ext.nightTier.hpMult * extDiffHp : 1;
+    const descentDmg = ext ? (1 + ext.descentLevel * 0.22) * ext.nightTier.dmgMult * extDiffDmg : 1;
     const hpMult = diffDef.hpMult * timeDiff * stageDef.enemyHpMult * descentHp;
     const dmgMult = diffDef.dmgMult * timeDiff * descentDmg;
     sim.enemyDmgMult = dmgMult;
@@ -5536,6 +6051,7 @@ export function createSim({
         ext.lastFacingY = mv.y / ml;
       }
       if (ext.dashCooldown > 0) ext.dashCooldown = Math.max(0, ext.dashCooldown - dt);
+      if (ext.sustainHealIcd > 0) ext.sustainHealIcd = Math.max(0, ext.sustainHealIcd - dt);
       if (ext.bucklerTimer > 0) ext.bucklerTimer = Math.max(0, ext.bucklerTimer - dt);
       if (ext.shatterIcd > 0) ext.shatterIcd = Math.max(0, ext.shatterIcd - dt);
       if (ext.decoyIcd > 0) ext.decoyIcd = Math.max(0, ext.decoyIcd - dt);
@@ -5595,11 +6111,21 @@ export function createSim({
       for (let i = 0; i < ext.bossEffects.length; i++) {
         const bf = ext.bossEffects[i];
         if (bf.kind === "chrono_zone" && Math.hypot(player.x - bf.x, player.y - bf.y) < bf.radius) {
-          chronoSlow = 0.55; // 45% slow inside Temporal Fracture Zone
+          chronoSlow = 0.5; // -50% speed inside Temporal Fracture Zone
           break;
         }
       }
     }
+    if (ext && ext.enemyPools.length && chronoSlow === 1) {
+      for (let i = 0; i < ext.enemyPools.length; i++) {
+        const ep = ext.enemyPools[i];
+        if (ep.kind === "frost_void" && Math.hypot(player.x - ep.x, player.y - ep.y) < ep.radius) {
+          chronoSlow = 0.68;
+          break;
+        }
+      }
+    }
+    const prevPx = player.x, prevPy = player.y;
     const speed = SIM_CONFIG.PLAYER_SPEED * getSpeedMult() * stageDef.playerSpeedMult * chronoSlow;
     if (ext && ext.dashTimer > 0) {
       ext.dashTimer = Math.max(0, ext.dashTimer - dt);
@@ -5630,6 +6156,12 @@ export function createSim({
     else if (player.x > SIM_CONFIG.ARENA_WIDTH - r) player.x = SIM_CONFIG.ARENA_WIDTH - r;
     if (player.y < r) player.y = r;
     else if (player.y > SIM_CONFIG.ARENA_HEIGHT - r) player.y = SIM_CONFIG.ARENA_HEIGHT - r;
+    if (ext && dt > 0.001) {
+      const ivx = (player.x - prevPx) / dt;
+      const ivy = (player.y - prevPy) / dt;
+      ext.playerVelX = ext.playerVelX * 0.65 + ivx * 0.35;
+      ext.playerVelY = ext.playerVelY * 0.65 + ivy * 0.35;
+    }
 
     for (let i = 0; i < player.weapons.length; i++) updateWeapon(player.weapons[i], dt);
 
@@ -5869,6 +6401,16 @@ export function createSim({
           magnetSpeed: 0,
           life: SIM_CONFIG.EXP_ORB_LIFETIME,
         });
+        // Volatile Rusher: on death or proximity contact, primes crisp 0.55s amber blast ring (78px)!
+        if (ext && e.rusher) {
+          ext.bossHazards.push({
+            uid: nextUid++, x: e.x, y: e.y,
+            radius: e.type.blastRadius || 78,
+            fuse: e.type.fuseTime || 0.55, maxFuse: e.type.fuseTime || 0.55,
+            damage: (e.type.blastDamage || 30) * (sim.enemyDmgMult || 1),
+            color: "#FF9F1C", kind: "rusher_blast",
+          });
+        }
         if (e.splitter && e.type.splitInto) {
           const childDef = ENEMY_DEFS[e.type.splitInto];
           if (childDef) {
@@ -5943,9 +6485,9 @@ export function createSim({
             p.x += wHit.nx * (p.size + 4);
             p.y += wHit.ny * (p.size + 4);
             p.hitEnemies.clear();
-            emitExt({ type: "wall_ricochet", x: p.x, y: p.y, angle: p.angle, evolved: p.level >= 5 });
-            // Rusted Chakram Lv.5 (Bloodmill Gyre): each wall bounce splits off a fast mini-saw!
-            if (p.id === "sawblade" && p.level >= 5 && !p.isMiniSaw) {
+            emitExt({ type: "wall_ricochet", x: p.x, y: p.y, angle: p.angle, evolved: p.level >= maxWeaponLv });
+            // Rusted Chakram Lv.10 (Bloodmill Gyre): each wall bounce splits off a fast mini-saw!
+            if (p.id === "sawblade" && p.level >= maxWeaponLv && !p.isMiniSaw) {
               const splitAng = p.angle + (extRng() < 0.5 ? 0.36 : -0.36);
               const mSpd = p.speed * 1.18;
               pushExtProj(sim.projectiles, {
@@ -6015,7 +6557,7 @@ export function createSim({
         const hitR = enemy.size + p.size;
         if (ext ? (hdx * hdx + hdy * hdy < hitR * hitR) : (Math.hypot(hdx, hdy) < hitR)) {
           let dmg = p.damage;
-          let chance = getCritChance() + (p.def?.evolveBonusCrit && p.level >= 5 ? p.def.evolveBonusCrit : 0);
+          let chance = getCritChance() + (p.def?.evolveBonusCrit && p.level >= maxWeaponLv ? p.def.evolveBonusCrit : 0);
           if (ext && p.id === "dice") chance += (ext.diceCritBonus || 0);
           let isCrit = false;
 
@@ -6047,17 +6589,17 @@ export function createSim({
 
           if (ext && p.id === "sawblade") {
             enemy.vulnTimer = Math.max(enemy.vulnTimer || 0, 3.0);
-            enemy.vulnPct = Math.max(enemy.vulnPct || 0, p.level >= 5 ? 0.25 : 0.15);
+            enemy.vulnPct = Math.max(enemy.vulnPct || 0, p.level >= maxWeaponLv ? 0.25 : 0.15);
           }
           if (ext && p.id === "epidemic") {
             enemy.vulnTimer = Math.max(enemy.vulnTimer || 0, 4.0);
             enemy.vulnPct = Math.max(enemy.vulnPct || 0, 0.12);
             enemy.blightTimer = Math.max(enemy.blightTimer || 0, 4.0);
             enemy.blightDmg = Math.max(enemy.blightDmg || 0, p.damage * 0.48);
-            if (p.level >= 5) enemy.blightEvolved = true;
+            if (p.level >= maxWeaponLv) enemy.blightEvolved = true;
           }
           damageEnemy(enemy, dmg, p.id, isCrit, false, false, p.chainDepth || 0);
-          if (ext) emitExt({ type: "proj_hit", weaponId: p.id, x: p.x, y: p.y, angle: p.angle, evolved: p.level >= 5 });
+          if (ext) emitExt({ type: "proj_hit", weaponId: p.id, x: p.x, y: p.y, angle: p.angle, evolved: p.level >= maxWeaponLv });
           p.hitEnemies.add(enemy);
 
           // Hunting Glaive: snap rapidly to next enemy with +14% compounding DMG per bounce!
@@ -6066,7 +6608,7 @@ export function createSim({
               p.glaiveBouncesLeft--;
               p.glaiveBounceCount = (p.glaiveBounceCount || 0) + 1;
               p.damage *= 1.14;
-              const bounceR = p.level >= 5 ? 360 : 280;
+              const bounceR = p.level >= maxWeaponLv ? 360 : 280;
               const near = spatial.queryRect(enemy.x, enemy.y, bounceR);
               let nextTgt = null;
               let bestScore = -1e9;
@@ -6075,7 +6617,7 @@ export function createSim({
                 if (o.uid === enemy.uid || o.hp <= 0) continue;
                 const d = Math.hypot(o.x - enemy.x, o.y - enemy.y);
                 if (d > bounceR) continue;
-                const sc = (p.level >= 5 && (o.boss || o.miniboss) ? 400 : 0) + (!p.hitEnemies.has(o) ? 200 : 0) - d;
+                const sc = (p.level >= maxWeaponLv && (o.boss || o.miniboss) ? 400 : 0) + (!p.hitEnemies.has(o) ? 200 : 0) - d;
                 if (sc > bestScore) { bestScore = sc; nextTgt = o; }
               }
               if (nextTgt) {
@@ -6086,7 +6628,7 @@ export function createSim({
                 p.x = enemy.x;
                 p.y = enemy.y;
                 p.travelDist = 0;
-                emitExt({ type: "glaive_bounce", x1: enemy.x, y1: enemy.y, x2: nextTgt.x, y2: nextTgt.y, evolved: p.level >= 5 });
+                emitExt({ type: "glaive_bounce", x1: enemy.x, y1: enemy.y, x2: nextTgt.x, y2: nextTgt.y, evolved: p.level >= maxWeaponLv });
                 break;
               } else {
                 p.shouldRemove = true;
@@ -6119,7 +6661,7 @@ export function createSim({
                 p.x = enemy.x;
                 p.y = enemy.y;
                 p.travelDist = 0;
-                emitExt({ type: "epidemic_jump", x1: enemy.x, y1: enemy.y, x2: nextTgt.x, y2: nextTgt.y, evolved: p.level >= 5 });
+                emitExt({ type: "epidemic_jump", x1: enemy.x, y1: enemy.y, x2: nextTgt.x, y2: nextTgt.y, evolved: p.level >= maxWeaponLv });
                 break;
               } else {
                 p.shouldRemove = true;
@@ -6143,7 +6685,7 @@ export function createSim({
               p.angle = Math.atan2(nextTgt.y - enemy.y, nextTgt.x - enemy.x);
               p.vx = Math.cos(p.angle) * p.speed;
               p.vy = Math.sin(p.angle) * p.speed;
-              p.diceFace = p.level >= 5 ? [4, 4, 5, 5, 6, 6][Math.floor(extRng() * 6)] : (1 + Math.floor(extRng() * 6));
+              p.diceFace = p.level >= maxWeaponLv ? [4, 4, 5, 5, 6, 6][Math.floor(extRng() * 6)] : (1 + Math.floor(extRng() * 6));
               break;
             }
           }
@@ -6157,13 +6699,28 @@ export function createSim({
       }
     }
 
-    // 6. Enemy projectiles (extended: Pact of the Gambler speed boost + swap-and-pop + 220 cap)
-    const pactSpdMult = ext ? (1 + 0.2 * relicCount("gamblers_pact")) : 1;
+    // 6. Enemy projectiles (extended: Hard/Nightmare speed boost, Reaper Boomerangs, Chrono Re-Aim, swap-and-pop & 220 cap)
+    const extProjSpdMult = ext ? (diffDef.id === "nightmare" ? 1.25 : 1.14) : 1;
+    const pactSpdMult = ext ? (1 + 0.2 * relicCount("gamblers_pact")) * extProjSpdMult : 1;
     if (ext && sim.enemyProjectiles.length > MAX_EXT_ENEMY_PROJ) {
       sim.enemyProjectiles.length = MAX_EXT_ENEMY_PROJ;
     }
     for (let i = sim.enemyProjectiles.length - 1; i >= 0; i--) {
       const ep = sim.enemyProjectiles[i];
+      if (ext && ep.boomState) {
+        ep.boomTimer -= dt;
+        if (ep.boomState === "out" && ep.boomTimer <= 0) {
+          ep.boomState = "pause";
+          ep.boomTimer = 0.35;
+          ep.vx = 0;
+          ep.vy = 0;
+        } else if (ep.boomState === "pause" && ep.boomTimer <= 0) {
+          ep.boomState = "return";
+          const ra = Math.atan2(player.y - ep.y, player.x - ep.x);
+          ep.vx = Math.cos(ra) * 380;
+          ep.vy = Math.sin(ra) * 380;
+        }
+      }
       if (ext && ep.pendulumState) {
         if (ep.pendulumState === "flying") {
           ep.freezeAt -= dt;
@@ -6171,13 +6728,21 @@ export function createSim({
             ep.pendulumState = "frozen";
             ep.vx = 0;
             ep.vy = 0;
+            ep.reaimAngle = Math.atan2(player.y - ep.y, player.x - ep.x);
           }
         } else if (ep.pendulumState === "frozen") {
+          ep.reaimAngle = Math.atan2(player.y - ep.y, player.x - ep.x);
           ep.frozenTimer -= dt;
           if (ep.frozenTimer <= 0) {
             ep.pendulumState = "burst";
-            ep.vx = ep.origVx;
-            ep.vy = ep.origVy;
+            if (ep.reaimOnUnfreeze) {
+              const spd = ep.burstSpeed || 335;
+              ep.vx = Math.cos(ep.reaimAngle) * spd;
+              ep.vy = Math.sin(ep.reaimAngle) * spd;
+            } else {
+              ep.vx = ep.origVx;
+              ep.vy = ep.origVy;
+            }
           }
         }
       }
@@ -6366,16 +6931,20 @@ export function createSim({
           }
         }
       }
-      const def = ENEMY_DEFS[pick] || ENEMY_DEFS.bat;
+      const def = (ext && EXT_ENEMY_DEFS[pick]) || ENEMY_DEFS[pick] || ENEMY_DEFS.bat;
       const angle = rng() * Math.PI * 2;
       const dist = SIM_CONFIG.SPAWN_RADIUS + rng() * 120;
       const spawned = createEnemy(player.x + crCos(angle) * dist, player.y + crSin(angle) * dist, def, hpMult, dmgMult);
-      // Night Escalation Champions (strictly extended: true using extRng!)
-      if (ext && sim.gameTime >= 45 && extRng() < (ext.nightTier?.championChance || 0.05)) {
+      // Cursed Champions: Stage 1 Wave 6 (165s, 8%->20% on Descent II+) on Hard; Wave 4 (90s) on Nightmare!
+      const champStartSec = isNightmare ? 90 : 165;
+      const champChance = ext
+        ? Math.min(0.24, (isNightmare ? 0.1 : 0.08) + ext.descentLevel * 0.06 + Math.max(0, (sim.gameTime - champStartSec) / 180) * 0.04)
+        : 0;
+      if (ext && (sim.gameTime >= champStartSec || ext.descentLevel > 0) && extRng() < champChance) {
         spawned.champion = true;
-        spawned.maxHp *= 1.75;
+        spawned.maxHp *= 1.8;
         spawned.hp = spawned.maxHp;
-        spawned.damage *= 1.2;
+        spawned.damage *= 1.25;
         spawned.size = Math.round(spawned.size * 1.22);
         spawned.expValue = Math.round(spawned.expValue * 1.8);
       }
@@ -6401,7 +6970,14 @@ export function createSim({
             by = Math.max(120, Math.min(SIM_CONFIG.ARENA_HEIGHT - 120, player.y + Math.sin(away) * 420));
           }
         }
-        sim.enemies.push(createEnemy(bx, by, boss, hpMult, dmgMult));
+        const bossHpMult = ext ? hpMult * 1.55 : hpMult;
+        const spawnedBoss = createEnemy(bx, by, boss, bossHpMult, dmgMult);
+        sim.enemies.push(spawnedBoss);
+        if (ext) {
+          const cx = Math.max(640, Math.min(SIM_CONFIG.ARENA_WIDTH - 640, (player.x + bx) * 0.5));
+          const cy = Math.max(640, Math.min(SIM_CONFIG.ARENA_HEIGHT - 640, (player.y + by) * 0.5));
+          ext.bossDreadRing = { x: cx, y: cy, radius: 640, bossUid: spawnedBoss.uid, burnAccum: 0 };
+        }
       }
     }
 
@@ -6602,7 +7178,7 @@ export function createSim({
     }
     if (pc.jackpotWeapon) {
       const w = player.weapons.find((x) => x.id === pc.jackpotWeapon.id);
-      if (w && w.level < SIM_CONFIG.WEAPON_MAX_LEVEL) w.level++;
+      if (w && w.level < maxWeaponLv) w.level++;
     }
     addStylePoints(pc.jackpot ? 130 : 90, { reason: "relic" });
     lastTime = now;
@@ -6625,7 +7201,7 @@ export function createSim({
     }
     if (pc.jackpotWeapon) {
       const w = player.weapons.find((x) => x.id === pc.jackpotWeapon.id);
-      if (w && w.level < SIM_CONFIG.WEAPON_MAX_LEVEL) w.level++;
+      if (w && w.level < maxWeaponLv) w.level++;
     }
     emitExt({
       type: "relic_discarded",
@@ -6692,7 +7268,7 @@ export function createSim({
   function shopBuyWhetstone() {
     if (!ext || !ext.inShop || !ext.shop) return { ok: false, reason: "closed" };
     if (ext.souls < ext.shop.whetstonePrice) return { ok: false, reason: "souls" };
-    const upgradable = player.weapons.filter((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
+    const upgradable = player.weapons.filter((w) => w.level < maxWeaponLv);
     if (!upgradable.length) return { ok: false, reason: "maxed" };
     ext.souls -= ext.shop.whetstonePrice;
     const pick = upgradable[Math.floor(extRng() * upgradable.length)];

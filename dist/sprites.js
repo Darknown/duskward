@@ -187,7 +187,7 @@ export const GOTHIC_TROPHIES = Object.freeze([
   Object.freeze({ id: "first_blood", name: "First Blood", desc: "Slay your first creature of the night.", icon: "whip" }),
   Object.freeze({ id: "shadowstep_master", name: "Shadowstep Master", desc: "Trigger 3 Perfect Dodges in a single run.", icon: "dodge" }),
   Object.freeze({ id: "shrine_seeker", name: "Shrine Seeker", desc: "Claim 3 Ancient Buff Altars in one run.", icon: "altar_sanctuary" }),
-  Object.freeze({ id: "ascended_armament", name: "Ascended Armament", desc: "Evolve any weapon to Level 5.", icon: "might" }),
+  Object.freeze({ id: "ascended_armament", name: "Ascended Armament", desc: "Evolve any weapon to Level 10.", icon: "might" }),
   Object.freeze({ id: "sovereign_of_dusk", name: "Sovereign of Dusk", desc: "Reach SSS Style Rank in combat.", icon: "altar_blood" }),
   Object.freeze({ id: "reaper_slayer", name: "Reaper Slayer", desc: "Vanquish a Boss during the night.", icon: "ui_skull" }),
   Object.freeze({ id: "crypt_survivor", name: "Crypt Survivor", desc: "Survive 3 minutes inside the Bone Crypt.", icon: "soul_drain" }),
@@ -3891,6 +3891,152 @@ export function getSpriteAtlas() {
 
   const player = buildWitchHunterSprite();
 
+  // 4 New Tactical Enemy 16x16 2-Frame Sprites (Marksman, Hex Warden, Cinder Lobber, Volatile Rusher)
+  const MARKSMAN_F0 = [
+    ".....kkkk.......",
+    "....kddddk......",
+    "...kddssddk.....",
+    "...kdrrkddk.....",
+    "....kddddk......",
+    "...kkdssdkkkk...",
+    "..kddssddmmmmmkk",
+    "..kddbbddmkkkkrr",
+    "..kddssddk......",
+    "...kddddk.......",
+    "...kdssdk.......",
+    "...kddddk.......",
+    "...kd..dk.......",
+    "..kk....kk......",
+    "................",
+    "................",
+  ];
+  const MARKSMAN_F1 = [
+    "................",
+    ".....kkkk.......",
+    "....kddddk......",
+    "...kddssddk.....",
+    "...kdrrkddk.....",
+    "....kddddk......",
+    "...kkdssdkkkk...",
+    "..kddssddmmmmmkk",
+    "..kddbbddmkkkkwr",
+    "..kddssddk......",
+    "...kddddk.......",
+    "...kdssdk.......",
+    "....kd.dk.......",
+    "...kk..kk.......",
+    "................",
+    "................",
+  ];
+  const WARDEN_F0 = [
+    "......kk....kk..",
+    ".....kppk..kgrk.",
+    "....kppppk.krwk.",
+    "....kpkkpk.kgrk.",
+    "....kprrpk..kgk.",
+    ".....kppk...kgk.",
+    "...kkppppkk.kgk.",
+    "..kppddddppkkgk.",
+    "..kppdggdppkkgk.",
+    "..kppddddppk.kk.",
+    "...kppppppk.....",
+    "...kppddppk.....",
+    "...kpddddpk.....",
+    "...kdk..kdk.....",
+    "................",
+    "................",
+  ];
+  const WARDEN_F1 = [
+    "............kk..",
+    "......kk...krwk.",
+    ".....kppk..kgrk.",
+    "....kppppk..kgk.",
+    "....kpkkpk..kgk.",
+    "....kprrpk..kgk.",
+    ".....kppk...kgk.",
+    "...kkppppkk.kgk.",
+    "..kppddddppkkgk.",
+    "..kppdggdppk.kk.",
+    "..kppddddppk....",
+    "...kppppppk.....",
+    "...kppddppk.....",
+    "....kdk.kdk.....",
+    "................",
+    "................",
+  ];
+  const LOBBER_F0 = [
+    "..........kk....",
+    ".........kgrk...",
+    "....kkkk.krwk...",
+    "...kssssk.kk....",
+    "..kssrrsskk.....",
+    ".kGgkssssdk.....",
+    ".kgrkssdddk.....",
+    ".kGgkssggdk.....",
+    "..kk.kddddk.....",
+    ".....kssssk.....",
+    "....kss..ssk....",
+    "....kdd..ddk....",
+    "...kk......kk...",
+    "................",
+    "................",
+    "................",
+  ];
+  const LOBBER_F1 = [
+    "................",
+    "..........kk....",
+    ".........krwk...",
+    "....kkkk.kgrk...",
+    "...kssssk.kk....",
+    "..kssrrsskk.....",
+    ".kgrkssssdk.....",
+    ".kGgkssdddk.....",
+    ".kgrkssggdk.....",
+    "..kk.kddddk.....",
+    ".....kssssk.....",
+    ".....ks..sk.....",
+    "....kk....kk....",
+    "................",
+    "................",
+    "................",
+  ];
+  const RUSHER_F0 = [
+    ".....kkkk.......",
+    "....kddddk......",
+    "...kddggddk.....",
+    "...kdrwwrdk.....",
+    "....kddddk......",
+    "..kkddrrddkk....",
+    ".kdddgwwgdddk...",
+    ".kdddrggrdddk...",
+    "..kkddrrddkk....",
+    "....kddddk......",
+    "...kdd..ddk.....",
+    "..kdk....kdk....",
+    "..kk......kk....",
+    "................",
+    "................",
+    "................",
+  ];
+  const RUSHER_F1 = [
+    "................",
+    ".....kkkk.......",
+    "....kddddk......",
+    "...kddrrddk.....",
+    "...kdgwwgdk.....",
+    "....kddddk......",
+    "..kkddggddkk....",
+    ".kdddrwwrdddk...",
+    ".kdddgrrgdddk...",
+    "..kkddggddkk....",
+    "....kddddk......",
+    "....kd..dk......",
+    "...kk....kk.....",
+    "................",
+    "................",
+    "................",
+  ];
+
   const enemies = {
     bat: makeAnimatedPair(BAT_F0, BAT_F1, P),
     zombie: makeAnimatedPair(ZOMBIE_F0, ZOMBIE_F1, P),
@@ -3903,6 +4049,10 @@ export function getSpriteAtlas() {
     slimeling: makeAnimatedPair(SLIMELING_F0, SLIMELING_F1, P),
     bomber: makeAnimatedPair(BOMBER_F0, BOMBER_F1, P),
     illusionist: makeAnimatedPair(ILLUSIONIST_F0, ILLUSIONIST_F1, P),
+    marksman: makeAnimatedPair(MARKSMAN_F0, MARKSMAN_F1, P),
+    warden: makeAnimatedPair(WARDEN_F0, WARDEN_F1, P),
+    lobber: makeAnimatedPair(LOBBER_F0, LOBBER_F1, P),
+    rusher: makeAnimatedPair(RUSHER_F0, RUSHER_F1, P),
   };
 
   const bossSilhouettes = {};
@@ -4211,20 +4361,108 @@ export function getSpriteAtlas() {
       c.fillStyle = "#F5C451"; c.fillRect(5, 3, 14, 14); c.fillRect(7, 17, 10, 4);
       c.fillStyle = "#FFFFFF"; c.fillRect(11, 4, 2, 14); c.fillRect(6, 9, 12, 2);
     }),
-    turret_base: bakeProjStamp(24, 26, (c) => {
-      c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(3, 21, 18, 4);
-      c.fillStyle = "#090C12"; c.fillRect(5, 13, 14, 10); c.fillRect(7, 5, 10, 10);
-      c.fillStyle = "#8C6D2E"; c.fillRect(6, 14, 12, 8);
-      c.fillStyle = "#F5C451"; c.fillRect(8, 6, 8, 8);
-      c.fillStyle = "#E03E4F"; c.fillRect(10, 8, 4, 4);
+    // Heavy wrought-iron & tarnished-brass 24x24 gothic tripod pedestal
+    turret_base: bakeProjStamp(24, 24, (c) => {
+      // Dark ground shadow
+      c.fillStyle = "rgba(0,0,0,0.48)";
+      c.fillRect(4, 18, 16, 4); c.fillRect(6, 17, 12, 6);
+      // 3 wrought-iron splayed tripod legs
+      c.fillStyle = "#090C12";
+      c.fillRect(3, 15, 5, 6); c.fillRect(16, 15, 5, 6); c.fillRect(9, 17, 6, 5);
+      c.fillStyle = "#3B4659";
+      c.fillRect(4, 15, 3, 5); c.fillRect(17, 15, 3, 5); c.fillRect(10, 17, 4, 4);
+      // Brass foot rivets
+      c.fillStyle = "#C99A3B";
+      c.fillRect(4, 19, 2, 1); c.fillRect(18, 19, 2, 1); c.fillRect(11, 20, 2, 1);
+      // Central gear hub + brass collar
+      c.fillStyle = "#090C12";
+      c.fillRect(6, 7, 12, 11); c.fillRect(8, 5, 8, 14);
+      c.fillStyle = "#8C6828";
+      c.fillRect(7, 8, 10, 9);
+      c.fillStyle = "#D4A74A";
+      c.fillRect(8, 7, 8, 7);
+      // Center pivot socket
+      c.fillStyle = "#1E2634";
+      c.fillRect(10, 9, 4, 4);
+      c.fillStyle = "#F5C451";
+      c.fillRect(11, 10, 2, 2);
     }),
-    turret_evo: bakeProjStamp(26, 28, (c) => {
-      c.drawImage(glows.gold, 0, 0, 26, 28);
-      c.fillStyle = "rgba(0,0,0,0.5)"; c.fillRect(3, 23, 20, 4);
-      c.fillStyle = "#090C12"; c.fillRect(5, 14, 16, 11); c.fillRect(7, 5, 12, 11);
-      c.fillStyle = "#CBD5E1"; c.fillRect(6, 15, 14, 9);
-      c.fillStyle = "#F5C451"; c.fillRect(8, 6, 10, 9);
-      c.fillStyle = "#FFFFFF"; c.fillRect(11, 8, 4, 4);
+    // Lv.10 Iron Bastion: silver-obsidian armored tripod with glowing crimson core vents
+    turret_evo: bakeProjStamp(26, 26, (c) => {
+      c.drawImage(glows.crimson, 0, 0, 26, 26);
+      c.fillStyle = "rgba(0,0,0,0.55)";
+      c.fillRect(3, 20, 20, 4); c.fillRect(6, 19, 14, 6);
+      // Heavy obsidian-steel armored legs
+      c.fillStyle = "#090C12";
+      c.fillRect(2, 15, 6, 7); c.fillRect(18, 15, 6, 7); c.fillRect(9, 18, 8, 6);
+      c.fillStyle = "#64748B";
+      c.fillRect(3, 16, 4, 5); c.fillRect(19, 16, 4, 5); c.fillRect(10, 19, 6, 4);
+      c.fillStyle = "#CBD5E1";
+      c.fillRect(4, 16, 2, 2); c.fillRect(20, 16, 2, 2);
+      // Silver-obsidian octagonal chassis
+      c.fillStyle = "#090C12";
+      c.fillRect(6, 6, 14, 13); c.fillRect(8, 4, 10, 16);
+      c.fillStyle = "#2A3342";
+      c.fillRect(7, 7, 12, 11);
+      c.fillStyle = "#94A3B8";
+      c.fillRect(8, 6, 10, 3); c.fillRect(8, 15, 10, 2);
+      // Glowing crimson core vents
+      c.fillStyle = "#E03E4F";
+      c.fillRect(9, 10, 2, 4); c.fillRect(15, 10, 2, 4);
+      c.fillStyle = "#FF8FA0";
+      c.fillRect(12, 10, 2, 4);
+    }),
+    // Rotating brass repeating turret head (oriented along +X, pivot at x=8, y=8)
+    turret_head_base: bakeProjStamp(24, 16, (c) => {
+      // Rear clockwork drum & brass breech
+      c.fillStyle = "#090C12";
+      c.fillRect(2, 3, 11, 10);
+      c.fillRect(11, 5, 12, 6);
+      c.fillStyle = "#8C6828";
+      c.fillRect(3, 4, 9, 8);
+      c.fillStyle = "#F5C451";
+      c.fillRect(4, 5, 7, 3);
+      // Crimson lens sight on top
+      c.fillStyle = "#E03E4F";
+      c.fillRect(6, 6, 3, 4);
+      c.fillStyle = "#FF9EB0";
+      c.fillRect(7, 7, 1, 2);
+      // Fluted steel repeating barrel + brass muzzle ring
+      c.fillStyle = "#94A3B8";
+      c.fillRect(12, 6, 9, 4);
+      c.fillStyle = "#E2E8F0";
+      c.fillRect(12, 6, 9, 2);
+      c.fillStyle = "#F5C451";
+      c.fillRect(20, 5, 2, 6);
+    }),
+    // Lv.10 Iron Bastion twin-barrel silver-obsidian rotating head (pivot at x=9, y=10)
+    turret_head_evo: bakeProjStamp(28, 20, (c) => {
+      // Heavy armored breech housing
+      c.fillStyle = "#090C12";
+      c.fillRect(2, 3, 13, 14);
+      // Twin barrel outlines
+      c.fillRect(13, 3, 14, 5);
+      c.fillRect(13, 12, 14, 5);
+      // Silver-obsidian chassis plates
+      c.fillStyle = "#334155";
+      c.fillRect(3, 4, 11, 12);
+      c.fillStyle = "#CBD5E1";
+      c.fillRect(4, 5, 9, 3); c.fillRect(4, 12, 9, 3);
+      // Glowing crimson core vent spine
+      c.fillStyle = "#E03E4F";
+      c.fillRect(5, 8, 8, 4);
+      c.fillStyle = "#FFE4E8";
+      c.fillRect(7, 9, 4, 2);
+      // Twin gleaming silver barrels + crimson muzzle brakes
+      c.fillStyle = "#CBD5E1";
+      c.fillRect(14, 4, 11, 3);
+      c.fillRect(14, 13, 11, 3);
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(14, 4, 10, 1);
+      c.fillRect(14, 13, 10, 1);
+      c.fillStyle = "#E03E4F";
+      c.fillRect(24, 3, 2, 5);
+      c.fillRect(24, 12, 2, 5);
     }),
     frost_splinter: bakeProjStamp(16, 8, (c) => {
       c.fillStyle = "#7DD3FC"; c.fillRect(2, 2, 12, 4);

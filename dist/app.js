@@ -7,11 +7,14 @@ import {
   ALL_PASSIVE_BY_ID,
   ALL_WEAPON_BY_ID,
   createSim,
+  ENEMY_DEFS,
+  EXT_MAX_WEAPON_LV,
   RELIC_SALVAGE_BY_RARITY,
   SIM_CONFIG,
   STAGE_DEFS,
 } from "./sim.js";
 import {
+  EXT_ENEMY_DEFS,
   getRelicStackSummary,
   getUpgradePreview,
   PEDDLER_QUIPS,
@@ -1465,7 +1468,7 @@ function renderShopModal() {
     ? "FULL"
     : `${statIcon("soul", { size: 12 })}<span>${shop.healPrice}</span>`;
 
-  const hasUpgradable = sim.player.weapons.some((w) => w.level < SIM_CONFIG.WEAPON_MAX_LEVEL);
+  const hasUpgradable = sim.player.weapons.some((w) => w.level < EXT_MAX_WEAPON_LV);
   btnShopWhetstone.disabled = !hasUpgradable;
   btnShopWhetstone.classList.toggle("unaffordable", hasUpgradable && ext.souls < shop.whetstonePrice);
   shopWhetstonePriceEl.innerHTML = hasUpgradable
@@ -1678,7 +1681,7 @@ function renderBuildList(container, items, kind) {
     } else {
       const isWeapon = kind === "weapon";
       const meta = isWeapon ? GOTHIC_WEAPONS[item.id] : GOTHIC_PASSIVES[item.id];
-      const evolved = isWeapon && Boolean(ALL_WEAPON_BY_ID[item.id]?.evolveLevel && item.level >= ALL_WEAPON_BY_ID[item.id].evolveLevel);
+      const evolved = isWeapon && core.isWeaponEvolved({ id: item.id, level: item.level, def: ALL_WEAPON_BY_ID[item.id] });
       const maxStack = isWeapon ? 5 : (ALL_PASSIVE_BY_ID[item.id]?.maxStack || 5);
       el.className = evolved ? "build-item evolved" : "build-item";
       const lvText = isWeapon
@@ -1712,7 +1715,7 @@ function renderDamageBreakdown(sim) {
   const rows = sim.player.weapons.map((w) => ({
     id: w.id,
     level: w.level,
-    evolved: Boolean(ALL_WEAPON_BY_ID[w.id]?.evolveLevel && w.level >= ALL_WEAPON_BY_ID[w.id].evolveLevel),
+    evolved: core.isWeaponEvolved(w),
     dmg: Math.round(dmgMap[w.id] || 0),
   }));
   rows.sort((a, b) => b.dmg - a.dmg);
@@ -2013,20 +2016,20 @@ function renderPauseModal() {
     for (const w of sim.player.weapons) {
       const def = ALL_WEAPON_BY_ID[w.id];
       const meta = GOTHIC_WEAPONS[w.id];
-      const evolved = Boolean(def?.evolveLevel && w.level >= def.evolveLevel);
-      const pipsHtml = evolved
+      const evolved = core.isWeaponEvolved(w);
+      const progHtml = evolved
         ? `<span class="lv-evolved-tag">${statIcon("crown", { size: 11 })}EVOLVED</span>`
-        : Array.from({ length: 5 }, (_, i) => `<span class="lv-pip ${i < w.level ? "on weapon" : ""}"></span>`).join("");
+        : `<span class="lv-bar-wrap"><span class="lv-num-10">LV. ${w.level}/${EXT_MAX_WEAPON_LV}</span><span class="lv-bar-10">${Array.from({ length: EXT_MAX_WEAPON_LV }, (_, i) => `<span class="lv-seg${i < w.level ? " on" : ""}"></span>`).join("")}</span></span>`;
       const row = document.createElement("div");
       row.className = "pause-row";
       row.innerHTML = `
         <div class="pause-row-ico"><img class="px-icon" src="${atlas.iconUrls[w.id] || ""}" alt="" /></div>
         <span class="pause-row-name">${evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id)}</span>
-        <span class="pause-row-pips">${pipsHtml}</span>
+        <span class="pause-row-pips">${progHtml}</span>
       `;
       bindTooltip(row, () => ({
         name: evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id),
-        tag: evolved ? "★ EVOLVED" : `LV. ${w.level}/5`,
+        tag: evolved ? "★ EVOLVED" : `LV. ${w.level}/${EXT_MAX_WEAPON_LV}`,
         stats: `DMG ${Math.round(core.getWeaponDamage(w))} · CD ${core.getWeaponCooldown(w).toFixed(2)}s · RNG ${Math.round(core.getWeaponRange(w))}`,
         desc: meta?.desc || "",
       }));
@@ -2630,7 +2633,7 @@ function updateHud(snap) {
     for (const w of p.weapons) {
       const def = ALL_WEAPON_BY_ID[w.id];
       const meta = GOTHIC_WEAPONS[w.id];
-      const evolved = Boolean(def?.evolveLevel && w.level >= def.evolveLevel);
+      const evolved = core.isWeaponEvolved(w);
       const slot = document.createElement("div");
       slot.className = evolved ? "item-slot evolved" : "item-slot";
       slot.innerHTML = `
@@ -2644,7 +2647,7 @@ function updateHud(snap) {
           : "";
         return {
           name: evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id),
-          tag: evolved ? "★ EVOLVED" : `LV. ${w.level}`,
+          tag: evolved ? "★ EVOLVED" : `LV. ${w.level}/${EXT_MAX_WEAPON_LV}`,
           stats,
           desc: meta?.desc || "",
         };
@@ -2693,17 +2696,18 @@ function processStateDiff(prev, curr) {
     showRibbon(waveLabel.toUpperCase(), "The night deepens", "#F2EAD8", 2.0);
   }
 
-  // 2. Lv.5 weapon evolution detection (zero-allocation scalar map diff!)
+  // 2. Lv.10 weapon evolution detection (zero-allocation scalar map diff!)
   for (let i = 0; i < sim.player.weapons.length; i++) {
     const cw = sim.player.weapons[i];
     const prevLv = prevWeaponLvMap.get(cw.id) || 0;
     const def = ALL_WEAPON_BY_ID[cw.id];
-    if (def?.evolveLevel && cw.level >= def.evolveLevel && prevLv < def.evolveLevel) {
+    const evoLv = def?.evolveLevel ? EXT_MAX_WEAPON_LV : 0;
+    if (evoLv && cw.level >= evoLv && prevLv < evoLv) {
       const meta = GOTHIC_WEAPONS[cw.id];
       renderer.onEvolution(sim.player.x, sim.player.y);
       audio.playEvolution();
       hitstopSec = Math.max(hitstopSec, 0.025);
-      showRibbon(`EVOLVED — ${(meta?.evolveName || cw.id).toUpperCase()}`, `${meta?.name || cw.id} ascended to Level 5`, "#F5C451", 3.2);
+      showRibbon(`EVOLVED — ${(meta?.evolveName || cw.id).toUpperCase()}`, `${meta?.name || cw.id} ascended to Level ${EXT_MAX_WEAPON_LV}`, "#F5C451", 3.2);
       unlockTrophy("ascended_armament");
     }
     prevWeaponLvMap.set(cw.id, cw.level);
@@ -2845,6 +2849,16 @@ function processStateDiff(prev, curr) {
         renderer.onBossPhase2(ev.x, ev.y);
         audio.playBossPhase2();
         showRibbon(`${(ev.name || "BOSS").toUpperCase()} — PHASE II`, "The night unleashes its true wrath!", "#F5C451", 3.0);
+      } else if (ev.type === "boss_stagger") {
+        renderer.spawnFloatingText("WARD SHATTERED!", ev.x, ev.y - 44, "crit");
+        renderer._spawnWeaponFx({ kind: "ring", x: ev.x, y: ev.y, range: 130, life: 0.35, color: "#9AE6FF" });
+        renderer.shakeAmount = Math.max(renderer.shakeAmount, 0.55);
+        audio.playEvolution();
+      } else if (ev.type === "sniper_lock") {
+        audio.playRailgunLock(false);
+      } else if (ev.type === "dread_burn") {
+        renderer.spawnFloatingText("ABYSSAL BURN", ev.x, ev.y - 26, "hurt");
+        audio.playColdTick();
       } else if (ev.type === "metronome_beat") {
         renderer.onMetronomeBeat(ev.x, ev.y);
       } else if (ev.type === "style_rank_up") {
@@ -3566,6 +3580,8 @@ window.__DUSKWARD_QA__ = {
   getCore: () => core,
   getMode: () => mode,
   getRenderer: () => renderer,
+  getWeaponDefs: () => ALL_WEAPON_BY_ID,
+  getEnemyDefs: () => ({ ...ENEMY_DEFS, ...EXT_ENEMY_DEFS }),
   getChestCinematic: () => chestCinematic,
   getDeathCinematic: () => deathCinematic,
   openShopModal: () => { core.openHollowMarket(); openShopModal(); },
@@ -3602,7 +3618,7 @@ window.__DUSKWARD_QA__ = {
     // Equip high-cadence + RoR2 proc weapons & infinite stacked relics
     const wantWeapons = ["whip", "sawblade", "tome", "railgun", "totem", "magic_wand"];
     sim.player.weapons = wantWeapons.map((id) => ({
-      def: ALL_WEAPON_BY_ID[id], id, level: 5, cooldown: 0.05, shards: null,
+      def: ALL_WEAPON_BY_ID[id], id, level: 10, cooldown: 0.05, shards: null,
     }));
     const stackRelics = ["wisp_lantern", "lute_of_ruin", "atg_bone_pod", "shatterglass_lens", "ember_signet", "obsidian_glass", "crows_talons", "hunters_glass"];
     for (const rid of stackRelics) { core.grantRelic(rid); core.grantRelic(rid); }

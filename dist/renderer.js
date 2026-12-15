@@ -1298,6 +1298,8 @@ export class GothicRenderer {
       if (ext && ext.emberVortices?.length) this._drawEmberVortices(ctx, ext.emberVortices, camX, camY, viewW, viewH);
       if (ext && ext.plagueClouds.length) this._drawPlagueClouds(ctx, ext.plagueClouds, camX, camY, viewW, viewH);
       if (ext && ext.dashWakes.length) this._drawDashWakes(ctx, ext.dashWakes);
+      if (ext && ext.bossDreadRing) this._drawBossDreadRing(ctx, ext.bossDreadRing, sim.player);
+      if (ext && ext.enemyPools?.length) this._drawEnemyPools(ctx, ext.enemyPools, camX, camY, viewW, viewH);
       if (ext && ext.bossHazards.length) this._drawBossHazards(ctx, ext.bossHazards);
       if (ext && ext.bossEffects.length) this._drawBossEffects(ctx, ext.bossEffects);
 
@@ -1313,12 +1315,12 @@ export class GothicRenderer {
       }
       if (ext && ext.totems?.length) {
         this._drawTotems(ctx, ext.totems, camX, camY, viewW, viewH);
-        if (ext.flameTrails?.length) this._drawFlameTrails(ctx, ext.flameTrails, camX, camY, viewW, viewH);
-        if (ext.railFissures?.length) this._drawRailFissures(ctx, ext.railFissures);
-        if (ext.starfalls?.length) this._drawStarfalls(ctx, ext.starfalls);
-        if (ext.blackholes?.length) this._drawBlackholes(ctx, ext.blackholes);
-        if (ext.turrets?.length) this._drawTurrets(ctx, ext.turrets);
       }
+      if (ext && ext.flameTrails?.length) this._drawFlameTrails(ctx, ext.flameTrails, camX, camY, viewW, viewH);
+      if (ext && ext.railFissures?.length) this._drawRailFissures(ctx, ext.railFissures);
+      if (ext && ext.starfalls?.length) this._drawStarfalls(ctx, ext.starfalls);
+      if (ext && ext.blackholes?.length) this._drawBlackholes(ctx, ext.blackholes);
+      if (ext && ext.turrets?.length) this._drawTurrets(ctx, ext.turrets);
       if (ext && ext.portal) {
         this._drawPortal(ctx, ext.portal);
       }
@@ -1342,8 +1344,9 @@ export class GothicRenderer {
       // 10. Ground-layer Weapon FX (nova, garlic pulse, rings)
       this._drawWeaponFx(ctx, "ground");
 
-      // 11. Enemies & Mini-Bosses + Sanguine Chains Tethers + Phantom Mirrors
+      // 11. Enemies & Mini-Bosses + Sanguine Chains & Hex Warden Tethers + Phantom Mirrors
       if (ext && ext.chainLinks.length) this._drawChainLinks(ctx, ext.chainLinks);
+      if (ext && ext.wardenLinks?.length) this._drawWardenLinks(ctx, ext.wardenLinks);
       for (let i = 0; i < sim.enemies.length; i++) {
         const e = sim.enemies[i];
         if (e.x < camX - 150 || e.x > camX + viewW + 150 || e.y < camY - 150 || e.y > camY + viewH + 150) continue;
@@ -1371,6 +1374,7 @@ export class GothicRenderer {
       if (ext && ext.bells.length) this._drawBells(ctx, ext.bells);
       if (ext && ext.mortars.length) this._drawMortars(ctx, ext.mortars);
       if (ext && ext.plagueFlasks.length) this._drawPlagueFlasks(ctx, ext.plagueFlasks);
+      if (ext && ext.lobberFlasks?.length) this._drawLobberFlasks(ctx, ext.lobberFlasks);
       if (ext && ext.guillotines.length) this._drawGuillotines(ctx, ext.guillotines);
       if (ext && ext.railLocks?.length) this._drawRailLocks(ctx, sim.player, ext.railLocks);
       if (ext && ext.aegisCharges > 0) this._drawAegis(ctx, sim.player, ext);
@@ -1387,21 +1391,59 @@ export class GothicRenderer {
       for (let i = 0; i < sim.enemyProjectiles.length; i++) {
         const ep = sim.enemyProjectiles[i];
         if (ep.x < eMinX || ep.x > eMaxX || ep.y < eMinY || ep.y > eMaxY) continue;
-        if (ep.kind === "scythe") {
+        if (ep.kind === "scythe" || ep.kind === "reaper_boom") {
+          const isBoom = ep.kind === "reaper_boom";
+          const paused = isBoom && ep.boomState === "pause";
           ctx.save();
           ctx.translate(ep.x, ep.y);
-          ctx.rotate(this.elapsedSec * 14 + ep.uid);
-          ctx.strokeStyle = "#E03E4F";
-          ctx.lineWidth = 4;
+          if (paused) {
+            // Sharp lock-on gleam before snapping straight back at the hunter!
+            const aimBack = Math.atan2(sim.player.y - ep.y, sim.player.x - ep.x);
+            ctx.strokeStyle = "rgba(255, 240, 194, 0.52)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(aimBack) * 95, Math.sin(aimBack) * 95);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.rotate(this.elapsedSec * (paused ? 26 : 16) + ep.uid);
+          const rad = isBoom ? 13 : 10;
+          ctx.strokeStyle = paused ? "#F5C451" : "#E03E4F";
+          ctx.lineWidth = isBoom ? 4.5 : 4;
           ctx.beginPath();
-          ctx.arc(0, 0, 10, -0.9, 1.4);
+          ctx.arc(0, 0, rad, -1.0, 1.5);
           ctx.stroke();
-          ctx.strokeStyle = "#F2EAD8";
+          ctx.strokeStyle = paused ? "#FFFFFF" : "#F2EAD8";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(0, 0, 10, -0.7, 1.2);
+          ctx.arc(0, 0, rad, -0.75, 1.25);
           ctx.stroke();
           ctx.restore();
+        } else if (ep.kind === "sniper") {
+          // Dusk Marksman high-velocity wall-blockable crimson sniper lance
+          const ang = Math.atan2(ep.vy, ep.vx);
+          const tx = Math.cos(ang), ty = Math.sin(ang);
+          ctx.strokeStyle = "rgba(224, 62, 79, 0.55)";
+          ctx.lineWidth = 7;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(ep.x - tx * 24, ep.y - ty * 24);
+          ctx.lineTo(ep.x + tx * 8, ep.y + ty * 8);
+          ctx.stroke();
+          ctx.strokeStyle = "#FF6B7A";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(ep.x - tx * 18, ep.y - ty * 18);
+          ctx.lineTo(ep.x + tx * 8, ep.y + ty * 8);
+          ctx.stroke();
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(ep.x - tx * 8, ep.y - ty * 8);
+          ctx.lineTo(ep.x + tx * 8, ep.y + ty * 8);
+          ctx.stroke();
         } else if (ep.kind === "chrono") {
           ctx.drawImage(pStamps.enemy_chrono, Math.round(ep.x - 9), Math.round(ep.y - 9));
           if (ep.pendulumState === "frozen") {
@@ -1410,6 +1452,18 @@ export class GothicRenderer {
             ctx.beginPath();
             ctx.arc(ep.x, ep.y, 13, 0, Math.PI * 2);
             ctx.stroke();
+            if (typeof ep.reaimAngle === "number") {
+              ctx.save();
+              ctx.strokeStyle = "rgba(245, 196, 81, 0.55)";
+              ctx.lineWidth = 1.4;
+              ctx.setLineDash([5, 5]);
+              ctx.beginPath();
+              ctx.moveTo(ep.x, ep.y);
+              ctx.lineTo(ep.x + Math.cos(ep.reaimAngle) * 78, ep.y + Math.sin(ep.reaimAngle) * 78);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
           }
         } else if (ep.kind === "void") {
           ctx.drawImage(pStamps.enemy_void, Math.round(ep.x - 9), Math.round(ep.y - 9));
@@ -1899,20 +1953,67 @@ export class GothicRenderer {
 
   _drawTurrets(ctx, turrets) {
     const pStamps = this.atlas.projSprites;
+    const glows = this.atlas.glows;
     ctx.save();
     for (let i = 0; i < turrets.length; i++) {
       const tu = turrets[i];
-      const st = tu.evolved ? pStamps.turret_evo : pStamps.turret_base;
-      ctx.drawImage(st, Math.round(tu.x - st.width * 0.5), Math.round(tu.y - st.height * 0.5));
-      // Rotating brass/steel gun barrel
+      const frac = Math.max(0, Math.min(1, tu.life / Math.max(0.1, tu.maxLife || 14)));
+      const ringR = tu.evolved ? 17 : 15;
+
+      // Soft pre-baked floor glow + sleek circular lifetime progress arc around the tripod base
+      if (glows) {
+        ctx.globalAlpha = tu.evolved ? 0.36 : 0.24;
+        const gImg = tu.evolved ? glows.crimson : glows.gold;
+        ctx.drawImage(gImg, Math.round(tu.x - 24), Math.round(tu.y - 20), 48, 48);
+        ctx.globalAlpha = 1;
+      }
+      ctx.strokeStyle = "rgba(9, 12, 18, 0.72)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(tu.x, tu.y + 4, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = tu.evolved ? "#E03E4F" : "#F5C451";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(tu.x, tu.y + 4, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + frac * Math.PI * 2);
+      ctx.stroke();
+
+      // Heavy wrought-iron & brass tripod pedestal planted on the floor
+      const baseSt = tu.evolved ? pStamps.turret_evo : pStamps.turret_base;
+      ctx.drawImage(baseSt, Math.round(tu.x - baseSt.width * 0.5), Math.round(tu.y - baseSt.height * 0.5));
+
+      // Independently rotating turret head with crisp recoil kick & barrel-tip muzzle spark
+      const headSt = tu.evolved ? pStamps.turret_head_evo : pStamps.turret_head_base;
+      const recoilPx = (tu.recoil || 0) * 3.2;
+      const pivX = tu.evolved ? 9 : 8;
+      const pivY = tu.evolved ? 10 : 8;
       ctx.save();
       ctx.translate(tu.x, tu.y - 3);
       ctx.rotate(tu.angle);
-      ctx.fillStyle = "#090C12";
-      ctx.fillRect(0, tu.evolved ? -4 : -2.5, 16, tu.evolved ? 8 : 5);
-      ctx.fillStyle = tu.evolved ? "#F5C451" : "#CBD5E1";
-      ctx.fillRect(1, tu.evolved ? -3 : -1.5, 14, tu.evolved ? 2 : 3);
-      if (tu.evolved) ctx.fillRect(1, 1, 14, 2);
+      ctx.drawImage(headSt, Math.round(-pivX - recoilPx), Math.round(-pivY));
+
+      if (tu.muzzleFlash > 0) {
+        const mf = Math.min(1, tu.muzzleFlash / 0.09);
+        const tipX = (tu.evolved ? 18 : 15) - recoilPx;
+        ctx.globalAlpha = 0.85 * mf;
+        if (tu.evolved) {
+          // Twin crimson-white muzzle bursts for Iron Bastion
+          for (const oy of [-4.5, 4.5]) {
+            ctx.fillStyle = "#E03E4F";
+            ctx.fillRect(tipX, oy - 3, 7 * mf + 2, 6);
+            ctx.fillStyle = "#FFF1D0";
+            ctx.fillRect(tipX, oy - 1.5, 4 * mf + 1, 3);
+          }
+        } else {
+          // Crisp brass-gold muzzle spark at barrel tip
+          ctx.fillStyle = "#F5C451";
+          ctx.fillRect(tipX, -3.5, 7 * mf + 2, 7);
+          ctx.fillStyle = "#FFF7DC";
+          ctx.fillRect(tipX, -1.5, 4 * mf + 1, 3);
+        }
+        ctx.globalAlpha = 1;
+      }
       ctx.restore();
     }
     ctx.restore();
@@ -1920,7 +2021,8 @@ export class GothicRenderer {
 
   _drawAegis(ctx, player, ext) {
     const pStamps = this.atlas.projSprites;
-    const evolved = Boolean(player.weapons.find((w) => w.id === "aegis" && w.level >= 5));
+    const evoLv = ext ? 10 : 5;
+    const evolved = Boolean(player.weapons.find((w) => w.id === "aegis" && w.level >= evoLv));
     const st = evolved ? pStamps.aegis_evo : pStamps.aegis_shield;
     const count = ext.aegisCharges;
     const rad = 38;
@@ -2003,6 +2105,135 @@ export class GothicRenderer {
     ctx.fillStyle = nb.affordable ? "#F5C451" : "#B84452";
     ctx.fillText(text, bx, by);
     ctx.restore();
+  }
+
+  _drawBossDreadRing(ctx, ring, player) {
+    const pulse = 0.65 + Math.sin(this.elapsedSec * 3.8) * 0.2;
+    const dist = Math.hypot(player.x - ring.x, player.y - ring.y);
+    const nearEdge = dist > ring.radius - 130;
+    const outside = dist > ring.radius;
+    ctx.save();
+    ctx.translate(ring.x, ring.y);
+    // Outer soft crimson warning band
+    ctx.strokeStyle = outside
+      ? "rgba(224, 62, 79, 0.42)"
+      : nearEdge ? "rgba(224, 62, 79, 0.24)" : "rgba(224, 62, 79, 0.14)";
+    ctx.lineWidth = outside ? 22 : 14;
+    ctx.beginPath();
+    ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    // Crisp gothic forged-crimson dashed perimeter
+    ctx.strokeStyle = outside ? "#FF6B7A" : `rgba(224, 62, 79, ${(0.55 + pulse * 0.35).toFixed(3)})`;
+    ctx.lineWidth = outside ? 3.2 : 2.2;
+    ctx.setLineDash([18, 10]);
+    ctx.lineDashOffset = -this.elapsedSec * 28;
+    ctx.beginPath();
+    ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Antique-gold ritual compass ticks around the 640px Dread Ring
+    ctx.strokeStyle = "rgba(245, 196, 81, 0.55)";
+    ctx.lineWidth = 1.6;
+    const ticks = 24;
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2 + this.elapsedSec * 0.08;
+      const inner = i % 3 === 0 ? ring.radius - 14 : ring.radius - 7;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * (ring.radius + 5), Math.sin(a) * (ring.radius + 5));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawEnemyPools(ctx, pools, camX, camY, viewW, viewH) {
+    const glows = this.atlas.glows;
+    for (let i = 0; i < pools.length; i++) {
+      const ep = pools[i];
+      if (ep.x + ep.radius < camX || ep.x - ep.radius > camX + viewW || ep.y + ep.radius < camY || ep.y - ep.radius > camY + viewH) continue;
+      const fade = Math.min(1, ep.life / 0.55);
+      const pulse = 0.92 + Math.sin(this.elapsedSec * 7 + ep.uid) * 0.08;
+      const r = ep.radius * pulse;
+      const isFrost = ep.kind === "frost_void";
+      const isRift = ep.kind === "slash_rift";
+      ctx.save();
+      ctx.globalAlpha = fade * (isRift ? 0.62 : 0.54);
+      ctx.drawImage(isFrost ? glows.violet : isRift ? glows.crimson : glows.amber, ep.x - r, ep.y - r, r * 2, r * 2);
+      ctx.globalAlpha = fade * 0.78;
+      ctx.strokeStyle = isFrost ? "#9AE6FF" : isRift ? "#FF4D6D" : "#FF7A3D";
+      ctx.lineWidth = isRift ? 2.2 : 1.8;
+      ctx.setLineDash(isRift ? [8, 5] : [5, 5]);
+      ctx.beginPath();
+      ctx.arc(ep.x, ep.y, r * 0.86, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  _drawWardenLinks(ctx, links) {
+    ctx.save();
+    const dashOff = -this.elapsedSec * 36;
+    for (let i = 0; i < links.length; i++) {
+      const l = links[i];
+      ctx.strokeStyle = "rgba(192, 86, 255, 0.28)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(l.wx, l.wy);
+      ctx.lineTo(l.tx, l.ty);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#D87CFF";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = dashOff;
+      ctx.beginPath();
+      ctx.moveTo(l.wx, l.wy);
+      ctx.lineTo(l.tx, l.ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Tiny crimson-violet aegis rune midpoint
+      const mx = (l.wx + l.tx) * 0.5;
+      const my = (l.wy + l.ty) * 0.5;
+      ctx.fillStyle = "#F5D0FE";
+      ctx.fillRect(mx - 2, my - 2, 4, 4);
+    }
+    ctx.restore();
+  }
+
+  _drawLobberFlasks(ctx, flasks) {
+    for (let i = 0; i < flasks.length; i++) {
+      const fl = flasks[i];
+      const p = Math.max(0, Math.min(1, fl.elapsed / (fl.dur || 0.85)));
+      const arcH = Math.sin(p * Math.PI) * 125;
+      ctx.save();
+      // Landing danger ring telegraph
+      ctx.fillStyle = `rgba(255, 107, 61, ${(0.08 + p * 0.18).toFixed(3)})`;
+      ctx.strokeStyle = "#FF6B3D";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(fl.tx, fl.ty, fl.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#FFD166";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(fl.tx, fl.ty, Math.max(6, fl.radius * p), 0, Math.PI * 2);
+      ctx.stroke();
+      // Tumbling cursed ember flask mid-air
+      ctx.translate(fl.x, fl.y - arcH);
+      ctx.rotate(p * Math.PI * 5);
+      ctx.fillStyle = "#090C12";
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.fillStyle = "#FF6B3D";
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.fillStyle = "#FFF0C2";
+      ctx.fillRect(-2, -2, 3, 3);
+      ctx.restore();
+    }
   }
 
   _drawBossHazards(ctx, hazards) {
@@ -2334,17 +2565,71 @@ export class GothicRenderer {
             ctx.stroke();
             ctx.setLineDash([]);
           } else {
-            ctx.strokeStyle = "rgba(192, 86, 255, 0.42)";
-            ctx.lineWidth = 22;
+            const warn = bf.reverseWarn > 0;
+            const flash = warn && Math.floor(this.elapsedSec * 22) % 2 === 0;
+            ctx.strokeStyle = warn ? "rgba(245, 196, 81, 0.58)" : "rgba(192, 86, 255, 0.42)";
+            ctx.lineWidth = warn ? 28 : 22;
             ctx.lineCap = "round";
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
-            ctx.strokeStyle = "#C056FF";
-            ctx.lineWidth = 10;
+            ctx.strokeStyle = warn ? (flash ? "#FFF5D6" : "#F5C451") : "#C056FF";
+            ctx.lineWidth = warn ? 12 : 10;
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
             ctx.strokeStyle = "#FFFFFF";
             ctx.lineWidth = 4;
             ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
           }
+        }
+      } else if (bf.kind === "collapsing_ring") {
+        ctx.translate(bf.x, bf.y);
+        const p = Math.max(0, Math.min(1, 1 - bf.life / (bf.maxLife || 1.65)));
+        ctx.strokeStyle = "rgba(192, 86, 255, 0.34)";
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(12, bf.radius), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = p > 0.72 ? "#FFFFFF" : "#D87CFF";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(12, bf.radius), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (bf.kind === "void_blink") {
+        const p = 1 - Math.max(0, bf.fuse / (bf.maxFuse || 0.7));
+        ctx.translate(bf.x, bf.y);
+        ctx.fillStyle = `rgba(192, 86, 255, ${(0.12 + p * 0.28).toFixed(3)})`;
+        ctx.strokeStyle = p > 0.7 ? "#FFFFFF" : "#C056FF";
+        ctx.lineWidth = 2.5;
+        const r = 64 * (1 - p * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(0, -r); ctx.lineTo(r * 0.65, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.65, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 12 + p * 26, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (bf.kind === "rift_laser") {
+        const hx = Math.cos(bf.angle) * bf.length * 0.5;
+        const hy = Math.sin(bf.angle) * bf.length * 0.5;
+        const x1 = bf.x - hx, y1 = bf.y - hy;
+        const x2 = bf.x + hx, y2 = bf.y + hy;
+        if (bf.chargeTimer > 0) {
+          const cp = 1 - bf.chargeTimer / (bf.maxCharge || 0.75);
+          ctx.strokeStyle = `rgba(224, 62, 79, ${(0.32 + cp * 0.6).toFixed(3)})`;
+          ctx.lineWidth = 2 + cp * 2.5;
+          ctx.setLineDash([10, 6]);
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "rgba(192, 86, 255, 0.44)";
+          ctx.lineWidth = 24;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.strokeStyle = "#FF4D6D";
+          ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         }
       } else if (bf.kind === "chrono_zone") {
         const p = 1 - Math.max(0, bf.fuse / (bf.maxFuse || 0.85));
@@ -3682,7 +3967,7 @@ export class GothicRenderer {
     const sq = rec ? rec.squash : 0;
 
     // Ultra-fast zero-save/restore stamp path for standard horde enemies (eliminates 250x save/restore + ellipse!)
-    if (!e.boss && !e.miniboss && !e.bomber && !e.isClone && !e.isBossEcho && !e.dashActive && !e.shielded && e.id !== "ghost" && e.slowTimer <= 0 && sq <= 0.01) {
+    if (!e.boss && !e.miniboss && !e.bomber && !e.isClone && !e.isBossEcho && !e.dashActive && !e.lungeWindup && !e.sniperLockTimer && !e.wardedBy && !e.rushing && !e.shielded && e.id !== "ghost" && e.slowTimer <= 0 && sq <= 0.01) {
       const ex = Math.round(e.x + rx);
       const ey = Math.round(e.y + ry);
       ctx.fillStyle = "rgba(6, 9, 14, 0.45)";
@@ -3817,7 +4102,27 @@ export class GothicRenderer {
       ctx.restore();
     }
 
-    // Wolf crimson dash trail
+    // Wolf predictive Flank-Lunger crouch gleam & crimson dash trail
+    if (e.lungeWindup > 0) {
+      ctx.save();
+      const ang = e.dashAngle || 0;
+      ctx.strokeStyle = "rgba(224, 62, 79, 0.72)";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(ang) * 115, Math.sin(ang) * 115);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Crimson predator eye-gleam star
+      ctx.strokeStyle = "#FF6B7A";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-10, -8); ctx.lineTo(10, -8);
+      ctx.moveTo(0, -16); ctx.lineTo(0, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (e.dasher && e.dashActive > 0) {
       ctx.save();
       ctx.strokeStyle = "rgba(224, 62, 79, 0.72)";
@@ -3825,6 +4130,54 @@ export class GothicRenderer {
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(-Math.cos(e.dashAngle) * 46, -Math.sin(e.dashAngle) * 46);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Dusk Marksman 0.85s crimson sniper sightline (flashes bone-white during final 0.23s frozen lock!)
+    if (e.sniperLockTimer > 0) {
+      ctx.save();
+      const ang = e.sniperAngle || 0;
+      const frozen = Boolean(e.sniperFrozen);
+      const blink = frozen && Math.floor(this.elapsedSec * 28) % 2 === 0;
+      ctx.strokeStyle = frozen ? (blink ? "#FFFFFF" : "#FF4D6D") : "rgba(224, 62, 79, 0.68)";
+      ctx.lineWidth = frozen ? 2.4 : 1.5;
+      if (!frozen) ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(ang) * 480, Math.sin(ang) * 480);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Hex Warden-warded ally pulsing crimson-violet Aegis rim
+    if (e.wardedBy && !e.boss && !e.miniboss) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(216, 124, 255, 0.86)";
+      ctx.fillStyle = "rgba(192, 86, 255, 0.14)";
+      ctx.lineWidth = 2;
+      const r = e.size + 6;
+      ctx.beginPath();
+      for (let h = 0; h < 6; h++) {
+        const a = (h / 6) * Math.PI * 2 + this.elapsedSec * 1.4;
+        const hx = Math.cos(a) * r, hy = Math.sin(a) * r;
+        if (h === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Volatile Rusher surging amber-crimson detonation aura
+    if (e.rushing && !e.boss) {
+      ctx.save();
+      const pulse = 0.6 + Math.abs(Math.sin(this.elapsedSec * 18)) * 0.4;
+      ctx.strokeStyle = `rgba(255, 165, 61, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.size + 6 + pulse * 3, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -3906,16 +4259,55 @@ export class GothicRenderer {
       else this.hitFlashFrames.set(e.uid, flashLeft - 1);
     }
 
-    // Golem spectral shield ring
+    // Golem spectral shield ring & Necromancer Breakable Bone Ward bar / Stagger halo / Chrono Lich real-mask gleam
     if (e.shielded && e.shieldHp > 0) {
-      const shieldMax = (e.type.shieldHp || 60) * (e.maxHp / Math.max(1, e.type.hp));
+      const shieldMax = e.boss && e.id === "necromancer"
+        ? Math.max(1, e.maxHp * 0.18)
+        : (e.type.shieldHp || 60) * (e.maxHp / Math.max(1, e.type.hp));
       const spct = Math.max(0.08, Math.min(1, e.shieldHp / Math.max(1, shieldMax)));
       ctx.save();
-      ctx.strokeStyle = "#5EEAD4";
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = e.boss ? "#9AE6FF" : "#5EEAD4";
+      ctx.lineWidth = e.boss ? 3.5 : 2.5;
       ctx.beginPath();
-      ctx.arc(0, 0, e.size + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * spct);
+      ctx.arc(0, 0, e.size + (e.boss ? 14 : 7), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * spct);
       ctx.stroke();
+      if (e.boss && e.id === "necromancer" && e.boneWardTimer > 0) {
+        const bw = 72;
+        const by = -Math.round(dh * 0.5) - 18;
+        ctx.fillStyle = "#090C12";
+        ctx.fillRect(-bw * 0.5 - 1, by - 1, bw + 2, 7);
+        ctx.fillStyle = "#9AE6FF";
+        ctx.fillRect(-bw * 0.5, by, Math.round(bw * spct), 5);
+      }
+      ctx.restore();
+    }
+    if (e.boss && e.staggerTimer > 0) {
+      ctx.save();
+      const sy = -Math.round(dh * 0.5) - 16;
+      ctx.strokeStyle = "#F5C451";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, sy, 26, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let s = 0; s < 3; s++) {
+        const a = this.elapsedSec * 7 + (s / 3) * Math.PI * 2;
+        ctx.fillStyle = "#FFF5D6";
+        ctx.fillRect(Math.cos(a) * 26 - 2, sy + Math.sin(a) * 8 - 2, 4, 4);
+      }
+      ctx.restore();
+    }
+    if (e.boss && e.id === "chrono_lich" && !e.isBossEcho) {
+      // Subtle crimson-gold cracked-mask gleam distinguishing the Real Chrono Lich from its True Echoes!
+      const gl = 0.55 + Math.sin(this.elapsedSec * 9) * 0.4;
+      ctx.save();
+      ctx.strokeStyle = `rgba(245, 196, 81, ${gl.toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-8, -14); ctx.lineTo(8, -14);
+      ctx.moveTo(0, -21); ctx.lineTo(0, -7);
+      ctx.stroke();
+      ctx.fillStyle = "#FF4D6D";
+      ctx.fillRect(-2, -16, 4, 4);
       ctx.restore();
     }
 
@@ -3958,7 +4350,7 @@ export class GothicRenderer {
 
     for (let i = 0; i < projectiles.length; i++) {
       const pr = projectiles[i];
-      const evolved = pr.level >= 5;
+      const evolved = pr.level >= 10;
       alive.add(pr.uid);
       if (pr.x < minX || pr.x > maxX || pr.y < minY || pr.y > maxY) continue;
 
@@ -4832,8 +5224,9 @@ export class GothicRenderer {
     const flicker = 1 + Math.sin(this.elapsedSec * 9.3) * 0.028 + Math.sin(this.elapsedSec * 23.1) * 0.015;
     const glCnt = ext?.relicCounts?.gilded_lantern || (ext?.relicSet?.has("gilded_lantern") ? 1 : 0);
     const relicMult = glCnt > 0 ? (1 + 0.2 * Math.sqrt(glCnt)) : 1;
+    const eclipseMult = (!isTitle && ext?.eclipseDarkness) ? Math.max(0.6, 1 - ext.eclipseDarkness) : 1;
     if (lanternFactor > 0.02) {
-      punch(lanternWX, lanternWY, (isTitle ? 260 : 350) * relicMult * lanternFactor * flicker, 0.96 * lanternFactor);
+      punch(lanternWX, lanternWY, (isTitle ? 260 : 350) * relicMult * eclipseMult * lanternFactor * flicker, 0.96 * lanternFactor);
     }
     if (isTitle) {
       // Title Diorama flickering brazier light + eerie dim glow behind distant boss silhouette
@@ -4865,6 +5258,12 @@ export class GothicRenderer {
         }
         if (ext.totems) {
           for (let i = 0; i < ext.totems.length; i++) punch(ext.totems[i].x, ext.totems[i].y, 110, 0.65);
+        }
+        if (ext.turrets) {
+          for (let i = 0; i < ext.turrets.length; i++) {
+            const tu = ext.turrets[i];
+            punch(tu.x, tu.y, tu.evolved ? 125 : 105, tu.muzzleFlash > 0 ? 0.88 : 0.72);
+          }
         }
       }
       for (let i = 0; i < sim.enemies.length; i++) {
@@ -5262,7 +5661,19 @@ export class GothicRenderer {
       }
     }
 
-    // Pulsing Boss skull marker
+    // Pulsing Boss skull marker + 640px Dread Arena perimeter circle
+    if (ext && ext.bossDreadRing) {
+      const dr = ext.bossDreadRing;
+      ctx.save();
+      ctx.strokeStyle = "rgba(224, 62, 79, 0.78)";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.ellipse(dr.x * rx, dr.y * ry, dr.radius * rx, dr.radius * ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     if (boss) {
       const bx = boss.x * rx;
       const by = boss.y * ry;

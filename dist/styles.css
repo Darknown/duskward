@@ -2049,6 +2049,41 @@ body.gameover-active #btnTouchInteract {
   color: var(--gold);
 }
 
+/* Sleek 10-Segment Compact Obsidian-Crimson Weapon Progress Bar in Pause Grimoire */
+.lv-bar-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lv-num-10 {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(222, 194, 133, 0.85);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lv-bar-10 {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+}
+
+.lv-seg {
+  width: 5px;
+  height: 5px;
+  background: rgba(242, 234, 216, 0.13);
+  border-radius: 1px;
+}
+
+.lv-seg.on {
+  background: var(--crimson);
+  box-shadow: 0 0 4px rgba(224, 62, 79, 0.6);
+}
+
 .pause-relic-row {
   display: flex;
   flex-wrap: wrap;

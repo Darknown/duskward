@@ -50,7 +50,7 @@
 ## Highlights
 
 - **3 Procedural Realms + Endless Descent** — Whisperwood, Bone Crypt, and Frost Tundra with projectile-blocking cover walls and escalating Night difficulty.
-- **39 Weapons, 21 Charms & Infinite Relics** — In-game starter weapon draft, Lv.5 evolutions, hitscan weakpoint sniper lance, Terraria-style Whip tagging, gravity singularities, Cursed offerings, and Boss-exclusive Mythics with hyperbolic stacking.
+- **39 Weapons, 21 Charms & Infinite Relics** — In-game starter weapon draft, Lv.10 evolutions, hitscan weakpoint sniper lance, Terraria-style Whip tagging, gravity singularities, Cursed offerings, and Boss-exclusive Mythics with hyperbolic stacking.
 - **Soul-Paid Exploration & Hollow Market** — Spend Souls mid-run on Coffers, Multishops, and Shrines of Chance, or save them for the Peddler between realms.
 - **Multi-Phase Bosses & Style Rank (`D`–`SSS`)** — Articulated Wave 5/8 Mini-Bosses and 4 Main Bosses, paired with a combat Style Meter that drives the adaptive gothic soundtrack.
 - **Hall of Dusk Leaderboard** — Global Hard & Nightmare rankings backed by serverless Upstash Redis with automatic run recording and local fallback.

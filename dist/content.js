@@ -2,6 +2,7 @@
 // Zero DOM dependencies. Imported by dist/sim.js, dist/sprites.js, dist/renderer.js, dist/app.js.
 
 export const STAGE_ORDER = Object.freeze(["forest", "crypt", "tundra"]);
+export const EXT_MAX_WEAPON_LV = 10;
 
 // Curated starter-viable pool for the in-game 00:00 "CHOOSE YOUR ARMAMENT" draft
 export const STARTER_WEAPON_POOL = Object.freeze([
@@ -57,9 +58,10 @@ export const NIGHT_ESCALATION_TIERS = Object.freeze([
   Object.freeze({ id: "Eclipse", from: 540, color: "#C056FF" }),
 ]);
 
-export function getNightEscalation(totalTimeSec = 0) {
+export function getNightEscalation(totalTimeSec = 0, isNightmare = false) {
   const t = Math.max(0, totalTimeSec || 0);
   const steps30 = Math.floor(t / 30);
+  const mins = t / 60;
   let tier = NIGHT_ESCALATION_TIERS[0];
   for (let i = NIGHT_ESCALATION_TIERS.length - 1; i >= 0; i--) {
     if (t >= NIGHT_ESCALATION_TIERS[i].from) {
@@ -71,9 +73,9 @@ export function getNightEscalation(totalTimeSec = 0) {
     id: tier.id,
     color: tier.color,
     steps30,
-    hpMult: 1 + steps30 * 0.07,
-    dmgMult: 1 + steps30 * 0.035,
-    championChance: Math.min(0.26, 0.04 + steps30 * 0.014),
+    hpMult: isNightmare ? (1 + mins * 0.22) : (1 + steps30 * 0.08),
+    dmgMult: isNightmare ? (1 + mins * 0.11) : (1 + steps30 * 0.04),
+    championChance: Math.min(0.28, (isNightmare ? 0.08 : 0.05) + steps30 * 0.015),
   };
 }
 
@@ -175,7 +177,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "censer",
     burnDuration: 3.0,
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "crossbow",
@@ -191,7 +193,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     type: "crossbow",
     speed: 740,
     bounces: 2,
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
     evolveBonusCrit: 0.12,
   }),
   Object.freeze({
@@ -207,7 +209,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     piercing: true,
     type: "bell",
     stunDuration: 0.4,
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "mortar",
@@ -222,7 +224,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "mortar",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "familiar",
@@ -236,7 +238,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "familiar",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "guillotine",
@@ -251,7 +253,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "guillotine",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "chains",
@@ -268,7 +270,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "chains",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "mirror",
@@ -284,7 +286,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 2,
     piercing: true,
     type: "mirror",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "plague",
@@ -300,7 +302,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "plague",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "railgun",
@@ -314,7 +316,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "railgun",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
     evolveBonusCrit: 0.18,
   }),
   Object.freeze({
@@ -331,7 +333,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "sawblade",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "tome",
@@ -347,7 +349,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 2,
     piercing: false,
     type: "tome",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "totem",
@@ -363,7 +365,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "totem",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   // --- 15 v1.2 Arsenal Expansion Weapons (Megabonk & RoR2 inspired) ---
   Object.freeze({
@@ -379,7 +381,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: false,
     type: "dice",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "blackhole",
@@ -394,7 +396,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "blackhole",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "katana",
@@ -408,7 +410,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 3,
     piercing: true,
     type: "katana",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
     evolveBonusCrit: 0.15,
   }),
   Object.freeze({
@@ -424,7 +426,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "flamewalker",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "aegis",
@@ -433,12 +435,12 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     shortHook: "Orbiting shields block hits with shockwaves.",
     evolveShort: "Faster shields · reflects enemy bolts back",
     baseDamage: 42,
-    baseCooldown: 5.2,
+    baseCooldown: 9.0,
     baseRange: 145,
     projectileCount: 1,
     piercing: true,
     type: "aegis",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "frostwalker",
@@ -452,7 +454,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "frostwalker",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "ossuary_arc",
@@ -467,7 +469,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "ossuary_arc",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "daggers",
@@ -481,7 +483,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 3,
     piercing: true,
     type: "daggers",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
     evolveBonusCrit: 0.2,
   }),
   Object.freeze({
@@ -498,7 +500,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "glaive",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "starfall",
@@ -512,7 +514,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "starfall",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "epidemic",
@@ -528,7 +530,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "epidemic",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "rocket",
@@ -544,7 +546,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: false,
     type: "rocket",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "gauntlet",
@@ -558,7 +560,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "gauntlet",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "turret",
@@ -573,7 +575,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 2,
     piercing: true,
     type: "turret",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
   Object.freeze({
     id: "nanobomb",
@@ -588,7 +590,7 @@ export const EXT_WEAPON_DEFS = Object.freeze([
     projectileCount: 1,
     piercing: true,
     type: "nanobomb",
-    evolveLevel: 5,
+    evolveLevel: EXT_MAX_WEAPON_LV,
   }),
 ]);
 
@@ -891,58 +893,68 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
     const existing = sim.player.weapons.find((w) => w.id === choice.id);
     const curLv = existing ? existing.level : 0;
     const nextLv = curLv + 1;
-    const isEvolve = Boolean(def?.evolveLevel && nextLv === def.evolveLevel && !choice.maxed);
+    const isExt = Boolean(sim.ext);
+    const evolveLv = def?.evolveLevel ? (isExt ? EXT_MAX_WEAPON_LV : def.evolveLevel) : 0;
+    const isEvolve = Boolean(evolveLv && nextLv === evolveLv && !choice.maxed);
     const shortHook = def?.shortHook || baseUi?.shortHook || "";
     const evolveShort = def?.evolveShort || baseUi?.evolveShort || "";
     const evolveName = meta?.evolveName || def?.evolveName || null;
 
-    const isExtWhip = Boolean(sim.ext && def.id === "whip");
-    const dmgAt = (lv) => isExtWhip
-      ? Math.round(22 * (1 + (lv - 1) * 0.24))
-      : Math.round(def.baseDamage * (1 + (lv - 1) * 0.2));
+    const isExtWhip = Boolean(isExt && def.id === "whip");
+    const dmgAt = (lv) => {
+      if (isExtWhip) return Math.round(22 * (1 + (lv - 1) * 0.115));
+      const perLv = isExt ? 0.11 : 0.2;
+      let d = def.baseDamage * (1 + (lv - 1) * perLv);
+      if (evolveLv && lv >= evolveLv && def.evolveDamageMult) d *= def.evolveDamageMult;
+      return Math.round(d);
+    };
     const cdAt = (lv) => {
       const baseCd = isExtWhip ? 1.05 : def.baseCooldown;
-      let c = baseCd * Math.pow(0.92, lv - 1);
-      if (lv >= (def.evolveLevel || 99) && def.evolveCooldownMult) c *= def.evolveCooldownMult;
+      const decay = isExt ? 0.96 : 0.92;
+      let c = baseCd * Math.pow(decay, lv - 1);
+      if (evolveLv && lv >= evolveLv && def.evolveCooldownMult) c *= def.evolveCooldownMult;
       return c;
     };
-    const rangeAt = (lv) => isExtWhip
-      ? Math.round(175 * (1 + (lv - 1) * 0.12))
-      : Math.round(def.baseRange * (1 + (lv - 1) * 0.1));
-    const tagAt = (lv) => 6 + lv * 2;
+    const rangeAt = (lv) => {
+      if (isExtWhip) return Math.round(175 * (1 + (lv - 1) * 0.055));
+      return Math.round(def.baseRange * (1 + (lv - 1) * (isExt ? 0.045 : 0.1)));
+    };
+    const tagAt = (lv) => (evolveLv && lv >= evolveLv ? 20 : (6 + Math.round(lv * 1.4)));
+    const step3 = (lv) => (isExt ? Math.floor(lv / 3) : Math.floor((lv - 1) / 2));
+    const evo = (lv) => Boolean(evolveLv && lv >= evolveLv);
     const projAt = (lv) => {
       if (def.type === "orbit") {
-        let n = def.projectileCount + Math.floor((lv - 1) / 2);
-        if (lv >= 5) n *= 2;
+        let n = def.projectileCount + step3(lv);
+        if (evo(lv)) n *= 2;
         return n;
       }
       if (def.type === "projectile") {
-        let n = def.projectileCount + Math.floor((lv - 1) / 2);
-        if (lv >= 5 && def.id === "knife") n = Math.max(n, 5);
-        if (lv >= 5 && def.id === "magic_wand") n += 2;
+        let n = def.projectileCount + step3(lv);
+        if (evo(lv) && def.id === "knife") n = Math.max(n, 6);
+        if (evo(lv) && def.id === "magic_wand") n += 2;
         return n;
       }
-      if (def.id === "crossbow") return 1 + Math.floor((lv - 1) / 3);
-      if (def.id === "mortar") return lv >= 5 ? 3 : 1 + Math.floor((lv - 1) / 3);
-      if (def.id === "familiar") return lv >= 5 ? 3 : 1;
-      if (def.id === "bell") return lv >= 5 ? 3 : 1;
-      if (def.id === "chains") return lv >= 5 ? 6 : 3 + Math.floor((lv - 1) / 2);
-      if (def.id === "mirror") return lv >= 5 ? 4 : 2;
-      if (def.id === "lightning") return lv >= 5 ? 3 : 1;
-      if (def.id === "sawblade") return 1 + Math.floor((lv - 1) / 2);
-      if (def.id === "tome") return (lv >= 5 ? 4 : 2) + Math.floor((lv - 1) / 2);
-      if (def.id === "totem") return lv >= 5 ? 4 : 3;
-      if (def.id === "dice") return lv >= 5 ? 2 : 1;
-      if (def.id === "blackhole") return lv >= 5 ? 2 : 1;
-      if (def.id === "katana") return lv >= 5 ? 9 : 2 + lv;
-      if (def.id === "aegis") return lv >= 5 ? 3 : Math.min(3, 1 + Math.floor(lv / 2));
-      if (def.id === "ossuary_arc") return lv >= 5 ? 4 : 1 + Math.floor((lv - 1) / 2);
-      if (def.id === "daggers") return lv >= 5 ? 7 : 2 + lv;
-      if (def.id === "glaive") return lv >= 5 ? 10 : 4 + lv;
-      if (def.id === "epidemic") return lv >= 5 ? 18 : 8 + lv * 2;
-      if (def.id === "rocket") return lv >= 5 ? 4 : 1 + Math.floor((lv - 1) / 2);
-      if (def.id === "turret") return lv >= 5 ? 3 : 2;
-      if (def.id === "nanobomb") return lv >= 5 ? 6 : 3;
+      if (def.id === "crossbow") return 1 + step3(lv);
+      if (def.id === "mortar") return evo(lv) ? 4 : 1 + step3(lv);
+      if (def.id === "familiar") return evo(lv) ? 3 : 1;
+      if (def.id === "bell") return evo(lv) ? 3 : 1;
+      if (def.id === "chains") return evo(lv) ? 6 : 3 + step3(lv);
+      if (def.id === "mirror") return evo(lv) ? 4 : 2;
+      if (def.id === "lightning") return evo(lv) ? 3 : 1;
+      if (def.id === "sawblade") return 1 + step3(lv);
+      if (def.id === "tome") return (evo(lv) ? 4 : 2) + step3(lv);
+      if (def.id === "totem") return evo(lv) ? 4 : 3;
+      if (def.id === "dice") return evo(lv) ? 2 : 1;
+      if (def.id === "blackhole") return evo(lv) ? 2 : 1;
+      if (def.id === "katana") return evo(lv) ? 10 : 3 + Math.floor(lv / 2);
+      if (def.id === "aegis") return evo(lv) ? 3 : Math.min(3, 1 + step3(lv));
+      if (def.id === "ossuary_arc") return evo(lv) ? 5 : 1 + step3(lv);
+      if (def.id === "daggers") return evo(lv) ? 8 : 3 + Math.floor(lv / 2);
+      if (def.id === "glaive") return evo(lv) ? 12 : 4 + Math.floor(lv * 0.7);
+      if (def.id === "epidemic") return evo(lv) ? 20 : 8 + lv;
+      if (def.id === "rocket") return evo(lv) ? 4 : 1 + step3(lv);
+      if (def.id === "turret") return evo(lv) ? 3 : 2;
+      if (def.id === "nanobomb") return evo(lv) ? 6 : 3 + step3(lv);
       return 1;
     };
 
@@ -960,7 +972,7 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
         shortHook,
         statItems,
         statLine,
-        evolveFooter: evolveName || null,
+        evolveFooter: evolveName && evolveLv ? `Lv.${evolveLv} · ${evolveName}` : null,
         diffRows: [],
         isEvolve: false,
         evolveName,
@@ -995,14 +1007,15 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
         if (Math.abs(c1 - c0) >= 0.01) diffRows.push({ icon: "hourglass", label: "", value: `${c0.toFixed(2)}s → ${c1.toFixed(2)}s` });
       }
       if (isExtWhip) {
-        diffRows.push({ icon: "tag", label: "", value: `+${tagAt(curLv)} → +${tagAt(nextLv)}`, highlight: true });
+        const t0 = tagAt(curLv), t1 = tagAt(nextLv);
+        if (t1 !== t0) diffRows.push({ icon: "tag", label: "", value: `+${t0} → +${t1}`, highlight: true });
       } else {
         const p0 = projAt(curLv), p1 = projAt(nextLv);
         if (p1 > p0) {
           const delta = p1 - p0;
           diffRows.push({ icon: "volley", label: "", value: `+${delta}`, highlight: true });
-        } else if (def.id === "lightning" && nextLv === 3) {
-          diffRows.push({ icon: "volley", label: "", value: "+3", highlight: true });
+        } else if (def.id === "lightning" && (nextLv === 3 || nextLv === 6 || nextLv === 9)) {
+          diffRows.push({ icon: "volley", label: "", value: nextLv === 3 ? "+3 Chains" : "+1 Chain", highlight: true });
         } else {
           const r0 = rangeAt(curLv), r1 = rangeAt(nextLv);
           if (r1 !== r0 && diffRows.length < 3) diffRows.push({ icon: "target", label: "", value: `${r0} → ${r1}` });
@@ -1015,7 +1028,7 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
       shortHook: "",
       statItems: [],
       statLine: "",
-      evolveFooter: evolveName && nextLv < 5 ? evolveName : null,
+      evolveFooter: evolveName && evolveLv && nextLv < evolveLv ? `Lv.${evolveLv} · ${evolveName}` : null,
       diffRows,
       isEvolve: false,
       evolveName,
@@ -1115,39 +1128,67 @@ export function getUpgradePreview(sim, choice, allWeaponById, allPassiveById, go
 }
 
 // ---------------------------------------------------------------------------
-// Wave 5 & Wave 8 Mini-Bosses & Clean 10-Wave Schedule (No redundant subtitles!)
+// 4 New Tactical Extended Enemy Archetypes (extended: true only)
+// ---------------------------------------------------------------------------
+export const EXT_ENEMY_DEFS = Object.freeze({
+  marksman: Object.freeze({
+    id: "marksman", name: "Dusk Marksman", archetype: "sniper",
+    hp: 36, speed: 78, damage: 14, exp: 24, size: 15,
+    sniper: true, keepDistance: 300, firingRange: 440, fireCooldown: 3.1,
+    projectileSpeed: 440, projectileDamage: 22,
+  }),
+  warden: Object.freeze({
+    id: "warden", name: "Hex Warden", archetype: "warden",
+    hp: 58, speed: 68, damage: 12, exp: 32, size: 16,
+    warden: true, tetherRange: 160, maxTethers: 4,
+  }),
+  lobber: Object.freeze({
+    id: "lobber", name: "Cinder Lobber", archetype: "lobber",
+    hp: 44, speed: 66, damage: 13, exp: 26, size: 15,
+    lobber: true, keepDistance: 270, firingRange: 400, fireCooldown: 3.7,
+    projectileDamage: 18,
+  }),
+  rusher: Object.freeze({
+    id: "rusher", name: "Volatile Rusher", archetype: "rusher",
+    hp: 32, speed: 108, damage: 16, exp: 20, size: 14,
+    rusher: true, surgeRange: 170, blastRadius: 78, blastDamage: 30, fuseTime: 0.55,
+  }),
+});
+
+// ---------------------------------------------------------------------------
+// Wave 5 & Wave 8 Mini-Bosses (+45% HP Rebalance) & Clean 10-Wave Schedule
 // ---------------------------------------------------------------------------
 export const MINIBOSS_DEFS = Object.freeze({
   briar_warden: Object.freeze({
     id: "briar_warden", name: "Briar Warden", stage: "forest", wave: 5,
-    hp: 680, speed: 88, damage: 24, exp: 160, size: 34, miniboss: true,
+    hp: 990, speed: 94, damage: 26, exp: 180, size: 34, miniboss: true,
     ability: "briar_lunge", soulsMin: 35, soulsMax: 42, rarityDrop: "common", color: "#5EEAD4",
   }),
   bone_colossus: Object.freeze({
     id: "bone_colossus", name: "Bone Colossus", stage: "crypt", wave: 5,
-    hp: 740, speed: 68, damage: 26, exp: 170, size: 36, miniboss: true,
-    shielded: true, shieldHp: 220, damageReduction: 0.45,
+    hp: 1080, speed: 74, damage: 28, exp: 190, size: 36, miniboss: true,
+    shielded: true, shieldHp: 320, damageReduction: 0.45,
     ability: "bone_slam", soulsMin: 35, soulsMax: 42, rarityDrop: "common", color: "#F2EAD8",
   }),
   rime_stalker: Object.freeze({
     id: "rime_stalker", name: "Rime Stalker", stage: "tundra", wave: 5,
-    hp: 710, speed: 122, damage: 25, exp: 175, size: 32, miniboss: true,
+    hp: 1030, speed: 128, damage: 27, exp: 195, size: 32, miniboss: true,
     ability: "rime_dash", soulsMin: 35, soulsMax: 42, rarityDrop: "common", color: "#9AE6FF",
   }),
   blood_inquisitor: Object.freeze({
     id: "blood_inquisitor", name: "Blood Inquisitor", stage: "forest", wave: 8,
-    hp: 1180, speed: 84, damage: 30, exp: 260, size: 34, miniboss: true,
+    hp: 1710, speed: 90, damage: 32, exp: 280, size: 34, miniboss: true,
     ability: "blood_spiral", soulsMin: 40, soulsMax: 45, rarityDrop: "rare", color: "#E03E4F",
   }),
   cinder_archon: Object.freeze({
     id: "cinder_archon", name: "Cinder Archon", stage: "crypt", wave: 8,
-    hp: 1240, speed: 78, damage: 32, exp: 270, size: 36, miniboss: true, ghost: true,
+    hp: 1800, speed: 84, damage: 34, exp: 290, size: 36, miniboss: true, ghost: true,
     ability: "cinder_mortar", soulsMin: 40, soulsMax: 45, rarityDrop: "rare", color: "#FF7A3D",
   }),
   glacial_juggernaut: Object.freeze({
     id: "glacial_juggernaut", name: "Glacial Juggernaut", stage: "tundra", wave: 8,
-    hp: 1420, speed: 62, damage: 34, exp: 280, size: 38, miniboss: true,
-    shielded: true, shieldHp: 340, damageReduction: 0.5,
+    hp: 2060, speed: 68, damage: 36, exp: 300, size: 38, miniboss: true,
+    shielded: true, shieldHp: 460, damageReduction: 0.5,
     ability: "glacial_wave", soulsMin: 40, soulsMax: 45, rarityDrop: "rare", color: "#38BDF8",
   }),
 });
@@ -1166,15 +1207,15 @@ export const STAGE_MAIN_BOSS = Object.freeze({
 
 export const EXT_WAVE_DEFS = Object.freeze([
   Object.freeze({ wave: 1, from: 0, to: 30, pool: ["bat", "zombie"], spawnMult: 1.0, label: "Wave 1" }),
-  Object.freeze({ wave: 2, from: 30, to: 60, pool: ["bat", "zombie", "skeleton"], spawnMult: 1.1, label: "Wave 2" }),
-  Object.freeze({ wave: 3, from: 60, to: 90, pool: ["zombie", "skeleton", "mage"], spawnMult: 1.18, label: "Wave 3" }),
-  Object.freeze({ wave: 4, from: 90, to: 135, pool: ["skeleton", "wolf", "ghost", "mage"], spawnMult: 1.24, label: "Wave 4" }),
-  Object.freeze({ wave: 5, from: 135, to: 165, pool: ["wolf", "ghost", "slime", "mage"], spawnMult: 1.32, label: "Wave 5" }),
-  Object.freeze({ wave: 6, from: 165, to: 195, pool: ["wolf", "golem", "slime", "bomber"], spawnMult: 1.38, label: "Wave 6" }),
-  Object.freeze({ wave: 7, from: 195, to: 225, pool: ["golem", "ghost", "mage", "bomber", "illusionist"], spawnMult: 1.46, label: "Wave 7" }),
-  Object.freeze({ wave: 8, from: 225, to: 255, pool: ["wolf", "golem", "slime", "mage", "illusionist"], spawnMult: 1.54, label: "Wave 8" }),
-  Object.freeze({ wave: 9, from: 255, to: 285, pool: ["golem", "ghost", "bomber", "mage", "illusionist"], spawnMult: 1.66, label: "Wave 9" }),
-  Object.freeze({ wave: 10, from: 285, to: Infinity, pool: ["wolf", "golem", "ghost", "slime", "mage", "bomber", "illusionist"], spawnMult: 1.78, label: "Wave 10" }),
+  Object.freeze({ wave: 2, from: 30, to: 60, pool: ["bat", "zombie", "skeleton", "wolf"], spawnMult: 1.18, label: "Wave 2" }),
+  Object.freeze({ wave: 3, from: 60, to: 90, pool: ["zombie", "skeleton", "mage", "marksman"], spawnMult: 1.26, label: "Wave 3" }),
+  Object.freeze({ wave: 4, from: 90, to: 135, pool: ["skeleton", "wolf", "ghost", "marksman", "warden", "rusher"], spawnMult: 1.34, label: "Wave 4" }),
+  Object.freeze({ wave: 5, from: 135, to: 165, pool: ["wolf", "ghost", "slime", "marksman", "warden", "lobber", "rusher"], spawnMult: 1.44, label: "Wave 5" }),
+  Object.freeze({ wave: 6, from: 165, to: 195, pool: ["wolf", "golem", "bomber", "marksman", "warden", "lobber", "rusher"], spawnMult: 1.52, label: "Wave 6" }),
+  Object.freeze({ wave: 7, from: 195, to: 225, pool: ["golem", "ghost", "mage", "bomber", "illusionist", "marksman", "warden", "lobber"], spawnMult: 1.62, label: "Wave 7" }),
+  Object.freeze({ wave: 8, from: 225, to: 255, pool: ["wolf", "golem", "slime", "illusionist", "marksman", "warden", "lobber", "rusher"], spawnMult: 1.72, label: "Wave 8" }),
+  Object.freeze({ wave: 9, from: 255, to: 285, pool: ["golem", "ghost", "bomber", "illusionist", "marksman", "warden", "lobber", "rusher"], spawnMult: 1.84, label: "Wave 9" }),
+  Object.freeze({ wave: 10, from: 285, to: Infinity, pool: ["wolf", "golem", "ghost", "bomber", "illusionist", "marksman", "warden", "lobber", "rusher"], spawnMult: 1.98, label: "Wave 10" }),
 ]);
 
 export const PEDDLER_QUIPS = Object.freeze([
