@@ -1505,7 +1505,7 @@ export class GothicRenderer {
 
       this._renderWorldViewport(ctx, core, opts, vpLeft);
       this._renderWorldViewport(ctx, core, opts, vpRight);
-      this._drawSplitDivider(ctx, halfW, H, b);
+      this._drawSplitDivider(ctx, halfW, H, b, this.showMinimap);
     }
 
     // 21. Ambient Drifting Ash / Embers / Snow Motes (thinned under high-intensity LOD)
@@ -1541,10 +1541,10 @@ export class GothicRenderer {
     // 23. Offscreen Directional Beacons & Tactical Gothic Minimap (hidden on Title, Cutscenes, Chest, Death & Game Over)
     if (!isTitle && letterbox < 0.05 && !chestCinematic && !deathCinematic && sim.state !== "gameover") {
       if (splitVPs) {
-        this._drawOffscreenBeacons(ctx, sim, ext, splitVPs[0].camX, splitVPs[0].camY, splitVPs[0].viewW, splitVPs[0].viewH, splitVPs[0].scale, splitVPs[0]);
-        this._drawOffscreenBeacons(ctx, sim, ext, splitVPs[1].camX, splitVPs[1].camY, splitVPs[1].viewW, splitVPs[1].viewH, splitVPs[1].scale, splitVPs[1]);
+        this._drawOffscreenBeacons(ctx, sim, ext, splitVPs[0].camX, splitVPs[0].camY, splitVPs[0].viewW, splitVPs[0].viewH, splitVPs[0].scale, splitVPs[0], splitVPs[1]);
+        this._drawOffscreenBeacons(ctx, sim, ext, splitVPs[1].camX, splitVPs[1].camY, splitVPs[1].viewW, splitVPs[1].viewH, splitVPs[1].scale, splitVPs[1], splitVPs[0]);
       } else {
-        this._drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale, null);
+        this._drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale, null, null);
       }
       if (this.showMinimap) {
         this._drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH, splitVPs);
@@ -1573,42 +1573,61 @@ export class GothicRenderer {
     }
   }
 
-  _drawSplitDivider(ctx, x, H, blend) {
+  _drawSplitDivider(ctx, x, H, blend, hasMinimap = true) {
     const a = Math.max(0, Math.min(1, blend));
+    const compact = this.width < 680;
+    const mh = compact ? 80 : 112;
+    const topCap = 88;
+    const botCap = hasMinimap ? (H - mh - 26) : (H - 16);
     ctx.save();
-    // Soft feathered obsidian bevel framing the split seam (zero shadowBlur!)
-    ctx.fillStyle = `rgba(5, 7, 12, ${(0.55 * a).toFixed(3)})`;
-    ctx.fillRect(x - 6, 0, 12, H);
+    // Full-height soft obsidian bevel separating the two viewports (zero shadowBlur!)
+    ctx.fillStyle = `rgba(5, 7, 12, ${(0.52 * a).toFixed(3)})`;
+    ctx.fillRect(x - 5, 0, 10, H);
     ctx.fillStyle = `rgba(9, 12, 18, ${(0.92 * a).toFixed(3)})`;
-    ctx.fillRect(x - 2, 0, 4, H);
+    ctx.fillRect(x - 1.5, 0, 3, H);
 
-    // Tarnished antique-gold forged vertical hairline
-    ctx.fillStyle = `rgba(166, 144, 104, ${(0.72 * a).toFixed(3)})`;
-    ctx.fillRect(x - 0.5, 0, 1, H);
+    // Tarnished antique-gold forged vertical hairline anchored cleanly between Cathedral Clock & Astrolabe Minimap
+    if (botCap > topCap + 40) {
+      ctx.fillStyle = `rgba(166, 144, 104, ${(0.76 * a).toFixed(3)})`;
+      ctx.fillRect(x - 0.5, topCap, 1, botCap - topCap);
 
-    // Center wrought-iron diamond medallion
-    const cy = Math.round(H * 0.5);
-    ctx.globalAlpha = a;
-    ctx.fillStyle = "#090C12";
-    ctx.strokeStyle = "#C9AE7A";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(x, cy - 11);
-    ctx.lineTo(x + 7, cy);
-    ctx.lineTo(x, cy + 11);
-    ctx.lineTo(x - 7, cy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      // Subtle top & bottom spearhead caps terminating into Clock / Minimap ornaments
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = "#C9AE7A";
+      for (const capY of [topCap, botCap]) {
+        ctx.beginPath();
+        ctx.moveTo(x, capY - 4);
+        ctx.lineTo(x + 3.2, capY);
+        ctx.lineTo(x, capY + 4);
+        ctx.lineTo(x - 3.2, capY);
+        ctx.closePath();
+        ctx.fill();
+      }
 
-    ctx.fillStyle = "#F5C451";
-    ctx.beginPath();
-    ctx.moveTo(x, cy - 4);
-    ctx.lineTo(x + 3, cy);
-    ctx.lineTo(x, cy + 4);
-    ctx.lineTo(x - 3, cy);
-    ctx.closePath();
-    ctx.fill();
+      // Center wrought-iron diamond medallion
+      const cy = Math.round((topCap + botCap) * 0.5);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#090C12";
+      ctx.strokeStyle = "#C9AE7A";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, cy - 11);
+      ctx.lineTo(x + 7, cy);
+      ctx.lineTo(x, cy + 11);
+      ctx.lineTo(x - 7, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#F5C451";
+      ctx.beginPath();
+      ctx.moveTo(x, cy - 4);
+      ctx.lineTo(x + 3, cy);
+      ctx.lineTo(x, cy + 4);
+      ctx.lineTo(x - 3, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -4353,18 +4372,27 @@ export class GothicRenderer {
     }
     ctx.restore();
 
-    // 5. Minimal Co-op P1 / P2 identification pip above hat (only in Co-op!)
+    // 5. Diegetic Co-op Under-Foot Ground Ring & Crisp Under-Boots P1/P2 Pip (zero overlap with damage numbers or halo!)
     if (!isTitle && ext && ext.coop) {
       ctx.save();
-      ctx.font = '700 9px "Inter", system-ui, sans-serif';
+      const px = Math.round(p.x);
+      const py = Math.round(p.y);
+      ctx.strokeStyle = isP2 ? "rgba(94, 234, 212, 0.5)" : "rgba(245, 196, 81, 0.48)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 22, 19, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = '700 8.5px "Inter", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const ty = Math.round(p.y - 35);
+      const ty = py + 34;
       const tag = isP2 ? "P2" : "P1";
-      ctx.fillStyle = "rgba(6, 8, 13, 0.85)";
-      ctx.fillText(tag, Math.round(p.x) + 1, ty + 1);
+      ctx.fillStyle = "rgba(5, 7, 12, 0.92)";
+      ctx.fillText(tag, px + 1, ty + 1);
+      ctx.fillText(tag, px - 1, ty + 1);
       ctx.fillStyle = isP2 ? "#5EEAD4" : "#F5C451";
-      ctx.fillText(tag, Math.round(p.x), ty);
+      ctx.fillText(tag, px, ty);
       ctx.restore();
     }
   }
@@ -6113,55 +6141,76 @@ export class GothicRenderer {
     return c;
   }
 
-  // --- Offscreen Gothic Diamond Compass Beacons (for Altars, Chests, Portal, Bosses & Co-op Partner outside viewport) ---
-  _drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale, vp = null) {
+  // --- Offscreen Gothic Diamond Compass Beacons (Clipped, Edge-Pinned & Deduplicated in Splitscreen!) ---
+  _drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale, vp = null, otherVp = null) {
     const vx = vp ? vp.vx : 0;
     const vy = vp ? vp.vy : 0;
     const W = vp ? vp.vw : this.width;
     const H = vp ? vp.vh : this.height;
     const ownerIdx = vp ? vp.ownerIdx : -1;
+    const isCoop = Boolean(ext && ext.coop);
     const originHunter = (ownerIdx === 1 && ext?.p2) ? ext.p2 : sim.player;
-    const padX = 44;
-    const padY = 66;
+    const padX = vp ? 32 : 44;
+    const padY = vp ? 38 : 56;
     const cx = vx + W * 0.5;
     const cy = vy + H * 0.5;
     const targets = [];
 
-    if (ext && ext.coop && ext.p2) {
+    const visibleInOther = (wx, wy) => {
+      if (!otherVp) return false;
+      const ox = otherVp.vx + (wx - otherVp.camX) * otherVp.scale;
+      const oy = otherVp.vy + (wy - otherVp.camY) * otherVp.scale;
+      return ox >= otherVp.vx + 22 && ox <= otherVp.vx + otherVp.vw - 22 && oy >= otherVp.vy + 22 && oy <= otherVp.vy + otherVp.vh - 22;
+    };
+
+    if (isCoop && ext.p2) {
       if (ownerIdx === 0) {
-        targets.push({ x: ext.p2.x, y: ext.p2.y, color: ext.p2.downed ? "#E03E4F" : "#5EEAD4", label: ext.p2.downed ? "REVIVE" : "P2", isBoss: Boolean(ext.p2.downed) });
+        targets.push({ x: ext.p2.x, y: ext.p2.y, color: ext.p2.downed ? "#E03E4F" : "#5EEAD4", label: ext.p2.downed ? "REVIVE" : "P2", isBoss: Boolean(ext.p2.downed), priority: true });
       } else if (ownerIdx === 1) {
-        targets.push({ x: sim.player.x, y: sim.player.y, color: sim.player.downed ? "#E03E4F" : "#F5C451", label: sim.player.downed ? "REVIVE" : "P1", isBoss: Boolean(sim.player.downed) });
+        targets.push({ x: sim.player.x, y: sim.player.y, color: sim.player.downed ? "#E03E4F" : "#F5C451", label: sim.player.downed ? "REVIVE" : "P1", isBoss: Boolean(sim.player.downed), priority: true });
+      }
+    }
+
+    let hasActiveBoss = false;
+    for (let i = 0; i < sim.enemies.length; i++) {
+      const e = sim.enemies[i];
+      if (e.boss || e.miniboss) {
+        hasActiveBoss = true;
+        targets.push({ x: e.x, y: e.y, color: e.boss ? "#E03E4F" : "#FF7A3D", label: "BOSS", isBoss: true, priority: true });
       }
     }
 
     if (ext) {
+      if (ext.portal) {
+        targets.push({ x: ext.portal.x, y: ext.portal.y, color: "#F5C451", label: "PORTAL", isBoss: true, priority: true });
+      }
       for (let i = 0; i < ext.altars.length; i++) {
         const a = ext.altars[i];
+        if (otherVp && visibleInOther(a.x, a.y)) continue;
         const meta = GOTHIC_ALTARS[a.type] || GOTHIC_ALTARS.blood;
-        targets.push({ x: a.x, y: a.y, color: meta.color, label: "ALTAR", isBoss: false });
+        targets.push({ x: a.x, y: a.y, color: meta.color, label: "ALTAR", isBoss: false, priority: false });
       }
       for (let i = 0; i < ext.chests.length; i++) {
         const c = ext.chests[i];
         if (!c.opened && c.alwaysVisible) {
-          targets.push({ x: c.x, y: c.y, color: c.tier === "mythic" ? "#F5C451" : "#5EEAD4", label: "CHEST", isBoss: false });
+          if (otherVp && visibleInOther(c.x, c.y)) continue;
+          targets.push({ x: c.x, y: c.y, color: c.tier === "mythic" ? "#F5C451" : "#5EEAD4", label: "CHEST", isBoss: false, priority: false });
         }
       }
-      if (ext.portal) {
-        targets.push({ x: ext.portal.x, y: ext.portal.y, color: "#F5C451", label: "PORTAL", isBoss: true });
-      }
     }
-    for (let i = 0; i < sim.enemies.length; i++) {
-      const e = sim.enemies[i];
-      if (e.boss || e.miniboss) targets.push({ x: e.x, y: e.y, color: e.boss ? "#E03E4F" : "#FF7A3D", label: "BOSS", isBoss: true });
-    }
+
+    ctx.save();
+    // Strictly clip beacons to their own viewport half so spearheads NEVER poke across the split seam!
+    ctx.beginPath();
+    ctx.rect(vx, vy, W, H);
+    ctx.clip();
 
     const placed = [];
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
       const sx = vx + (t.x - camX) * scale;
       const sy = vy + (t.y - camY) * scale;
-      if (sx >= vx + 24 && sx <= vx + W - 24 && sy >= vy + 24 && sy <= vy + H - 24) continue;
+      if (sx >= vx + 22 && sx <= vx + W - 22 && sy >= vy + 22 && sy <= vy + H - 22) continue;
 
       const ang = Math.atan2(sy - cy, sx - cx);
       const dx = Math.cos(ang);
@@ -6174,23 +6223,32 @@ export class GothicRenderer {
       let bx = cx + dx * k;
       let by = cy + dy * k;
 
-      // Keep beacons cleanly clear of Cathedral Clock/Boss Bar, Vitality Rails, Style Crest & Cartographer Minimap
-      if (by < 118 && bx > this.width * 0.25 && bx < this.width * 0.75) by = 118;
-      if (bx < 286 && by < 142) by = 142;
-      if (bx > this.width - 286 && by < 148 && ext?.coop) by = 148;
-      if (bx > this.width - 166 && by < 238) bx = Math.min(bx, this.width - 166);
-      if (bx > this.width - 208 && by > this.height - 156) by = this.height - 156;
+      // Tight, exact HUD safe-zone nudges (NEVER creates a wide floating mid-screen wall!)
+      const clockTopSafe = hasActiveBoss ? 124 : 84;
+      if (by < clockTopSafe && Math.abs(bx - this.width * 0.5) < 138) by = clockTopSafe;
+      if (bx < 268 && by < 126) by = 126;
+      if (isCoop && bx > this.width - 268 && by < 126) by = 126;
+      if (!isCoop && bx > this.width - 156 && by < 220) bx = Math.min(bx, this.width - 156);
+      if (isCoop && bx > this.width - 122 && by > 130 && by < 252) bx = Math.min(bx, this.width - 122);
+      if (isCoop && this.showMinimap && Math.abs(bx - this.width * 0.5) < 104 && by > this.height - 144) {
+        by = this.height - 144;
+      }
+      if (!isCoop && this.showMinimap && bx > this.width - 204 && by > this.height - 152) {
+        by = this.height - 152;
+      }
+
       bx = Math.max(vx + 28, Math.min(vx + W - 28, bx));
+      by = Math.max(vy + 32, Math.min(vy + H - 40, by));
 
       for (let p = 0; p < placed.length; p++) {
         const prev = placed[p];
-        if (Math.hypot(bx - prev.x, by - prev.y) < 48) {
-          if (Math.abs(bx - (vx + padX)) < 30 || Math.abs(bx - (vx + W - padX)) < 30) {
-            by += (by >= prev.y ? 48 : -48);
-            by = Math.max(142, Math.min(vy + H - 64, by));
+        if (Math.hypot(bx - prev.x, by - prev.y) < 46) {
+          if (Math.abs(bx - (vx + padX)) < 28 || Math.abs(bx - (vx + W - padX)) < 28) {
+            by += (by >= prev.y ? 46 : -46);
+            by = Math.max(vy + 46, Math.min(vy + H - 46, by));
           } else {
-            bx += (bx >= prev.x ? 48 : -48);
-            bx = Math.max(vx + padX, Math.min(vx + W - padX, bx));
+            bx += (bx >= prev.x ? 46 : -46);
+            bx = Math.max(vx + 32, Math.min(vx + W - 32, bx));
           }
         }
       }
@@ -6314,15 +6372,17 @@ export class GothicRenderer {
       ctx.fillText(`${distM}m`, 0, r + 4);
       ctx.restore();
     }
+    ctx.restore();
   }
 
-  // --- Gothic Cartographer Astrolabe Minimap (Bottom-Right, 162x112 desktop / compact mobile) ---
+  // --- Gothic Cartographer Astrolabe Minimap (Bottom-Right in Solo, Bottom-Center straddling seam in Co-op!) ---
   _drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH, splitVPs = null) {
     const compact = this.width < 680;
+    const isCoop = Boolean(ext && ext.coop);
     const mw = compact ? 116 : 162;
     const mh = compact ? 80 : 112;
-    const margin = compact ? 10 : 18;
-    const mx = this.width - mw - margin;
+    const margin = compact ? 10 : 14;
+    const mx = isCoop ? Math.round((this.width - mw) * 0.5) : (this.width - mw - (compact ? 10 : 18));
     const my = this.height - mh - (compact ? 112 : margin);
     const rx = mw / SIM_CONFIG.ARENA_WIDTH;
     const ry = mh / SIM_CONFIG.ARENA_HEIGHT;
@@ -6474,27 +6534,30 @@ export class GothicRenderer {
       ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
     }
 
-    // Bright bone-white directional player chevron (P1) + Spectral-Teal P2 chevron in Co-op
+    // High-contrast outlined directional player chevrons (P1 Gold-Bone, P2 Spectral-Teal in Co-op)
     const px = sim.player.x * rx;
     const py = sim.player.y * ry;
     const pang = ext ? Math.atan2(ext.lastFacingY, ext.lastFacingX) : (this.playerFacingRight ? 0 : Math.PI);
     if (sim.player.downed) {
       ctx.strokeStyle = "#E03E4F";
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(px, py, 4.5 + Math.sin(this.elapsedSec * 7) * 1.4, 0, Math.PI * 2);
+      ctx.arc(px, py, 4.8 + Math.sin(this.elapsedSec * 7) * 1.4, 0, Math.PI * 2);
       ctx.stroke();
     } else {
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(pang);
-      ctx.fillStyle = "#F2EAD8";
+      ctx.fillStyle = (ext && ext.coop) ? "#F5D996" : "#F2EAD8";
+      ctx.strokeStyle = "#06080E";
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.moveTo(5, 0);
-      ctx.lineTo(-3.5, -3.5);
-      ctx.lineTo(-1.5, 0);
-      ctx.lineTo(-3.5, 3.5);
+      ctx.moveTo(5.8, 0);
+      ctx.lineTo(-4.0, -4.0);
+      ctx.lineTo(-1.8, 0);
+      ctx.lineTo(-4.0, 4.0);
       ctx.closePath();
+      ctx.stroke();
       ctx.fill();
       ctx.restore();
     }
@@ -6504,9 +6567,9 @@ export class GothicRenderer {
       const p2y = ext.p2.y * ry;
       if (ext.p2.downed) {
         ctx.strokeStyle = "#5EEAD4";
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(p2x, p2y, 4.5 + Math.sin(this.elapsedSec * 7) * 1.4, 0, Math.PI * 2);
+        ctx.arc(p2x, p2y, 4.8 + Math.sin(this.elapsedSec * 7) * 1.4, 0, Math.PI * 2);
         ctx.stroke();
       } else {
         const p2ang = ext.p2Ext ? Math.atan2(ext.p2Ext.lastFacingY, ext.p2Ext.lastFacingX) : (this.p2FacingRight ? 0 : Math.PI);
@@ -6514,12 +6577,15 @@ export class GothicRenderer {
         ctx.translate(p2x, p2y);
         ctx.rotate(p2ang);
         ctx.fillStyle = "#5EEAD4";
+        ctx.strokeStyle = "#06080E";
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.moveTo(5, 0);
-        ctx.lineTo(-3.5, -3.5);
-        ctx.lineTo(-1.5, 0);
-        ctx.lineTo(-3.5, 3.5);
+        ctx.moveTo(5.8, 0);
+        ctx.lineTo(-4.0, -4.0);
+        ctx.lineTo(-1.8, 0);
+        ctx.lineTo(-4.0, 4.0);
         ctx.closePath();
+        ctx.stroke();
         ctx.fill();
         ctx.restore();
       }

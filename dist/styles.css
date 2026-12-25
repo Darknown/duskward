@@ -1133,18 +1133,33 @@ body.gameover-active #btnTouchInteract {
 /* Non-Blocking Upper-Center Gothic Ribbon (Altars, Evolutions, Boss Vanquished) */
 #ribbonBanner {
   position: absolute;
-  top: 126px;
+  top: 108px;
   left: 50%;
   transform: translate(-50%, -10px);
-  padding: 9px 26px;
-  background: linear-gradient(90deg, rgba(13, 17, 24, 0) 0%, rgba(20, 25, 35, 0.94) 16%, rgba(20, 25, 35, 0.94) 84%, rgba(13, 17, 24, 0) 100%);
-  border-top: 1px solid var(--ribbon-color, var(--gold));
-  border-bottom: 1px solid var(--ribbon-color, var(--gold));
+  min-width: 280px;
+  padding: 10px 44px;
+  background: linear-gradient(90deg, transparent 0%, rgba(8, 11, 18, 0.72) 22%, rgba(10, 14, 22, 0.84) 50%, rgba(8, 11, 18, 0.72) 78%, transparent 100%);
+  border: none;
   text-align: center;
   opacity: 0;
   pointer-events: none;
   transition: opacity 220ms ease, transform 220ms ease;
 }
+
+#ribbonBanner::before,
+#ribbonBanner::after {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--ribbon-color, var(--gold)) 50%, transparent 100%);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+#ribbonBanner::before { top: 0; }
+#ribbonBanner::after { bottom: 0; }
 
 #ribbonBanner.visible {
   opacity: 1;
@@ -5668,11 +5683,39 @@ body.gameover-active #btnTouchInteract {
 .coop-pad-status .pad-chip.p2 { color: var(--teal); }
 .coop-pad-status .pad-dot { opacity: 0.45; }
 
-/* Mirrored Top-Right P2 Vitality & Loadout Rail (Co-op Only) */
+/* Mirrored Top-Right P2 Vitality & Loadout Rail (Symmetrical Horizon with P1!) */
+.coop-hud-tag {
+  display: none;
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  padding: 0 4px;
+  background: rgba(8, 11, 18, 0.94);
+  border: 1px solid rgba(166, 144, 104, 0.65);
+  font-family: var(--font-display);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 11px;
+  color: var(--gold);
+  text-shadow: 0 1px 2px #05070B;
+}
+
+.coop-hud-tag.p2-tag {
+  border-color: rgba(94, 234, 212, 0.65);
+  color: var(--teal);
+}
+
+body.coop-mode .coop-hud-tag {
+  display: inline-block;
+}
+
 .hud-p2 {
   display: none;
   position: absolute;
-  top: 46px;
+  top: 14px;
   right: 16px;
   flex-direction: column;
   align-items: flex-end;
@@ -5684,14 +5727,48 @@ body.coop-mode .hud-p2 {
   display: flex;
 }
 
-/* Keep Style Rank Crest cleanly below P2 HUD in Co-op so zero overlap occurs at 1024x700+ */
-body.coop-mode #styleHud {
-  top: 176px;
+/* Shared Top-Center Team Level Crest directly above the Cathedral Clock in Co-op! */
+body.coop-mode #levelPill {
+  top: 2px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
 }
 
-/* Ensure Level Crest clears both top-right utility glyphs and P2 rail cleanly */
-body.coop-mode #levelPill {
-  right: 138px;
+body.coop-mode #hudCenter {
+  top: 28px;
+}
+
+body.coop-mode #ribbonBanner {
+  top: 102px;
+}
+
+/* Move Pause/Music/Mute utility glyphs cleanly to Bottom-Right in Co-op so P2's top-right is 100% pure! */
+body.coop-mode #hudRight {
+  top: auto;
+  bottom: 14px;
+  right: 16px;
+  opacity: 0.72;
+  transition: opacity 150ms ease;
+}
+
+body.coop-mode #hudRight:hover {
+  opacity: 1;
+}
+
+/* Style Rank Crest sits cleanly below P2's Vitality + Loadout rail with ample breathing room */
+body.coop-mode #styleHud {
+  top: 140px;
+}
+
+/* Trophy Toast clears the Bottom-Center Astrolabe Minimap in Co-op */
+body.coop-mode #trophyToast {
+  bottom: 138px;
+}
+
+/* Shared Relic tray stops cleanly before Bottom-Center Minimap */
+body.coop-mode #relicSlots {
+  max-width: calc(50vw - 118px);
 }
 
 .p2-rig {
@@ -5722,9 +5799,17 @@ body.coop-mode #levelPill {
   transform-origin: right center;
 }
 
+/* Rich Abyssal Teal-Jade HP fill for crisp WCAG AA+ white numeral contrast */
 .p2-fill {
-  background: linear-gradient(180deg, #5EEAD4 0%, #20B2A2 40%, #146E6A 80%, #0E4D4E 100%);
-  box-shadow: inset 0 1px 0 rgba(210, 255, 250, 0.52), inset 0 -1px 0 rgba(5, 28, 30, 0.78);
+  background: linear-gradient(180deg, #1E9E96 0%, #116D74 42%, #0B4A54 82%, #08333D 100%);
+  box-shadow: inset 0 1px 0 rgba(165, 243, 252, 0.56), inset 0 -1px 0 rgba(4, 22, 28, 0.85);
+}
+
+.p2-bar-outer .hp-text {
+  padding-right: 0;
+  padding-left: 6px;
+  color: #FAF6EE;
+  text-shadow: 0 1px 3px #03060A, 0 0 7px rgba(3, 6, 10, 0.96);
 }
 
 .p2-spear {
@@ -5741,19 +5826,25 @@ body.coop-mode #levelPill {
   transform-origin: right center;
 }
 
+.p2-filigree {
+  align-self: flex-end;
+}
+
 .p2-rail {
   justify-content: flex-end;
   padding-left: 0;
   padding-right: 4px;
 }
 
-.vitality-rig.downed .hp-bar-fill {
-  opacity: 0.25;
+.vitality-rig.downed .hp-bar-fill,
+.vitality-rig.downed .hp-bar-ghost {
+  opacity: 0;
 }
 
 .vitality-rig.downed .hp-text {
   color: #FF8C98;
   letter-spacing: 0.1em;
+  text-shadow: 0 1px 3px #04060A, 0 0 8px rgba(224, 62, 79, 0.45);
   animation: lowHpPulse 0.9s ease-in-out infinite;
 }
 

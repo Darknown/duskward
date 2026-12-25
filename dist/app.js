@@ -2766,7 +2766,10 @@ function updateHud(snap) {
   const isP1Downed = Boolean(ext?.coop && sim.player.downed && snap.state !== "gameover");
   const dispHp = (isDead || isP1Downed) ? 0 : Math.ceil(p.hp);
   const hpFrac = (isDead || isP1Downed) ? 0 : (p.maxHp > 0 ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0);
-  if (hpFrac < lastHpFrac - 0.002) {
+  if (isP1Downed || isDead) {
+    hpGhostFrac = 0;
+    hpGhostDelay = 0;
+  } else if (hpFrac < lastHpFrac - 0.002) {
     hpGhostFrac = Math.max(hpGhostFrac, lastHpFrac);
     hpGhostDelay = 0.35;
   } else if (hpFrac > hpGhostFrac) {
@@ -2801,7 +2804,10 @@ function updateHud(snap) {
     const isP2Downed = Boolean(p2.downed && snap.state !== "gameover");
     const dispHp2 = (isP2Dead || isP2Downed) ? 0 : Math.ceil(p2.hp);
     const hpFrac2 = (isP2Dead || isP2Downed) ? 0 : (p2.maxHp > 0 ? Math.max(0, Math.min(1, p2.hp / p2.maxHp)) : 0);
-    if (hpFrac2 < lastHpFracP2 - 0.002) {
+    if (isP2Downed || isP2Dead) {
+      hpGhostFracP2 = 0;
+      hpGhostDelayP2 = 0;
+    } else if (hpFrac2 < lastHpFracP2 - 0.002) {
       hpGhostFracP2 = Math.max(hpGhostFracP2, lastHpFracP2);
       hpGhostDelayP2 = 0.35;
     } else if (hpFrac2 > hpGhostFracP2) {

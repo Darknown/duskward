@@ -31,6 +31,7 @@
       <div id="hudLeft">
         <div id="vitalityRig" class="vitality-rig">
           <div class="vitality-medallion" aria-hidden="true">
+            <span class="coop-hud-tag p1-tag">P1</span>
             <svg class="vitality-crest-svg" viewBox="0 0 40 40">
               <defs>
                 <linearGradient id="bloodGemGrad" x1="0" y1="0" x2="0" y2="1">
@@ -189,6 +190,7 @@
             </div>
           </div>
           <div class="vitality-medallion p2-medallion" aria-hidden="true">
+            <span class="coop-hud-tag p2-tag">P2</span>
             <svg class="vitality-crest-svg" viewBox="0 0 40 40">
               <defs>
                 <linearGradient id="astralGemGrad" x1="0" y1="0" x2="0" y2="1">
@@ -205,6 +207,17 @@
             </svg>
           </div>
         </div>
+        <svg class="loadout-filigree p2-filigree" width="222" height="8" viewBox="0 0 222 8" aria-hidden="true">
+          <defs>
+            <linearGradient id="railFadeP2" x1="1" y1="0" x2="0" y2="0">
+              <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.72"/>
+              <stop offset="55%" stop-color="#476078" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#476078" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <polygon points="218,1 221,4 218,7 215,4" fill="#7DE8F8" fill-opacity="0.82"/>
+          <line x1="2" y1="4" x2="212" y2="4" stroke="url(#railFadeP2)" stroke-width="1"/>
+        </svg>
         <div id="weaponSlotsP2" class="slot-strip weapons-rail p2-rail" aria-label="Hunter II weapons"></div>
         <div id="passiveSlotsP2" class="slot-strip charms-rail p2-rail" aria-label="Hunter II charms"></div>
       </div>
