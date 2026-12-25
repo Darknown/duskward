@@ -37,6 +37,7 @@ import {
 } from "./sprites.js";
 import { GothicRenderer } from "./renderer.js";
 import { GothicAudio } from "./audio.js";
+import { GamepadManager } from "./gamepad.js";
 import { filigreeDivider, statIcon, titleEmblemSvg } from "./icons.js";
 import {
   clearPendingRun,
@@ -97,6 +98,22 @@ const weaponSlotsEl = document.getElementById("weaponSlots");
 const passiveSlotsEl = document.getElementById("passiveSlots");
 const relicSlotsEl = document.getElementById("relicSlots");
 const buffRowEl = document.getElementById("buffRow");
+
+// Mirrored Co-op Hunter II HUD DOM references
+const vitalityRigP2El = document.getElementById("vitalityRigP2");
+const hpGhostP2El = document.getElementById("hpGhostP2");
+const hpFillP2El = document.getElementById("hpFillP2");
+const hpTextP2El = document.getElementById("hpTextP2");
+const dashFilamentTrackP2El = document.getElementById("dashFilamentTrackP2");
+const dashFilamentFillP2El = document.getElementById("dashFilamentFillP2");
+const weaponSlotsP2El = document.getElementById("weaponSlotsP2");
+const passiveSlotsP2El = document.getElementById("passiveSlotsP2");
+const modeRowEl = document.getElementById("modeRow");
+const coopPadStatusEl = document.getElementById("coopPadStatus");
+const pauseHunterTabsEl = document.getElementById("pauseHunterTabs");
+const tabPauseP1El = document.getElementById("tabPauseP1");
+const tabPauseP2El = document.getElementById("tabPauseP2");
+const coopEndNoticeEl = document.getElementById("coopEndNotice");
 
 const hudTimerEl = document.getElementById("hudTimer");
 const hudNightTierEl = document.getElementById("hudNightTier");
@@ -367,9 +384,35 @@ function saveDifficultyPref(diffId) {
 
 let selectedStage = "forest";
 let selectedDifficulty = loadDifficultyPref();
+let selectedCoop = false;
+let pauseInspectHunter = 0; // 0 = P1, 1 = P2
 
+const gamepads = new GamepadManager();
 const renderer = new GothicRenderer(canvas, selectedStage);
 const audio = new GothicAudio();
+
+// Per-player Xbox menu cursors (0..2 for Draft/Level-Up, 0..N for Title/Pause/Market)
+let p1MenuCursor = 0;
+let p2MenuCursor = 0;
+let p1PickedLabel = "";
+let p2PickedLabel = "";
+let activeMenuFocusIdx = 0;
+let pendingDashP2 = false;
+let pendingInteractP2 = false;
+let renderedLoadoutKeyP2 = "";
+let prevWeaponLvMapP2 = new Map();
+let hpGhostFracP2 = 1;
+let hpGhostDelayP2 = 0;
+let lastHpFracP2 = 1;
+let lastConnectedPadCount = 0;
+const hudCacheP2 = {
+  hpScale: "",
+  hpText: "",
+  lowHp: null,
+  downed: null,
+  dashScale: "",
+  dashReady: null,
+};
 
 let core = createSim({
   rng: Math.random,
@@ -415,11 +458,31 @@ const pressed = new Set();
 
 function getKeyboardString() {
   let keys = "";
+  const isCoop = Boolean(core.sim.ext?.coop);
+  if (isCoop) {
+    // In 2P Co-op: P1 uses WASD, leaving Arrow Keys free for P2 fallback if no 2nd controller is plugged in!
+    if (pressed.has("w")) keys += "u";
+    if (pressed.has("s")) keys += "d";
+    if (pressed.has("a")) keys += "l";
+    if (pressed.has("d")) keys += "r";
+    return keys;
+  }
   if (pressed.has("arrowup") || pressed.has("w")) keys += "u";
   if (pressed.has("arrowdown") || pressed.has("s")) keys += "d";
   if (pressed.has("arrowleft") || pressed.has("a")) keys += "l";
   if (pressed.has("arrowright") || pressed.has("d")) keys += "r";
   return keys;
+}
+
+function getKeyboardMoveVecP2() {
+  let x = 0, y = 0;
+  if (pressed.has("arrowup")) y -= 1;
+  if (pressed.has("arrowdown")) y += 1;
+  if (pressed.has("arrowleft")) x -= 1;
+  if (pressed.has("arrowright")) x += 1;
+  if (x === 0 && y === 0) return null;
+  const len = Math.hypot(x, y) || 1;
+  return { x: x / len, y: y / len };
 }
 
 const touchJoy = { active: false, pointerId: null, cx: 0, cy: 0, vx: 0, vy: 0 };
@@ -748,6 +811,29 @@ function buildTitleSelectors() {
     stageGridEl.appendChild(btn);
   }
 
+  if (modeRowEl) {
+    modeRowEl.innerHTML = "";
+    const modes = [
+      { id: "solo", label: "SOLO", coop: false },
+      { id: "coop", label: "2P CO-OP", coop: true },
+    ];
+    for (const m of modes) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `seal-btn${m.coop ? " coop-seal" : ""}${selectedCoop === m.coop ? " active" : ""}`;
+      btn.dataset.coop = m.coop ? "1" : "0";
+      btn.innerHTML = `<span>${m.label}</span>`;
+      btn.addEventListener("mouseenter", () => audio.playUiTick());
+      btn.addEventListener("click", () => {
+        audio.unlock();
+        audio.playUiTick();
+        selectedCoop = m.coop;
+        syncTitleSelectors();
+      });
+      modeRowEl.appendChild(btn);
+    }
+  }
+
   diffRowEl.innerHTML = "";
   for (const df of Object.values(GOTHIC_DIFFICULTIES)) {
     const seal = document.createElement("button");
@@ -769,10 +855,33 @@ function buildTitleSelectors() {
   syncTrophyBadge();
 }
 
+function updatePadStatusBanner() {
+  if (!coopPadStatusEl) return;
+  const assign = gamepads.getAssignment(selectedCoop);
+  if (!selectedCoop) {
+    coopPadStatusEl.innerHTML = assign.connectedCount > 0
+      ? `<span class="pad-chip p1">● XBOX CONTROLLER READY</span>`
+      : ``;
+    return;
+  }
+  if (assign.connectedCount >= 2) {
+    coopPadStatusEl.innerHTML = `<span class="pad-chip p1">● P1 XBOX PAD 1</span><span class="pad-dot">&middot;</span><span class="pad-chip p2">● P2 XBOX PAD 2</span>`;
+  } else if (assign.connectedCount === 1) {
+    coopPadStatusEl.innerHTML = `<span class="pad-chip p1">P1 WASD</span><span class="pad-dot">&middot;</span><span class="pad-chip p2">● P2 XBOX PAD 1</span>`;
+  } else {
+    coopPadStatusEl.innerHTML = `<span class="pad-chip p1">P1 WASD</span><span class="pad-dot">&middot;</span><span class="pad-chip p2">P2 ARROWS / CONNECT XBOX PAD</span>`;
+  }
+}
+
 function syncTitleSelectors() {
   stageGridEl.querySelectorAll(".chapter-item").forEach((el) => {
     el.classList.toggle("active", el.dataset.stage === selectedStage);
   });
+  if (modeRowEl) {
+    modeRowEl.querySelectorAll(".seal-btn").forEach((el) => {
+      el.classList.toggle("active", (el.dataset.coop === "1") === selectedCoop);
+    });
+  }
   diffRowEl.querySelectorAll(".seal-btn").forEach((el) => {
     el.classList.toggle("active", el.dataset.diff === selectedDifficulty);
   });
@@ -782,6 +891,7 @@ function syncTitleSelectors() {
     <span class="stat-pair">${statIcon("sword", { size: 12 })}<span>${df.dmg}</span></span>
     <span class="stat-pair">${statIcon("skull", { size: 12 })}<span>${df.swarm}</span></span>
   `;
+  updatePadStatusBanner();
 }
 
 function snapshotEnemyMap(sim) {
@@ -1363,7 +1473,17 @@ function renderShopModal() {
     ? "DESCENT COMPLETE · ENTER ENDLESS"
     : `STAGE ${romanCleared} CLEARED`;
 
-  shopTelemetryEl.innerHTML = `
+  shopTelemetryEl.innerHTML = ext.coop && ext.p2
+    ? `
+    <span class="market-stat-item souls">${statIcon("soul", { size: 14 })}<span>${ext.souls}</span></span>
+    <span class="market-stat-sep"></span>
+    <span class="market-stat-item">${statIcon("heart", { size: 13 })}<span>P1 ${Math.ceil(sim.player.hp)}/${Math.ceil(sim.player.maxHp)}</span></span>
+    <span class="market-stat-sep"></span>
+    <span class="market-stat-item" style="color:var(--teal)">${statIcon("heart", { size: 13 })}<span>P2 ${Math.ceil(ext.p2.hp)}/${Math.ceil(ext.p2.maxHp)}</span></span>
+    <span class="market-stat-sep"></span>
+    <span class="market-stat-item">${statIcon("crown", { size: 13 })}<span>${totalStacks} Relics</span></span>
+  `
+    : `
     <span class="market-stat-item souls">${statIcon("soul", { size: 14 })}<span>${ext.souls}</span></span>
     <span class="market-stat-sep"></span>
     <span class="market-stat-item">${statIcon("heart", { size: 13 })}<span>${Math.ceil(sim.player.hp)} / ${Math.ceil(sim.player.maxHp)}</span></span>
@@ -1472,7 +1592,8 @@ function renderShopModal() {
   }
 
   // Compact Sanctum Services Hairline Bar (consistent ✦ N Soul pricing!)
-  const fullHp = sim.player.hp >= sim.player.maxHp - 0.5;
+  const p2Full = !(ext.coop && ext.p2) || (ext.p2.hp >= ext.p2.maxHp - 0.5 && !ext.p2.downed);
+  const fullHp = sim.player.hp >= sim.player.maxHp - 0.5 && !sim.player.downed && p2Full;
   btnShopHeal.disabled = shop.healBought || fullHp;
   btnShopHeal.classList.toggle("unaffordable", !shop.healBought && !fullHp && ext.souls < shop.healPrice);
   shopHealPriceEl.innerHTML = shop.healBought
@@ -1481,7 +1602,8 @@ function renderShopModal() {
     ? "FULL"
     : `${statIcon("soul", { size: 12 })}<span>${shop.healPrice}</span>`;
 
-  const hasUpgradable = sim.player.weapons.some((w) => w.level < EXT_MAX_WEAPON_LV);
+  const hasUpgradable = sim.player.weapons.some((w) => w.level < EXT_MAX_WEAPON_LV)
+    || Boolean(ext.coop && ext.p2 && ext.p2.weapons.some((w) => w.level < EXT_MAX_WEAPON_LV));
   btnShopWhetstone.disabled = !hasUpgradable;
   btnShopWhetstone.classList.toggle("unaffordable", hasUpgradable && ext.souls < shop.whetstonePrice);
   shopWhetstonePriceEl.innerHTML = hasUpgradable
@@ -1510,6 +1632,7 @@ function descendToNextStage() {
     stage: nextStage,
     difficulty: selectedDifficulty,
     extended: true,
+    coop: Boolean(carry.coop),
     extRng: Math.random,
     carryOver: carry,
     descentLevel: carry.nextDescentLevel,
@@ -1518,12 +1641,20 @@ function descendToNextStage() {
   lastFrameMs = now;
   pendingPick = null;
   pendingDash = false;
+  pendingDashP2 = false;
+  pendingInteractP2 = false;
   renderedChoicesKey = "";
   renderedLoadoutKey = "";
+  renderedLoadoutKeyP2 = "";
   renderedRelicKey = "";
   for (const k in hudCache) hudCache[k] = null;
+  for (const k in hudCacheP2) hudCacheP2[k] = null;
   prevWeaponLvMap.clear();
   for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
+  prevWeaponLvMapP2.clear();
+  if (core.sim.ext?.p2) {
+    for (const w of core.sim.ext.p2.weapons) prevWeaponLvMapP2.set(w.id, w.level);
+  }
   prevKillsCount = core.sim.kills;
   prevPlayerExp = core.sim.player.exp;
   prevPlayerLevel = core.sim.player.level;
@@ -1565,6 +1696,7 @@ function returnToTitle() {
   chestRevealEl.classList.remove("revealed");
   document.body.classList.remove("chest-active");
   document.body.classList.remove("gameover-active");
+  document.body.classList.remove("coop-mode");
   shopOverlay.classList.remove("visible");
   gameOverOverlay.classList.remove("visible");
   trophiesOverlay.classList.remove("visible");
@@ -1591,33 +1723,56 @@ function startRun({ skipIntro = false } = {}) {
     stage: selectedStage,
     difficulty: selectedDifficulty,
     extended: true,
+    coop: selectedCoop,
     extRng: Math.random,
     descentLevel: 0,
     starterDraft: true,
   });
+  document.body.classList.toggle("coop-mode", selectedCoop);
+  pauseInspectHunter = 0;
 
   lastFrameMs = now;
   hpGhostFrac = 1;
   hpGhostDelay = 0;
   lastHpFrac = 1;
+  hpGhostFracP2 = 1;
+  hpGhostDelayP2 = 0;
+  lastHpFracP2 = 1;
   if (hpGhostEl) hpGhostEl.style.transform = "scaleX(1)";
   if (hpFillEl) {
     hpFillEl.style.width = "";
     hpFillEl.style.transform = "scaleX(1)";
   }
-  if (vitalityRigEl) vitalityRigEl.classList.remove("low-hp");
+  if (hpGhostP2El) hpGhostP2El.style.transform = "scaleX(1)";
+  if (hpFillP2El) hpFillP2El.style.transform = "scaleX(1)";
+  if (vitalityRigEl) vitalityRigEl.classList.remove("low-hp", "downed");
+  if (vitalityRigP2El) vitalityRigP2El.classList.remove("low-hp", "downed");
   if (lowHpVignetteEl) lowHpVignetteEl.classList.remove("active");
   if (dashFilamentFillEl) dashFilamentFillEl.style.transform = "scaleX(1)";
   if (dashFilamentTrackEl) dashFilamentTrackEl.classList.add("ready");
+  if (dashFilamentFillP2El) dashFilamentFillP2El.style.transform = "scaleX(1)";
+  if (dashFilamentTrackP2El) dashFilamentTrackP2El.classList.add("ready");
   if (xpSparkEl) xpSparkEl.classList.remove("visible");
   pendingPick = null;
   pendingDash = false;
+  pendingDashP2 = false;
+  pendingInteractP2 = false;
+  p1MenuCursor = 0;
+  p2MenuCursor = 0;
+  p1PickedLabel = "";
+  p2PickedLabel = "";
   renderedChoicesKey = "";
   renderedLoadoutKey = "";
+  renderedLoadoutKeyP2 = "";
   renderedRelicKey = "";
   for (const k in hudCache) hudCache[k] = null;
+  for (const k in hudCacheP2) hudCacheP2[k] = null;
   prevWeaponLvMap.clear();
   for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
+  prevWeaponLvMapP2.clear();
+  if (core.sim.ext?.p2) {
+    for (const w of core.sim.ext.p2.weapons) prevWeaponLvMapP2.set(w.id, w.level);
+  }
   prevKillsCount = core.sim.kills;
   prevPlayerExp = core.sim.player.exp;
   prevPlayerLevel = core.sim.player.level;
@@ -1871,18 +2026,20 @@ function showEndRunModal({ retired = false } = {}) {
   };
   saveJson(RECORDS_STORAGE_KEY, stageRecords);
 
+  const isCoopRun = Boolean(ext && ext.coop);
   const verdictText = clearedAll && retired ? "VICTORY" : retired ? "RETIRED TO DUSK" : "CLAIMED BY THE NIGHT";
   const verdictCls = clearedAll && retired ? "endrun-verdict victory" : retired ? "endrun-verdict retired" : "endrun-verdict crimson";
   gameOverHeadingEl.textContent = verdictText;
   gameOverHeadingEl.className = verdictCls;
-  gameOverSubEl.textContent = `${CHAPTER_NUMS[sim.stageId] || "I."} ${st.name} · ${df.name}${stagesReached > 1 ? ` · Descent ${toRoman(stagesReached)}` : ""}`;
+  gameOverSubEl.textContent = `${CHAPTER_NUMS[sim.stageId] || "I."} ${st.name} · ${df.name}${isCoopRun ? " · 2P Co-op" : ""}${stagesReached > 1 ? ` · Descent ${toRoman(stagesReached)}` : ""}`;
   animateCounter(finalHunterScoreEl, hunterScore, (v) => Math.round(v).toLocaleString(), 580);
 
-  // Prepare Hall of Dusk accidental-retry-proof scoring & immediate local recovery buffer
+  // Prepare Hall of Dusk accidental-retry-proof scoring & immediate local recovery buffer (Solo Only!)
   const ownedRelics = getOwnedRelicEntries(ext);
   const totalRelicStacks = ownedRelics.reduce((acc, r) => acc + r.count, 0);
   const roundedSec = Math.round(totalSec);
-  const qualifiesForBoard = hunterScore > 0 && (roundedSec >= 10 || sim.kills >= 1);
+  const qualifiesForBoard = !isCoopRun && hunterScore > 0 && (roundedSec >= 10 || sim.kills >= 1);
+  if (coopEndNoticeEl) coopEndNoticeEl.style.display = isCoopRun ? "block" : "none";
   currentRunSubmitted = false;
   currentRunEditingName = false;
   currentRunScorePayload = qualifiesForBoard
@@ -2023,12 +2180,21 @@ function renderPauseModal() {
     ${bonusParts.length ? `<span class="tele-style-bonus">${bonusParts.join(" · ")}</span>` : ""}
   `;
 
+  const isCoop = Boolean(ext && ext.coop && ext.p2);
+  if (pauseHunterTabsEl) {
+    pauseHunterTabsEl.style.display = isCoop ? "flex" : "none";
+    if (!isCoop) pauseInspectHunter = 0;
+    if (tabPauseP1El) tabPauseP1El.classList.toggle("active", pauseInspectHunter === 0);
+    if (tabPauseP2El) tabPauseP2El.classList.toggle("active", pauseInspectHunter === 1);
+  }
+  const targetHunter = (isCoop && pauseInspectHunter === 1) ? ext.p2 : sim.player;
+
   // 2. Borderless 2-Column Weapons with Visual Level Pips & Hover Tooltips
   pauseWeaponsEl.innerHTML = "";
-  if (!sim.player.weapons.length) {
+  if (!targetHunter.weapons.length) {
     pauseWeaponsEl.innerHTML = `<div class="pause-empty-muted">No armaments equipped.</div>`;
   } else {
-    for (const w of sim.player.weapons) {
+    for (const w of targetHunter.weapons) {
       const def = ALL_WEAPON_BY_ID[w.id];
       const meta = GOTHIC_WEAPONS[w.id];
       const evolved = core.isWeaponEvolved(w) || w.level >= EXT_MAX_WEAPON_LV;
@@ -2043,21 +2209,25 @@ function renderPauseModal() {
         <span class="pause-row-name">${evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id)}</span>
         <span class="pause-row-pips">${progHtml}</span>
       `;
-      bindTooltip(row, () => ({
-        name: evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id),
-        tag: evolved ? "★ EVOLVED" : `LV. ${w.level}/${EXT_MAX_WEAPON_LV}`,
-        stats: `DMG ${Math.round(core.getWeaponDamage(w))} · CD ${core.getWeaponCooldown(w).toFixed(2)}s · RNG ${Math.round(core.getWeaponRange(w))}`,
-        desc: meta?.desc || "",
-      }));
+      bindTooltip(row, () => {
+        const readStats = () => `DMG ${Math.round(core.getWeaponDamage(w))} · CD ${core.getWeaponCooldown(w).toFixed(2)}s · RNG ${Math.round(core.getWeaponRange(w))}`;
+        const stats = core.withActiveHunter ? core.withActiveHunter(targetHunter, readStats) : readStats();
+        return {
+          name: evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id),
+          tag: evolved ? "★ EVOLVED" : `LV. ${w.level}/${EXT_MAX_WEAPON_LV}`,
+          stats,
+          desc: meta?.desc || "",
+        };
+      });
       pauseWeaponsEl.appendChild(row);
     }
   }
 
   // 3. Borderless 2-Column Charms with Visual Level Pips & Hover Tooltips
   pausePassivesEl.innerHTML = "";
-  const passiveArr = Object.keys(sim.player.passives)
+  const passiveArr = Object.keys(targetHunter.passives)
     .sort()
-    .map((id) => ({ id, count: sim.player.passives[id].count }));
+    .map((id) => ({ id, count: targetHunter.passives[id].count }));
   if (!passiveArr.length) {
     pausePassivesEl.innerHTML = `<div class="pause-empty-muted">No charms claimed yet.</div>`;
   } else {
@@ -2129,22 +2299,54 @@ function togglePause() {
   else if (mode === "active" && core.sim.state === "playing") pauseRun();
 }
 
-function selectUpgrade(index) {
+function selectUpgrade(index, playerIdx = 0) {
   if (mode !== "active" || core.sim.state !== "levelup") return;
-  if (!core.sim.levelUpChoices || !core.sim.levelUpChoices[index]) return;
+  const ext = core.sim.ext;
   audio.unlock();
+  if (ext && ext.coop && ext.coopLevelUp) {
+    const choices = playerIdx === 1 ? ext.p2LevelUpChoices : core.sim.levelUpChoices;
+    const picked = choices && choices[index];
+    if (!picked) return;
+    const res = core.pickCoopUpgrade(playerIdx, index);
+    if (!res?.ok) return;
+    audio.playWeaponDraw();
+    gamepads.rumble(playerIdx, { duration: 90, weak: 0.35, strong: 0.15 });
+    const meta = picked.type === "weapon" ? GOTHIC_WEAPONS[picked.id] : GOTHIC_PASSIVES[picked.id];
+    const lbl = meta?.name || picked.id;
+    if (playerIdx === 1) p2PickedLabel = lbl;
+    else p1PickedLabel = lbl;
+    renderedChoicesKey = "";
+    if (res.allDone || res.done) {
+      levelUpOverlay.classList.remove("visible");
+      p1PickedLabel = "";
+      p2PickedLabel = "";
+      renderedLoadoutKey = "";
+      renderedLoadoutKeyP2 = "";
+      lastFrameMs = performance.now();
+      updateHud(core.snapshot());
+    } else {
+      if (core.sim.ext?.coopLevelUp && !core.sim.ext.coopLevelUp.p1Picked && !core.sim.ext.coopLevelUp.p2Picked) {
+        // Chained immediately into next queued level-up!
+        p1PickedLabel = "";
+        p2PickedLabel = "";
+      }
+      renderLevelUpModal(core.sim);
+    }
+    return;
+  }
+  if (!core.sim.levelUpChoices || !core.sim.levelUpChoices[index]) return;
   pendingPick = index;
   levelUpOverlay.classList.remove("visible");
   renderedChoicesKey = "";
 }
 
-function doLevelUpReroll() {
+function doLevelUpReroll(playerIdx = 0) {
   if (mode !== "active" || core.sim.state !== "levelup") return;
-  const r = core.rerollLevelUpChoices();
+  const r = core.rerollLevelUpChoices(playerIdx);
   if (r.ok) {
     audio.playShopBuy();
     renderedChoicesKey = "";
-    renderLevelUpModal(core.snapshot());
+    renderLevelUpModal(core.sim);
   }
 }
 
@@ -2164,10 +2366,13 @@ function attachTarotTilt(card) {
   });
 }
 
-function buildTarotCard(choice, idx, onPick, { isStarter = false } = {}) {
+function buildTarotCard(choice, idx, onPick, { isStarter = false, targetHunter = null, keyLabel = null } = {}) {
   const isWeapon = choice.type === "weapon";
   const meta = isWeapon ? GOTHIC_WEAPONS[choice.id] : GOTHIC_PASSIVES[choice.id];
-  const pv = getUpgradePreview(core.sim, choice, ALL_WEAPON_BY_ID, ALL_PASSIVE_BY_ID, GOTHIC_WEAPONS);
+  const readPreview = () => getUpgradePreview(core.sim, choice, ALL_WEAPON_BY_ID, ALL_PASSIVE_BY_ID, GOTHIC_WEAPONS);
+  const pv = targetHunter && core.withActiveHunter
+    ? core.withActiveHunter(targetHunter, readPreview)
+    : readPreview();
 
   let kindText = isStarter ? "ARMAMENT" : isWeapon ? "WEAPON" : "CHARM";
   let kindClass = isWeapon ? "weapon" : "charm";
@@ -2225,7 +2430,7 @@ function buildTarotCard(choice, idx, onPick, { isStarter = false } = {}) {
   card.style.setProperty("--card-idx", String(idx));
   card.setAttribute("role", "menuitem");
   card.innerHTML = `
-    <span class="card-key-num">${idx + 1}</span>
+    <span class="card-key-num">${keyLabel !== null ? keyLabel : (idx + 1)}</span>
     <div class="card-filigree" aria-hidden="true">${filigreeDivider(120)}</div>
     <div class="icon-halo ${haloClass}">
       <img class="px-icon" src="${(pv.isEvolve && atlas.weaponEvoUrls?.[choice.id]) || atlas.iconUrls[choice.id] || ""}" alt="" />
@@ -2240,37 +2445,131 @@ function buildTarotCard(choice, idx, onPick, { isStarter = false } = {}) {
   return card;
 }
 
+function syncOverlayCardFocus(gridEl) {
+  if (!gridEl) return;
+  const isCoop = gridEl.classList.contains("coop-split");
+  const assign = gamepads.getAssignment(Boolean(core.sim.ext?.coop));
+  const showPad = assign.connectedCount > 0 || isCoop;
+  if (!isCoop) {
+    const cards = gridEl.querySelectorAll(".grimoire-card");
+    cards.forEach((c, idx) => c.classList.toggle("gp-focus-p1", showPad && idx === p1MenuCursor));
+    return;
+  }
+  const p1Cards = gridEl.querySelectorAll('.coop-pick-col[data-p="0"] .grimoire-card');
+  const p2Cards = gridEl.querySelectorAll('.coop-pick-col[data-p="1"] .grimoire-card');
+  p1Cards.forEach((c, idx) => c.classList.toggle("gp-focus-p1", idx === p1MenuCursor));
+  p2Cards.forEach((c, idx) => c.classList.toggle("gp-focus-p2", idx === p2MenuCursor));
+}
+
 function renderArmamentDraft() {
-  const draft = core.sim.ext?.starterDraft;
+  const ext = core.sim.ext;
+  const draft = ext?.starterDraft;
   if (!draft || !draft.active) return;
   hideTooltip();
   pressed.clear();
   resetTouchJoystick();
+  const isCoop = Boolean(ext.coop && ext.p2 && draft.p2Choices);
+  const shell = armamentOverlay.querySelector(".grimoire-shell");
+  if (shell) shell.classList.toggle("coop-split-shell", isCoop);
+  armamentGridEl.classList.toggle("coop-split", isCoop);
+  const shuffleWrap = armamentOverlay.querySelector(".shuffle-wrap");
+  if (shuffleWrap) shuffleWrap.style.display = isCoop ? "none" : "";
+
   armamentGridEl.innerHTML = "";
-  draft.choices.forEach((choice, idx) => {
-    armamentGridEl.appendChild(buildTarotCard(choice, idx, selectStarterArmament, { isStarter: true }));
-  });
+  if (!isCoop) {
+    p1MenuCursor = Math.min(p1MenuCursor, Math.max(0, draft.choices.length - 1));
+    draft.choices.forEach((choice, idx) => {
+      armamentGridEl.appendChild(buildTarotCard(choice, idx, (i) => selectStarterArmament(i, 0), { isStarter: true }));
+    });
+  } else {
+    const assign = gamepads.getAssignment(true);
+    const buildCol = (pIdx, choices, picked, pickedLbl) => {
+      const col = document.createElement("div");
+      col.className = `coop-pick-col${picked ? " picked" : ""}`;
+      col.dataset.p = String(pIdx);
+      const hint = pIdx === 0
+        ? (assign.p1Pad ? "PAD 1 · A PICK · Y SHUFFLE" : "1-3 / A-D · R SHUFFLE")
+        : (assign.p2Pad ? `PAD ${assign.p2PadIdx + 1} · A PICK · Y SHUFFLE` : "←→ ENTER · 7-9");
+      col.innerHTML = `
+        <div class="coop-col-head">
+          <span class="coop-col-title ${pIdx === 1 ? "p2" : "p1"}">${pIdx === 1 ? "HUNTER II" : "HUNTER I"}</span>
+          <span class="coop-col-hint">${hint}</span>
+        </div>
+        <div class="coop-col-cards"></div>
+        <div class="coop-col-footer"></div>
+      `;
+      const cardsEl = col.querySelector(".coop-col-cards");
+      choices.forEach((choice, idx) => {
+        const kLbl = pIdx === 1 ? (assign.p2Pad ? "" : String(7 + idx)) : String(idx + 1);
+        cardsEl.appendChild(buildTarotCard(choice, idx, (i) => selectStarterArmament(i, pIdx), {
+          isStarter: true,
+          targetHunter: pIdx === 1 ? ext.p2 : core.sim.player,
+          keyLabel: kLbl,
+        }));
+      });
+      if (!picked) {
+        const shBtn = document.createElement("button");
+        shBtn.type = "button";
+        shBtn.className = "shuffle-link";
+        shBtn.innerHTML = `<span class="keycap-mini">${pIdx === 1 ? "Y" : "R/Y"}</span>${statIcon("shuffle", { size: 12 })}<span>SHUFFLE</span>`;
+        shBtn.addEventListener("click", () => shuffleStarterArmament(pIdx));
+        col.querySelector(".coop-col-footer").appendChild(shBtn);
+      } else {
+        const ready = document.createElement("div");
+        ready.className = "coop-ready-banner";
+        ready.innerHTML = `<div class="coop-ready-tag ${pIdx === 1 ? "p2" : ""}">✓ READY</div><div class="coop-ready-item">${pickedLbl}</div>`;
+        col.appendChild(ready);
+      }
+      return col;
+    };
+    armamentGridEl.appendChild(buildCol(0, draft.choices, Boolean(draft.p1Picked), p1PickedLabel));
+    const div = document.createElement("div");
+    div.className = "coop-split-divider";
+    armamentGridEl.appendChild(div);
+    armamentGridEl.appendChild(buildCol(1, draft.p2Choices, Boolean(draft.p2Picked), p2PickedLabel));
+  }
+  syncOverlayCardFocus(armamentGridEl);
   armamentOverlay.classList.add("visible");
 }
 
-function selectStarterArmament(index) {
-  if (!core.sim.ext?.starterDraft?.active) return;
+function selectStarterArmament(index, playerIdx = 0) {
+  const draft = core.sim.ext?.starterDraft;
+  if (!draft || !draft.active) return;
   audio.unlock();
-  const res = core.pickStarterWeapon(index);
+  const choices = playerIdx === 1 ? draft.p2Choices : draft.choices;
+  const chosen = choices && choices[index];
+  const res = core.pickStarterWeapon(index, playerIdx);
   if (!res?.ok) return;
   audio.playWeaponDraw();
-  armamentOverlay.classList.remove("visible");
-  prevWeaponLvMap.clear();
-  for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
-  renderedLoadoutKey = "";
-  lastFrameMs = performance.now();
-  updateHud(core.snapshot());
+  gamepads.rumble(playerIdx, { duration: 100, weak: 0.4, strong: 0.2 });
+  if (chosen) {
+    const lbl = GOTHIC_WEAPONS[chosen.id]?.name || chosen.id;
+    if (playerIdx === 1) p2PickedLabel = lbl;
+    else p1PickedLabel = lbl;
+  }
+  if (!core.sim.ext.starterDraft.active) {
+    armamentOverlay.classList.remove("visible");
+    p1PickedLabel = "";
+    p2PickedLabel = "";
+    prevWeaponLvMap.clear();
+    for (const w of core.sim.player.weapons) prevWeaponLvMap.set(w.id, w.level);
+    prevWeaponLvMapP2.clear();
+    if (core.sim.ext?.p2) {
+      for (const w of core.sim.ext.p2.weapons) prevWeaponLvMapP2.set(w.id, w.level);
+    }
+    renderedLoadoutKey = "";
+    renderedLoadoutKeyP2 = "";
+    lastFrameMs = performance.now();
+    updateHud(core.snapshot());
+  } else {
+    renderArmamentDraft();
+  }
 }
 
-function shuffleStarterArmament() {
+function shuffleStarterArmament(playerIdx = 0) {
   if (!core.sim.ext?.starterDraft?.active) return;
   audio.unlock();
-  const res = core.shuffleStarterDraft();
+  const res = core.shuffleStarterDraft(playerIdx);
   if (res?.ok) {
     audio.playUiTick();
     renderArmamentDraft();
@@ -2278,22 +2577,82 @@ function shuffleStarterArmament() {
 }
 
 function renderLevelUpModal(snap) {
-  const choices = snap.levelUpChoices || [];
-  const rerollsLeft = core.sim.ext?.levelUpRerollsLeft || 0;
-  const key = choices.map((c) => `${c.type}:${c.id}:${c.maxed}`).join("|") + `@${snap.player.level}:r${rerollsLeft}`;
+  const sim = core.sim;
+  const ext = sim.ext;
+  const isCoop = Boolean(ext && ext.coop && ext.p2 && ext.coopLevelUp);
+  const choices = snap.levelUpChoices || sim.levelUpChoices || [];
+  const p2Choices = isCoop ? (ext.p2LevelUpChoices || []) : [];
+  const rerollsLeft = ext?.levelUpRerollsLeft || 0;
+  const cl = ext?.coopLevelUp;
+  const key = isCoop
+    ? `${choices.map((c) => `${c.type}:${c.id}`).join("|")}#${p2Choices.map((c) => `${c.type}:${c.id}`).join("|")}@${sim.player.level}:p${cl.p1Picked ? 1 : 0}${cl.p2Picked ? 1 : 0}:r${cl.p1Rerolls}_${cl.p2Rerolls}`
+    : choices.map((c) => `${c.type}:${c.id}:${c.maxed}`).join("|") + `@${sim.player.level}:r${rerollsLeft}`;
   if (key === renderedChoicesKey) return;
   renderedChoicesKey = key;
   hideTooltip();
 
-  grimoireSubEl.textContent = `LEVEL ${snap.player.level}`;
+  const shell = levelUpOverlay.querySelector(".grimoire-shell");
+  if (shell) shell.classList.toggle("coop-split-shell", isCoop);
+  grimoireGridEl.classList.toggle("coop-split", isCoop);
+  grimoireSubEl.textContent = `LEVEL ${sim.player.level}`;
   grimoireGridEl.innerHTML = "";
 
-  choices.forEach((choice, idx) => {
-    grimoireGridEl.appendChild(buildTarotCard(choice, idx, selectUpgrade));
-  });
+  if (!isCoop) {
+    p1MenuCursor = Math.min(p1MenuCursor, Math.max(0, choices.length - 1));
+    choices.forEach((choice, idx) => {
+      grimoireGridEl.appendChild(buildTarotCard(choice, idx, (i) => selectUpgrade(i, 0)));
+    });
+    grimoireRerollWrapEl.classList.toggle("visible", rerollsLeft > 0);
+    rerollCountEl.textContent = String(rerollsLeft);
+  } else {
+    grimoireRerollWrapEl.classList.remove("visible");
+    const assign = gamepads.getAssignment(true);
+    const buildCol = (pIdx, list, picked, pickedLbl, rrLeft) => {
+      const col = document.createElement("div");
+      col.className = `coop-pick-col${picked ? " picked" : ""}`;
+      col.dataset.p = String(pIdx);
+      const hint = pIdx === 0
+        ? (assign.p1Pad ? "PAD 1 · A PICK" : "1-3")
+        : (assign.p2Pad ? `PAD ${assign.p2PadIdx + 1} · A PICK` : "←→ ENTER · 7-9");
+      col.innerHTML = `
+        <div class="coop-col-head">
+          <span class="coop-col-title ${pIdx === 1 ? "p2" : "p1"}">${pIdx === 1 ? "HUNTER II" : "HUNTER I"}</span>
+          <span class="coop-col-hint">${hint}</span>
+        </div>
+        <div class="coop-col-cards"></div>
+        <div class="coop-col-footer"></div>
+      `;
+      const cardsEl = col.querySelector(".coop-col-cards");
+      list.forEach((choice, idx) => {
+        const kLbl = pIdx === 1 ? (assign.p2Pad ? "" : String(7 + idx)) : String(idx + 1);
+        cardsEl.appendChild(buildTarotCard(choice, idx, (i) => selectUpgrade(i, pIdx), {
+          targetHunter: pIdx === 1 ? ext.p2 : sim.player,
+          keyLabel: kLbl,
+        }));
+      });
+      if (!picked && rrLeft > 0) {
+        const rrBtn = document.createElement("button");
+        rrBtn.type = "button";
+        rrBtn.className = "shuffle-link";
+        rrBtn.innerHTML = `<span class="keycap-mini">${pIdx === 1 ? "Y" : "R/Y"}</span><span>REROLL (${rrLeft})</span>`;
+        rrBtn.addEventListener("click", () => doLevelUpReroll(pIdx));
+        col.querySelector(".coop-col-footer").appendChild(rrBtn);
+      } else if (picked) {
+        const ready = document.createElement("div");
+        ready.className = "coop-ready-banner";
+        ready.innerHTML = `<div class="coop-ready-tag ${pIdx === 1 ? "p2" : ""}">✓ READY</div><div class="coop-ready-item">${pickedLbl}</div>`;
+        col.appendChild(ready);
+      }
+      return col;
+    };
+    grimoireGridEl.appendChild(buildCol(0, choices, Boolean(cl.p1Picked), p1PickedLabel, cl.p1Rerolls));
+    const div = document.createElement("div");
+    div.className = "coop-split-divider";
+    grimoireGridEl.appendChild(div);
+    grimoireGridEl.appendChild(buildCol(1, p2Choices, Boolean(cl.p2Picked), p2PickedLabel, cl.p2Rerolls));
+  }
 
-  grimoireRerollWrapEl.classList.toggle("visible", rerollsLeft > 0);
-  rerollCountEl.textContent = String(rerollsLeft);
+  syncOverlayCardFocus(grimoireGridEl);
   levelUpOverlay.classList.add("visible");
 }
 
@@ -2404,8 +2763,9 @@ function updateHud(snap) {
 
   // Top-left GPU-composited crimson HP bar + Souls-style trailing gold damage drain bar
   const isDead = snap.state === "gameover" || p.dead || p.hp <= 0;
-  const dispHp = isDead ? 0 : Math.ceil(p.hp);
-  const hpFrac = isDead ? 0 : (p.maxHp > 0 ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0);
+  const isP1Downed = Boolean(ext?.coop && sim.player.downed && snap.state !== "gameover");
+  const dispHp = (isDead || isP1Downed) ? 0 : Math.ceil(p.hp);
+  const hpFrac = (isDead || isP1Downed) ? 0 : (p.maxHp > 0 ? Math.max(0, Math.min(1, p.hp / p.maxHp)) : 0);
   if (hpFrac < lastHpFrac - 0.002) {
     hpGhostFrac = Math.max(hpGhostFrac, lastHpFrac);
     hpGhostDelay = 0.35;
@@ -2418,16 +2778,108 @@ function updateHud(snap) {
     hudCache.hpScale = hpScaleStr;
     hpFillEl.style.transform = hpScaleStr;
   }
-  const hpTextStr = `${dispHp} / ${Math.ceil(p.maxHp)}`;
+  const hpTextStr = isP1Downed
+    ? `DOWNED · ${Math.round((sim.player.reviveProgress || 0) * 100)}%`
+    : `${dispHp} / ${Math.ceil(p.maxHp)}`;
   if (hudCache.hpText !== hpTextStr) {
     hudCache.hpText = hpTextStr;
     hpTextEl.textContent = hpTextStr;
   }
-  const isLowHp = !isDead && hpFrac > 0 && hpFrac < 0.30;
+  if (vitalityRigEl) vitalityRigEl.classList.toggle("downed", isP1Downed);
+  const isLowHp = !isDead && !isP1Downed && hpFrac > 0 && hpFrac < 0.30;
   if (hudCache.lowHp !== isLowHp) {
     hudCache.lowHp = isLowHp;
     if (vitalityRigEl) vitalityRigEl.classList.toggle("low-hp", isLowHp);
     if (lowHpVignetteEl) lowHpVignetteEl.classList.toggle("active", isLowHp);
+  }
+
+  // Mirrored Top-Right Co-op Hunter II HUD (HP, Ghost Drain, Dash Filament, Loadout Sockets)
+  if (ext && ext.coop && ext.p2 && hpFillP2El) {
+    const p2 = ext.p2;
+    const p2Ext = ext.p2Ext;
+    const isP2Dead = snap.state === "gameover" || p2.dead || p2.hp <= 0;
+    const isP2Downed = Boolean(p2.downed && snap.state !== "gameover");
+    const dispHp2 = (isP2Dead || isP2Downed) ? 0 : Math.ceil(p2.hp);
+    const hpFrac2 = (isP2Dead || isP2Downed) ? 0 : (p2.maxHp > 0 ? Math.max(0, Math.min(1, p2.hp / p2.maxHp)) : 0);
+    if (hpFrac2 < lastHpFracP2 - 0.002) {
+      hpGhostFracP2 = Math.max(hpGhostFracP2, lastHpFracP2);
+      hpGhostDelayP2 = 0.35;
+    } else if (hpFrac2 > hpGhostFracP2) {
+      hpGhostFracP2 = hpFrac2;
+    }
+    lastHpFracP2 = hpFrac2;
+    const hpScale2 = `scaleX(${hpFrac2.toFixed(4)})`;
+    if (hudCacheP2.hpScale !== hpScale2) {
+      hudCacheP2.hpScale = hpScale2;
+      hpFillP2El.style.transform = hpScale2;
+    }
+    const hpText2 = isP2Downed
+      ? `DOWNED · ${Math.round((p2.reviveProgress || 0) * 100)}%`
+      : `${dispHp2} / ${Math.ceil(p2.maxHp)}`;
+    if (hudCacheP2.hpText !== hpText2) {
+      hudCacheP2.hpText = hpText2;
+      hpTextP2El.textContent = hpText2;
+    }
+    const isLow2 = !isP2Dead && !isP2Downed && hpFrac2 > 0 && hpFrac2 < 0.30;
+    if (hudCacheP2.lowHp !== isLow2) {
+      hudCacheP2.lowHp = isLow2;
+      if (vitalityRigP2El) vitalityRigP2El.classList.toggle("low-hp", isLow2);
+    }
+    if (hudCacheP2.downed !== isP2Downed) {
+      hudCacheP2.downed = isP2Downed;
+      if (vitalityRigP2El) vitalityRigP2El.classList.toggle("downed", isP2Downed);
+    }
+    if (p2Ext && dashFilamentFillP2El && dashFilamentTrackP2El) {
+      const maxDash2 = Math.max(0.1, p2Ext.dashMaxCooldown || 2.0);
+      const dFrac2 = p2Ext.dashCooldown <= 0.01 ? 1 : Math.max(0, Math.min(1, 1 - p2Ext.dashCooldown / maxDash2));
+      const dStr2 = `scaleX(${dFrac2.toFixed(3)})`;
+      if (hudCacheP2.dashScale !== dStr2) {
+        hudCacheP2.dashScale = dStr2;
+        dashFilamentFillP2El.style.transform = dStr2;
+      }
+      const dReady2 = dFrac2 >= 0.999;
+      if (hudCacheP2.dashReady !== dReady2) {
+        hudCacheP2.dashReady = dReady2;
+        dashFilamentTrackP2El.classList.toggle("ready", dReady2);
+      }
+    }
+    const loadoutKey2 =
+      p2.weapons.map((w) => `${w.id}:${w.level}`).join(",") +
+      "|" +
+      Object.entries(p2.passives).map(([k, v]) => `${k}:${typeof v === "object" ? v.count : v}`).join(",");
+    if (loadoutKey2 !== renderedLoadoutKeyP2 && weaponSlotsP2El && passiveSlotsP2El) {
+      renderedLoadoutKeyP2 = loadoutKey2;
+      weaponSlotsP2El.innerHTML = "";
+      for (const w of p2.weapons) {
+        const meta = GOTHIC_WEAPONS[w.id];
+        const evolved = core.isWeaponEvolved(w) || w.level >= EXT_MAX_WEAPON_LV;
+        const slot = document.createElement("div");
+        slot.className = evolved ? "item-slot evolved" : "item-slot";
+        const wepSrc = (evolved && atlas.weaponEvoUrls?.[w.id]) || atlas.iconUrls[w.id] || "";
+        slot.innerHTML = `<img class="px-icon" src="${wepSrc}" alt="" /><span class="slot-lv">${evolved ? "★" : w.level}</span>`;
+        bindTooltip(slot, () => {
+          const readStats = () => `DMG ${Math.round(core.getWeaponDamage(w))} · CD ${core.getWeaponCooldown(w).toFixed(2)}s · RNG ${Math.round(core.getWeaponRange(w))}`;
+          return {
+            name: evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id),
+            tag: evolved ? "P2 ★ EVOLVED" : `P2 LV. ${w.level}/${EXT_MAX_WEAPON_LV}`,
+            stats: core.withActiveHunter ? core.withActiveHunter(p2, readStats) : readStats(),
+            desc: meta?.desc || "",
+          };
+        });
+        weaponSlotsP2El.appendChild(slot);
+      }
+      passiveSlotsP2El.innerHTML = "";
+      for (const [id, rawVal] of Object.entries(p2.passives)) {
+        const count = typeof rawVal === "object" ? rawVal.count : rawVal;
+        const meta = GOTHIC_PASSIVES[id];
+        const maxS = ALL_PASSIVE_BY_ID[id]?.maxStack || 5;
+        const slot = document.createElement("div");
+        slot.className = "item-slot passive";
+        slot.innerHTML = `<img class="px-icon" src="${atlas.iconUrls[id] || ""}" alt="" /><span class="slot-lv">${count}</span>`;
+        bindTooltip(slot, () => ({ name: meta?.name || id, tag: `P2 LV. ${count}/${maxS}`, stats: "CHARM", desc: meta?.desc || "" }));
+        passiveSlotsP2El.appendChild(slot);
+      }
+    }
   }
 
   // Frost gauge visible only on Frost Tundra
@@ -2729,6 +3181,23 @@ function processStateDiff(prev, curr) {
     }
     prevWeaponLvMap.set(cw.id, cw.level);
   }
+  if (ext && ext.coop && ext.p2) {
+    for (let i = 0; i < ext.p2.weapons.length; i++) {
+      const cw = ext.p2.weapons[i];
+      const prevLv = prevWeaponLvMapP2.get(cw.id) || 0;
+      const def = ALL_WEAPON_BY_ID[cw.id];
+      const evoLv = def?.evolveLevel ? EXT_MAX_WEAPON_LV : 0;
+      if (evoLv && cw.level >= evoLv && prevLv < evoLv) {
+        const meta = GOTHIC_WEAPONS[cw.id];
+        renderer.onEvolution(ext.p2.x, ext.p2.y);
+        audio.playEvolution();
+        gamepads.rumble(1, { duration: 240, weak: 0.7, strong: 0.55 });
+        hitstopSec = Math.max(hitstopSec, 0.025);
+        showRibbon(`P2 EVOLVED — ${(meta?.evolveName || cw.id).toUpperCase()}`, `${meta?.name || cw.id} ascended to Level ${EXT_MAX_WEAPON_LV}`, "#5EEAD4", 3.2);
+      }
+      prevWeaponLvMapP2.set(cw.id, cw.level);
+    }
+  }
 
   // 3. Main Boss spawn detection -> Boss Entrance Cutscene
   for (let i = 0; i < sim.enemies.length; i++) {
@@ -2819,6 +3288,17 @@ function processStateDiff(prev, curr) {
       } else if (ev.type === "player_hurt") {
         renderer.onPlayerDamage(ev.amount, ev.x, ev.y);
         audio.playPlayerHit();
+        gamepads.rumble(ev.playerIdx ?? 0, { duration: 150, weak: 0.5, strong: 0.7 });
+      } else if (ev.type === "hunter_downed") {
+        renderer.onHunterDowned(ev.playerIdx, ev.x, ev.y);
+        audio.playBossSpawn();
+        gamepads.rumbleBoth({ duration: 280, weak: 0.7, strong: 0.85 });
+        showRibbon(`HUNTER ${ev.playerIdx === 1 ? "II" : "I"} FALLEN`, "Stand inside the circle for 3s to revive!", "#E03E4F", 3.5);
+      } else if (ev.type === "hunter_revived") {
+        renderer.onHunterRevived(ev.playerIdx, ev.x, ev.y);
+        audio.playEvolution();
+        gamepads.rumbleBoth({ duration: 220, weak: 0.65, strong: 0.5 });
+        showRibbon(`HUNTER ${ev.playerIdx === 1 ? "II" : "I"} REVIVED`, "Back into the dark!", "#5EEAD4", 2.4);
       } else if (ev.type === "soul_pickup") {
         renderer.onSoulPickup(ev.x, ev.y, ev.amount);
         audio.playSoulPickup();
@@ -3088,6 +3568,30 @@ function frame(now) {
     }
     hpGhostEl.style.transform = `scaleX(${hpGhostFrac.toFixed(4)})`;
   }
+  if (hpGhostP2El && core.sim.ext?.coop) {
+    if (hpGhostDelayP2 > 0) {
+      hpGhostDelayP2 = Math.max(0, hpGhostDelayP2 - clampedSec);
+    } else if (hpGhostFracP2 > lastHpFracP2) {
+      hpGhostFracP2 = Math.max(lastHpFracP2, hpGhostFracP2 - clampedSec * 0.85);
+    }
+    hpGhostP2El.style.transform = `scaleX(${hpGhostFracP2.toFixed(4)})`;
+  }
+
+  // Poll Xbox Controllers every frame for menus, cutscenes, active combat, and hot-plug detection
+  const isCoopCtx = mode === "title" ? selectedCoop : Boolean(core.sim.ext?.coop);
+  const assignNow = gamepads.poll(now, isCoopCtx);
+  renderer.p1UseXboxPrompt = Boolean(assignNow.p1Pad);
+  renderer.p2UseXboxPrompt = Boolean(assignNow.p2Pad);
+  if (assignNow.connectedCount !== lastConnectedPadCount) {
+    const dropped = assignNow.connectedCount < lastConnectedPadCount;
+    lastConnectedPadCount = assignNow.connectedCount;
+    updatePadStatusBanner();
+    if (dropped && mode === "active" && core.sim.ext?.coop && core.sim.state === "playing") {
+      pauseRun();
+      showRibbon("CONTROLLER DISCONNECTED", "Reconnect Xbox controller or continue with keyboard", "#F5C451", 3.5);
+    }
+  }
+  handleGamepadUi(assignNow);
   // Boss & Mini-Boss trailing pale-gold damage bars
   if (bossBarMap.size > 0) {
     for (const entry of bossBarMap.values()) {
@@ -3147,16 +3651,47 @@ function frame(now) {
       hitstopSec = Math.max(0, hitstopSec - clampedSec);
       renderer.updateJuice(clampedSec * 0.15, null, core.sim.player, core.sim.ext);
     } else {
+      const isCoop = Boolean(core.sim.ext?.coop);
+      const p1Slot = gamepads.getSlot(0);
+      const p2Slot = gamepads.getSlot(1);
+
+      // P1 Movement (Keyboard WASD + Touch + Pad 1)
       const keys = getKeyboardString();
-      const moveVec = touchJoy.active ? { x: touchJoy.vx, y: touchJoy.vy } : null;
+      let moveVec = touchJoy.active ? { x: touchJoy.vx, y: touchJoy.vy } : null;
+      if (!moveVec && p1Slot.connected && p1Slot.moveMag > 0) {
+        moveVec = { x: p1Slot.moveX, y: p1Slot.moveY };
+      }
+
       const pick = pendingPick;
       pendingPick = null;
-      const dash = pendingDash;
+      const dash = pendingDash || Boolean(p1Slot.connected && (p1Slot.just.a || p1Slot.just.rt || p1Slot.just.rb));
       pendingDash = false;
-      const doInteract = pendingInteract;
+      const doInteract = pendingInteract || Boolean(p1Slot.connected && p1Slot.just.x);
       pendingInteract = false;
 
-      const currSnap = core.step({ dt: rawDtMs, keys, moveVec, pick, dash, interact: doInteract, fast: true });
+      // P2 Movement, Dash & Interact (Pad 2 or Hybrid Pad 1, with Arrow Keys + RightShift + Enter fallback)
+      let p2Input = null;
+      let p2Fx = 0, p2Fy = 0;
+      if (isCoop) {
+        let p2Move = (p2Slot.connected && p2Slot.moveMag > 0) ? { x: p2Slot.moveX, y: p2Slot.moveY } : getKeyboardMoveVecP2();
+        const p2Dash = pendingDashP2 || Boolean(p2Slot.connected && (p2Slot.just.a || p2Slot.just.rt || p2Slot.just.rb));
+        pendingDashP2 = false;
+        const p2Interact = pendingInteractP2 || Boolean(p2Slot.connected && p2Slot.just.x);
+        pendingInteractP2 = false;
+        p2Input = { moveVec: p2Move, dash: p2Dash, interact: p2Interact };
+        if (p2Move) { p2Fx = p2Move.x; p2Fy = p2Move.y; }
+      }
+
+      // Start pauses, View toggles minimap from either connected Xbox controller
+      if (core.sim.state === "playing" && !core.sim.ext?.starterDraft?.active && !core.sim.ext?.pendingChest) {
+        if ((p1Slot.connected && p1Slot.just.start) || (p2Slot.connected && p2Slot.just.start)) {
+          pauseRun();
+        } else if ((p1Slot.connected && p1Slot.just.view) || (p2Slot.connected && p2Slot.just.view)) {
+          renderer.toggleMinimap();
+        }
+      }
+
+      const currSnap = core.step({ dt: rawDtMs, keys, moveVec, pick, dash, interact: doInteract, p2: p2Input, fast: true });
       processStateDiff(prevSnap, currSnap);
       prevSnap = currSnap;
 
@@ -3166,7 +3701,7 @@ function frame(now) {
       if (keys.includes("l")) fx -= 1;
       if (keys.includes("r")) fx += 1;
       if (fx === 0 && fy === 0 && moveVec) { fx = moveVec.x; fy = moveVec.y; }
-      renderer.updateJuice(clampedSec, { x: fx, y: fy }, core.sim.player, core.sim.ext);
+      renderer.updateJuice(clampedSec, { x: fx, y: fy }, core.sim.player, core.sim.ext, isCoop ? { x: p2Fx, y: p2Fy } : null);
       updateHud(currSnap);
     }
   } else if (mode === "title") {
@@ -3175,6 +3710,219 @@ function frame(now) {
 
   renderer.render(core, renderOpts);
   requestAnimationFrame(frame);
+}
+
+// --- Full Xbox Controller UI Navigation (Title, Cutscenes, Co-op Draft/Level-Up, Chest, Market, Pause, Game Over) ---
+function handleGamepadUi(assign) {
+  if (assign.connectedCount <= 0) return;
+  const anyJust = (btn) => {
+    for (let i = 0; i < 2; i++) {
+      const s = gamepads.getSlot(i);
+      if (s.connected && s.just[btn]) return true;
+    }
+    return false;
+  };
+  const anyNav = (dir) => {
+    for (let i = 0; i < 2; i++) {
+      const s = gamepads.getSlot(i);
+      if (s.connected && s.nav[dir]) return true;
+    }
+    return false;
+  };
+
+  if (anyJust("a") || anyJust("b") || anyJust("x") || anyJust("y") || anyJust("start")) {
+    audio.unlock();
+  }
+
+  // 1. Cutscenes & Death Cinematic skip
+  if (mode === "cutscene" && (anyJust("a") || anyJust("start") || anyJust("b"))) {
+    finishCutscene();
+    return;
+  }
+  if (mode === "dying" && (anyJust("a") || anyJust("start") || anyJust("b"))) {
+    if (deathCinematic && deathCinematic.elapsed >= 0.3) finishDeathSequence();
+    return;
+  }
+
+  // 2. Reliquary Chest Reveal (A claim/skip, X discard)
+  if (chestOverlay.classList.contains("visible")) {
+    if (anyJust("x") && chestCinematic?.revealed && !chestCinematic.discarding) {
+      discardChest();
+      return;
+    }
+    if (anyJust("a") || anyJust("start")) {
+      skipOrClaimChest();
+      return;
+    }
+    return;
+  }
+
+  // 3. Leaderboard / Codex close on B
+  if (leaderboardOverlay.classList.contains("visible")) {
+    if (anyJust("b") || anyJust("start")) {
+      audio.playUiTick();
+      leaderboardOverlay.classList.remove("visible");
+    }
+    return;
+  }
+  if (trophiesOverlay.classList.contains("visible")) {
+    if (anyJust("b") || anyJust("start")) {
+      audio.playUiTick();
+      trophiesOverlay.classList.remove("visible");
+    }
+    return;
+  }
+
+  // 4. Title Screen Navigation
+  if (mode === "title") {
+    const stages = ["forest", "crypt", "tundra"];
+    if (anyNav("up")) {
+      const idx = (stages.indexOf(selectedStage) + stages.length - 1) % stages.length;
+      selectedStage = stages[idx];
+      renderer.setStageTheme(selectedStage);
+      audio.playUiTick();
+      syncTitleSelectors();
+    } else if (anyNav("down")) {
+      const idx = (stages.indexOf(selectedStage) + 1) % stages.length;
+      selectedStage = stages[idx];
+      renderer.setStageTheme(selectedStage);
+      audio.playUiTick();
+      syncTitleSelectors();
+    }
+    if (anyNav("left") || anyNav("right")) {
+      selectedCoop = !selectedCoop;
+      audio.playUiTick();
+      syncTitleSelectors();
+    }
+    if (anyJust("lb") || anyJust("rb") || anyJust("x")) {
+      selectedDifficulty = selectedDifficulty === "nightmare" ? "hard" : "nightmare";
+      saveDifficultyPref(selectedDifficulty);
+      audio.playUiTick();
+      syncTitleSelectors();
+    }
+    if (anyJust("y")) {
+      audio.playUiTick();
+      openLeaderboardModal();
+      return;
+    }
+    if (anyJust("a") || anyJust("start")) {
+      startRun();
+      return;
+    }
+    return;
+  }
+
+  // 5. Simultaneous Side-by-Side Starter Armament Draft (P1 & P2 independent!)
+  if (armamentOverlay.classList.contains("visible") && core.sim.ext?.starterDraft?.active) {
+    const draft = core.sim.ext.starterDraft;
+    const isCoop = Boolean(core.sim.ext.coop && draft.p2Choices);
+    const s1 = gamepads.getSlot(0);
+    const s2 = gamepads.getSlot(1);
+    let moved = false;
+    if (s1.connected && (!isCoop || !draft.p1Picked)) {
+      if (s1.nav.left) { p1MenuCursor = (p1MenuCursor + 2) % 3; moved = true; audio.playUiTick(); }
+      if (s1.nav.right) { p1MenuCursor = (p1MenuCursor + 1) % 3; moved = true; audio.playUiTick(); }
+      if (s1.just.y) { shuffleStarterArmament(0); return; }
+      if (s1.just.a) { selectStarterArmament(p1MenuCursor, 0); return; }
+    }
+    if (isCoop && s2.connected && !draft.p2Picked) {
+      if (s2.nav.left) { p2MenuCursor = (p2MenuCursor + 2) % 3; moved = true; audio.playUiTick(); }
+      if (s2.nav.right) { p2MenuCursor = (p2MenuCursor + 1) % 3; moved = true; audio.playUiTick(); }
+      if (s2.just.y) { shuffleStarterArmament(1); return; }
+      if (s2.just.a) { selectStarterArmament(p2MenuCursor, 1); return; }
+    }
+    if (moved) syncOverlayCardFocus(armamentGridEl);
+    return;
+  }
+
+  // 6. Simultaneous Side-by-Side Level-Up Grimoire (P1 & P2 independent!)
+  if (mode === "active" && core.sim.state === "levelup" && levelUpOverlay.classList.contains("visible")) {
+    const ext = core.sim.ext;
+    const isCoop = Boolean(ext?.coop && ext.coopLevelUp);
+    const s1 = gamepads.getSlot(0);
+    const s2 = gamepads.getSlot(1);
+    let moved = false;
+    if (s1.connected && (!isCoop || !ext.coopLevelUp.p1Picked)) {
+      const len1 = Math.max(1, (core.sim.levelUpChoices || []).length);
+      if (s1.nav.left) { p1MenuCursor = (p1MenuCursor + len1 - 1) % len1; moved = true; audio.playUiTick(); }
+      if (s1.nav.right) { p1MenuCursor = (p1MenuCursor + 1) % len1; moved = true; audio.playUiTick(); }
+      if (s1.just.y) { doLevelUpReroll(0); return; }
+      if (s1.just.a) { selectUpgrade(p1MenuCursor, 0); return; }
+    }
+    if (isCoop && s2.connected && !ext.coopLevelUp.p2Picked) {
+      const len2 = Math.max(1, (ext.p2LevelUpChoices || []).length);
+      if (s2.nav.left) { p2MenuCursor = (p2MenuCursor + len2 - 1) % len2; moved = true; audio.playUiTick(); }
+      if (s2.nav.right) { p2MenuCursor = (p2MenuCursor + 1) % len2; moved = true; audio.playUiTick(); }
+      if (s2.just.y) { doLevelUpReroll(1); return; }
+      if (s2.just.a) { selectUpgrade(p2MenuCursor, 1); return; }
+    }
+    if (moved) syncOverlayCardFocus(grimoireGridEl);
+    return;
+  }
+
+  // 7. Pause Menu Navigation
+  if (mode === "paused" && pauseOverlay.classList.contains("visible")) {
+    const items = [btnResume, btnPauseRestart, btnPauseMenu];
+    if (anyJust("b") || anyJust("start")) {
+      resumeRun();
+      return;
+    }
+    if (core.sim.ext?.coop && (anyJust("lb") || anyJust("rb"))) {
+      pauseInspectHunter = pauseInspectHunter === 0 ? 1 : 0;
+      audio.playUiTick();
+      renderPauseModal();
+    }
+    if (anyNav("up")) {
+      activeMenuFocusIdx = (activeMenuFocusIdx + items.length - 1) % items.length;
+      audio.playUiTick();
+    } else if (anyNav("down")) {
+      activeMenuFocusIdx = (activeMenuFocusIdx + 1) % items.length;
+      audio.playUiTick();
+    }
+    items.forEach((el, idx) => el?.classList.toggle("active", idx === activeMenuFocusIdx));
+    if (anyJust("a")) {
+      items[activeMenuFocusIdx]?.click();
+    }
+    return;
+  }
+
+  // 8. Hollow Market Shop Navigation
+  if (mode === "shop" && shopOverlay.classList.contains("visible")) {
+    const btns = Array.from(shopOverlay.querySelectorAll(".market-pedestal:not(:disabled), .market-svc-btn:not(:disabled), #btnShopDescend, #btnShopRetire"));
+    if (btns.length) {
+      activeMenuFocusIdx = Math.max(0, Math.min(btns.length - 1, activeMenuFocusIdx));
+      if (anyNav("left") || anyNav("up")) {
+        activeMenuFocusIdx = (activeMenuFocusIdx + btns.length - 1) % btns.length;
+        audio.playUiTick();
+      } else if (anyNav("right") || anyNav("down")) {
+        activeMenuFocusIdx = (activeMenuFocusIdx + 1) % btns.length;
+        audio.playUiTick();
+      }
+      btns.forEach((b, i) => b.classList.toggle("gp-focus-p1", i === activeMenuFocusIdx));
+      if (anyJust("a")) {
+        btns[activeMenuFocusIdx]?.click();
+        return;
+      }
+      if (anyJust("start")) {
+        descendToNextStage();
+        return;
+      }
+    }
+    return;
+  }
+
+  // 9. Game Over / Victory Screen
+  if (gameOverOverlay.classList.contains("visible")) {
+    if (performance.now() < gameOverGuardUntil) return;
+    if (anyJust("a") || anyJust("start")) {
+      btnRetry.click();
+      return;
+    }
+    if (anyJust("b")) {
+      btnGameOverMenu.click();
+      return;
+    }
+  }
 }
 
 // --- Event Listeners ---
@@ -3270,41 +4018,76 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (armamentOverlay.classList.contains("visible") && core.sim.ext?.starterDraft?.active) {
+    const draft = core.sim.ext.starterDraft;
+    const isCoop = Boolean(core.sim.ext.coop && draft.p2Choices);
     if (k === "1" || k === "2" || k === "3") {
       e.preventDefault();
-      selectStarterArmament(Number(k) - 1);
+      selectStarterArmament(Number(k) - 1, 0);
       return;
+    }
+    if (isCoop && (k === "7" || k === "8" || k === "9")) {
+      e.preventDefault();
+      selectStarterArmament(Number(k) - 7, 1);
+      return;
+    }
+    if (isCoop && !draft.p2Picked) {
+      if (k === "arrowleft") { e.preventDefault(); p2MenuCursor = (p2MenuCursor + 2) % 3; audio.playUiTick(); syncOverlayCardFocus(armamentGridEl); return; }
+      if (k === "arrowright") { e.preventDefault(); p2MenuCursor = (p2MenuCursor + 1) % 3; audio.playUiTick(); syncOverlayCardFocus(armamentGridEl); return; }
+      if (k === "enter" && !e.repeat) { e.preventDefault(); selectStarterArmament(p2MenuCursor, 1); return; }
     }
     if (k === "r" && !e.repeat) {
       e.preventDefault();
-      shuffleStarterArmament();
+      shuffleStarterArmament(0);
       return;
     }
     return;
   }
 
   if (mode === "active" && core.sim.state === "levelup") {
+    const isCoop = Boolean(core.sim.ext?.coop && core.sim.ext.coopLevelUp);
     if (k === "1" || k === "2" || k === "3") {
       e.preventDefault();
-      selectUpgrade(Number(k) - 1);
+      selectUpgrade(Number(k) - 1, 0);
       return;
+    }
+    if (isCoop && (k === "7" || k === "8" || k === "9")) {
+      e.preventDefault();
+      selectUpgrade(Number(k) - 7, 1);
+      return;
+    }
+    if (isCoop && !core.sim.ext.coopLevelUp.p2Picked) {
+      if (k === "arrowleft") { e.preventDefault(); p2MenuCursor = (p2MenuCursor + 2) % 3; audio.playUiTick(); syncOverlayCardFocus(grimoireGridEl); return; }
+      if (k === "arrowright") { e.preventDefault(); p2MenuCursor = (p2MenuCursor + 1) % 3; audio.playUiTick(); syncOverlayCardFocus(grimoireGridEl); return; }
+      if (k === "enter" && !e.repeat) { e.preventDefault(); selectUpgrade(p2MenuCursor, 1); return; }
     }
     if (k === "r" && !e.repeat) {
       e.preventDefault();
-      doLevelUpReroll();
+      doLevelUpReroll(0);
       return;
     }
   }
 
-  if (mode === "active" && core.sim.state === "playing" && (k === " " || k === "shift") && !e.repeat) {
+  if (mode === "active" && core.sim.state === "playing" && (k === " " || e.code === "ShiftLeft") && !e.repeat) {
     e.preventDefault();
     pendingDash = true;
+    return;
+  }
+
+  if (mode === "active" && core.sim.state === "playing" && core.sim.ext?.coop && (e.code === "ShiftRight" || k === "/") && !e.repeat) {
+    e.preventDefault();
+    pendingDashP2 = true;
     return;
   }
 
   if (mode === "active" && core.sim.state === "playing" && k === "e" && !e.repeat) {
     e.preventDefault();
     pendingInteract = true;
+    return;
+  }
+
+  if (mode === "active" && core.sim.state === "playing" && core.sim.ext?.coop && k === "enter" && !e.repeat) {
+    e.preventDefault();
+    pendingInteractP2 = true;
     return;
   }
 
@@ -3577,6 +4360,9 @@ btnShopRetire.addEventListener("click", () => showEndRunModal({ retired: true })
 btnResume.addEventListener("click", resumeRun);
 btnPauseRestart.addEventListener("click", () => startRun({ skipIntro: true }));
 btnPauseMenu.addEventListener("click", returnToTitle);
+if (tabPauseP1El) tabPauseP1El.addEventListener("click", () => { pauseInspectHunter = 0; audio.playUiTick(); renderPauseModal(); });
+if (tabPauseP2El) tabPauseP2El.addEventListener("click", () => { pauseInspectHunter = 1; audio.playUiTick(); renderPauseModal(); });
+gamepads.onChange(() => { updatePadStatusBanner(); });
 [btnResume, btnPauseRestart, btnPauseMenu].forEach((b) => b.addEventListener("mouseenter", () => audio.playUiTick()));
 if (btnPauseSfx) btnPauseSfx.addEventListener("click", () => { audio.unlock(); audio.toggleMute(); syncAudioButtons(); });
 if (btnPauseMusic) btnPauseMusic.addEventListener("click", () => { audio.unlock(); audio.toggleMusicMute(); syncAudioButtons(); });
@@ -3609,6 +4395,11 @@ window.__DUSKWARD_QA__ = {
   getCore: () => core,
   getMode: () => mode,
   getRenderer: () => renderer,
+  getGamepads: () => gamepads,
+  setCoopMode: (flag) => { selectedCoop = Boolean(flag); syncTitleSelectors(); },
+  startCoopRun: ({ skipIntro = true } = {}) => { selectedCoop = true; syncTitleSelectors(); startRun({ skipIntro }); },
+  selectStarterArmamentFor: (idx, pIdx = 0) => selectStarterArmament(idx, pIdx),
+  selectUpgradeFor: (idx, pIdx = 0) => selectUpgrade(idx, pIdx),
   getWeaponDefs: () => ALL_WEAPON_BY_ID,
   getEnemyDefs: () => ({ ...ENEMY_DEFS, ...EXT_ENEMY_DEFS }),
   getChestCinematic: () => chestCinematic,

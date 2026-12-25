@@ -401,27 +401,55 @@ function buildWitchHunterFrame(mode, step) {
   return c;
 }
 
-function buildWitchHunterSprite() {
+function buildWitchHunterSprite(variant = "p1") {
+  const isP2 = variant === "p2";
+  const remapP2 = (src) => {
+    if (!isP2) return src;
+    const c = document.createElement("canvas");
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext("2d");
+    g.drawImage(src, 0, 0);
+    const id = g.getImageData(0, 0, c.width, c.height);
+    const d = id.data;
+    // Remap crimson scarf collar & warm gold lantern/buttons -> spectral teal & astral silver-cyan!
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 10) continue;
+      const r = d[i], gr = d[i + 1], b = d[i + 2];
+      // Crimson tones -> Spectral Teal
+      if (r > 130 && gr < 90 && b < 90) {
+        d[i] = 45; d[i + 1] = 212; d[i + 2] = 191;
+      } else if (r > 200 && gr > 160 && b < 120) {
+        // Warm gold lantern/buttons -> Luminous Pale Cyan
+        d[i] = 125; d[i + 1] = 232; d[i + 2] = 248;
+      } else if (r > 20 && r < 60 && gr > 30 && gr < 75 && b > 45 && b < 105) {
+        // Dark slate cloak -> Deep Indigo-Violet Cloak
+        d[i] = Math.min(255, r + 14);
+        d[i + 1] = Math.max(0, gr - 4);
+        d[i + 2] = Math.min(255, b + 28);
+      }
+    }
+    g.putImageData(id, 0, 0);
+    return c;
+  };
   const idleFrames = [
-    buildWitchHunterFrame("idle", 0),
-    buildWitchHunterFrame("idle", 1),
+    remapP2(buildWitchHunterFrame("idle", 0)),
+    remapP2(buildWitchHunterFrame("idle", 1)),
   ];
   const runFrames = [
-    buildWitchHunterFrame("run", 0),
-    buildWitchHunterFrame("run", 1),
-    buildWitchHunterFrame("run", 2),
-    buildWitchHunterFrame("run", 3),
+    remapP2(buildWitchHunterFrame("run", 0)),
+    remapP2(buildWitchHunterFrame("run", 1)),
+    remapP2(buildWitchHunterFrame("run", 2)),
+    remapP2(buildWitchHunterFrame("run", 3)),
   ];
   return {
     frames: idleFrames,
     idleFrames,
     runFrames,
-    ghostIdle: idleFrames.map((f) => bakeSolidMask(f, "#F2EAD8")),
-    ghostRun: runFrames.map((f) => bakeSolidMask(f, "#F2EAD8")),
-    crimsonGhostRun: runFrames.map((f) => bakeSolidMask(f, "#E03E4F")),
+    ghostIdle: idleFrames.map((f) => bakeSolidMask(f, isP2 ? "#5EEAD4" : "#F2EAD8")),
+    ghostRun: runFrames.map((f) => bakeSolidMask(f, isP2 ? "#5EEAD4" : "#F2EAD8")),
+    crimsonGhostRun: runFrames.map((f) => bakeSolidMask(f, isP2 ? "#38BDF8" : "#E03E4F")),
     w: 28,
     h: 28,
-    // Pixel offset from center (14, 14) for lantern & scarf collar when facing right
     lanternOffsetX: 9,
     lanternOffsetY: 3,
     scarfOffsetX: -3,
@@ -3890,7 +3918,8 @@ let cachedAtlas = null;
 export function getSpriteAtlas() {
   if (cachedAtlas) return cachedAtlas;
 
-  const player = buildWitchHunterSprite();
+  const player = buildWitchHunterSprite("p1");
+  const playerP2 = buildWitchHunterSprite("p2");
 
   // 4 New Tactical Enemy 16x16 2-Frame Sprites (Marksman, Hex Warden, Cinder Lobber, Volatile Rusher)
   const MARKSMAN_F0 = [
@@ -4530,7 +4559,7 @@ export function getSpriteAtlas() {
   Object.assign(projSprites, bakeUpgradedProjSprites(glows));
 
   cachedAtlas = {
-    player, enemies, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems,
+    player, playerP2, enemies, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems,
     icons, iconUrls, weaponEvoIcons, weaponEvoUrls, weaponHaloMeta,
     floorTiles, props, glows, projSprites, interactables,
   };

@@ -5628,3 +5628,351 @@ body.gameover-active #btnTouchInteract {
     font-size: 24px;
   }
 }
+
+/* ============================================================================
+   2-PLAYER LOCAL CO-OP & XBOX CONTROLLER UI STYLES
+   ============================================================================ */
+
+/* Title Screen Mode Seal Row & Live Controller Status */
+.mode-seal-row {
+  margin-bottom: 2px;
+}
+
+.seal-btn.coop-seal.active {
+  color: var(--teal);
+  border-bottom-color: var(--teal);
+  text-shadow: 0 0 12px rgba(94, 234, 212, 0.34);
+}
+
+.coop-pad-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 16px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.coop-pad-status .pad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #D8D0BE;
+}
+
+.coop-pad-status .pad-chip.p1 { color: var(--gold); }
+.coop-pad-status .pad-chip.p2 { color: var(--teal); }
+.coop-pad-status .pad-dot { opacity: 0.45; }
+
+/* Mirrored Top-Right P2 Vitality & Loadout Rail (Co-op Only) */
+.hud-p2 {
+  display: none;
+  position: absolute;
+  top: 46px;
+  right: 16px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 280px;
+}
+
+body.coop-mode .hud-p2 {
+  display: flex;
+}
+
+/* Keep Style Rank Crest cleanly below P2 HUD in Co-op so zero overlap occurs at 1024x700+ */
+body.coop-mode #styleHud {
+  top: 176px;
+}
+
+/* Ensure Level Crest clears both top-right utility glyphs and P2 rail cleanly */
+body.coop-mode #levelPill {
+  right: 138px;
+}
+
+.p2-rig {
+  align-items: flex-start;
+}
+
+.p2-medallion {
+  margin-right: 0;
+  margin-left: -8px;
+}
+
+.p2-bar-col {
+  align-items: flex-end;
+}
+
+.p2-frame {
+  padding: 1.5px 6px 1.5px 1.5px;
+  background: linear-gradient(180deg, #7DE8F8 0%, #2B8A8A 52%, #3D4556 100%);
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%);
+}
+
+.p2-bar-outer {
+  clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%);
+}
+
+.p2-ghost,
+.p2-fill {
+  transform-origin: right center;
+}
+
+.p2-fill {
+  background: linear-gradient(180deg, #5EEAD4 0%, #20B2A2 40%, #146E6A 80%, #0E4D4E 100%);
+  box-shadow: inset 0 1px 0 rgba(210, 255, 250, 0.52), inset 0 -1px 0 rgba(5, 28, 30, 0.78);
+}
+
+.p2-spear {
+  margin-left: 0;
+  margin-right: -4px;
+}
+
+.p2-dash-row {
+  padding-left: 0;
+  padding-right: 6px;
+}
+
+.p2-dash-row .dash-filament-fill {
+  transform-origin: right center;
+}
+
+.p2-rail {
+  justify-content: flex-end;
+  padding-left: 0;
+  padding-right: 4px;
+}
+
+.vitality-rig.downed .hp-bar-fill {
+  opacity: 0.25;
+}
+
+.vitality-rig.downed .hp-text {
+  color: #FF8C98;
+  letter-spacing: 0.1em;
+  animation: lowHpPulse 0.9s ease-in-out infinite;
+}
+
+/* Simultaneous Side-by-Side Co-op Starter Draft & Level-Up */
+.grimoire-shell.coop-split-shell {
+  width: min(1180px, 96vw);
+  max-width: 1180px;
+}
+
+.grimoire-grid.coop-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+  width: 100%;
+}
+
+.coop-split-divider {
+  background: linear-gradient(180deg, transparent 0%, rgba(166, 144, 104, 0.55) 20%, rgba(166, 144, 104, 0.55) 80%, transparent 100%);
+  width: 1px;
+}
+
+.coop-pick-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  position: relative;
+}
+
+.coop-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.coop-col-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.coop-col-title.p1 { color: var(--gold); }
+.coop-col-title.p2 { color: var(--teal); }
+
+.coop-col-hint {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.coop-col-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.grimoire-grid.coop-split .grimoire-card {
+  min-height: 256px;
+  padding: 16px 10px 14px;
+}
+
+.grimoire-grid.coop-split .card-name {
+  font-size: 13px;
+}
+
+.grimoire-grid.coop-split .icon-halo {
+  width: 50px;
+  height: 50px;
+  margin-bottom: 6px;
+}
+
+.grimoire-grid.coop-split .icon-halo img {
+  width: 32px;
+  height: 32px;
+}
+
+.grimoire-grid.coop-split .card-hook {
+  font-size: 11px;
+}
+
+.coop-col-footer {
+  display: flex;
+  justify-content: center;
+  min-height: 28px;
+}
+
+.coop-pick-col.picked .coop-col-cards {
+  opacity: 0.14;
+  pointer-events: none;
+  filter: blur(1.5px) saturate(0.25);
+}
+
+.coop-ready-banner {
+  position: absolute;
+  inset: 34px 0 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(ellipse at center, rgba(8, 11, 18, 0.78) 0%, rgba(8, 11, 18, 0.35) 55%, transparent 82%);
+}
+
+.coop-ready-tag {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95);
+}
+
+.coop-ready-tag.p2 {
+  color: var(--teal);
+}
+
+.coop-ready-item {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bone);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* Xbox Controller Live Focus Rings (compatible with chamfered clip-path tarot slabs!) */
+.grimoire-card.gp-focus-p1 {
+  border-color: var(--gold) !important;
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 24px rgba(245, 196, 81, 0.24) !important;
+  transform: translateY(-4px);
+}
+
+.grimoire-card.gp-focus-p2 {
+  border-color: var(--teal) !important;
+  box-shadow: inset 0 0 0 2px var(--teal), inset 0 0 24px rgba(94, 234, 212, 0.26) !important;
+  transform: translateY(-4px);
+}
+
+.gp-focus-p1:not(.grimoire-card) {
+  outline: 2px solid var(--gold) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 18px rgba(245, 196, 81, 0.35) !important;
+}
+
+.gp-focus-p2:not(.grimoire-card) {
+  outline: 2px solid var(--teal) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 18px rgba(94, 234, 212, 0.35) !important;
+}
+
+/* Pause Menu Co-op Hunter Tabs */
+.pause-hunter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(242, 234, 216, 0.1);
+  padding-bottom: 6px;
+}
+
+.pause-hunter-tab {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 2px 2px 5px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.pause-hunter-tab.active {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+
+.pause-hunter-tab.p2.active {
+  color: var(--teal);
+  border-bottom-color: var(--teal);
+}
+
+/* Co-op End-Run Notice */
+.coop-end-notice {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--teal);
+  padding: 4px 0;
+}
+
+@media (max-width: 1080px) {
+  .grimoire-grid.coop-split {
+    gap: 10px;
+  }
+  .coop-col-cards {
+    gap: 7px;
+  }
+  .grimoire-grid.coop-split .grimoire-card {
+    min-height: 232px;
+    padding: 12px 7px 10px;
+  }
+  .grimoire-grid.coop-split .card-name {
+    font-size: 11.5px;
+  }
+  .grimoire-grid.coop-split .icon-halo {
+    width: 42px;
+    height: 42px;
+  }
+  .grimoire-grid.coop-split .icon-halo img {
+    width: 28px;
+    height: 28px;
+  }
+}

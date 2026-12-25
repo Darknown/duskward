@@ -75,6 +75,9 @@ export class GothicRenderer {
     // Living Arsenal Halo: per-weapon floating animation state (recoil, flash, live aim angle, swing polarity)
     this.haloState = new Map();
     this._haloPrevCd = new Map();
+    this.haloStateP2 = new Map();
+    this._haloPrevCdP2 = new Map();
+    this._haloAimTargetP2 = null;
 
     // Pre-scattered environmental landmark props per stage
     this.worldPropsByStage = {
@@ -108,7 +111,7 @@ export class GothicRenderer {
     this.lightCursor = 0;
 
     this.afterimages = Array.from({ length: MAX_AFTERIMAGES }, () => ({
-      active: false, x: 0, y: 0, facingRight: true, frameIdx: 0, life: 0, maxLife: 0.24,
+      active: false, x: 0, y: 0, facingRight: true, frameIdx: 0, life: 0, maxLife: 0.24, isP2: false,
     }));
     this.afterimageCursor = 0;
 
@@ -125,9 +128,11 @@ export class GothicRenderer {
     this.orbitTrails = new Map();    // shardIdx -> [{x,y}...]
     this.whipFlip = 1;
 
-    // 7-segment Verlet Crimson Scarf
+    // 7-segment Verlet Crimson Scarf (P1) & Spectral-Teal Scarf (P2 Co-op)
     this.scarf = Array.from({ length: SCARF_NODES }, () => ({ x: 1200, y: 800, px: 1200, py: 800 }));
     this.scarfInitialized = false;
+    this.scarf2 = Array.from({ length: SCARF_NODES }, () => ({ x: 1272, y: 800, px: 1272, py: 800 }));
+    this.scarf2Initialized = false;
 
     // Ambient motes
     this.motes = [];
@@ -144,6 +149,8 @@ export class GothicRenderer {
     this.dodgeFlashAlpha = 0;
     this.playerFacingRight = true;
     this.playerMoving = false;
+    this.p2FacingRight = false;
+    this.p2Moving = false;
     this.heroRecoilTimer = 0;
     this.heroLeanX = 0;
     this.titleParallaxX = 0;
@@ -154,6 +161,14 @@ export class GothicRenderer {
     this.elapsedSec = 0;
     this.showMinimap = true;
     this.dashTrailAccum = 0;
+    this.p2DashTrailAccum = 0;
+
+    // Co-op Dynamic Merge-and-Split camera & input prompt hints
+    this.splitActive = false;
+    this.splitBlend = 0;
+    this.mergedZoom = 1;
+    this.p1UseXboxPrompt = false;
+    this.p2UseXboxPrompt = false;
 
     // Live camera state (smoothly supports cutscenes!)
     this.lastCamX = 0;
@@ -266,6 +281,8 @@ export class GothicRenderer {
     this.dodgeFlashAlpha = 0;
     this.playerFacingRight = true;
     this.playerMoving = false;
+    this.p2FacingRight = false;
+    this.p2Moving = false;
     this.heroRecoilTimer = 0;
     this.heroLeanX = 0;
     this.titleParallaxX = 0;
@@ -274,7 +291,16 @@ export class GothicRenderer {
     this.titleTargetPY = 0;
     this.titleFadeAlpha = 0;
     this.dashTrailAccum = 0;
+    this.p2DashTrailAccum = 0;
+    this.splitActive = false;
+    this.splitBlend = 0;
+    this.mergedZoom = 1;
+    this.haloState.clear();
+    this._haloPrevCd.clear();
+    this.haloStateP2.clear();
+    this._haloPrevCdP2.clear();
     this._resetScarf(px, py);
+    this._resetScarf2(px + 72, py);
   }
 
   _resetScarf(px, py) {
@@ -285,6 +311,16 @@ export class GothicRenderer {
       this.scarf[i].py = py + 2;
     }
     this.scarfInitialized = true;
+  }
+
+  _resetScarf2(px, py) {
+    for (let i = 0; i < SCARF_NODES; i++) {
+      this.scarf2[i].x = px + i * 4;
+      this.scarf2[i].y = py + 2;
+      this.scarf2[i].px = px + i * 4;
+      this.scarf2[i].py = py + 2;
+    }
+    this.scarf2Initialized = true;
   }
 
   // --- Pool Spawners ---
@@ -620,18 +656,53 @@ export class GothicRenderer {
     }
   }
 
-  kickWeaponHalo(weaponId, angle = null, evolved = false) {
+  kickWeaponHalo(weaponId, angle = null, evolved = false, isP2 = false) {
     if (!weaponId) return;
-    let hs = this.haloState.get(weaponId);
+    const map = isP2 ? this.haloStateP2 : this.haloState;
+    let hs = map.get(weaponId);
     if (!hs) {
       hs = { recoil: 0, flash: 0, angle: 0, swingSign: 1, evolved: false };
-      this.haloState.set(weaponId, hs);
+      map.set(weaponId, hs);
     }
     hs.recoil = 1.0;
     hs.flash = 1.0;
     hs.evolved = Boolean(evolved);
     hs.swingSign = -hs.swingSign;
     if (typeof angle === "number" && Number.isFinite(angle)) hs.angle = angle;
+  }
+
+  onHunterDowned(playerIdx, x, y) {
+    this.shakeAmount = Math.min(1, this.shakeAmount + 0.6);
+    this.hurtFlashAlpha = Math.max(this.hurtFlashAlpha, 0.72);
+    const col = playerIdx === 1 ? "#5EEAD4" : "#E03E4F";
+    this._spawnWeaponFx({ kind: "ring", x, y, range: 110, life: 0.55, color: col });
+    this._spawnLight(x, y, 160, 0.45, "rgba(224, 62, 79, 0.42)");
+    this.spawnFloatingText(playerIdx === 1 ? "P2 DOWN!" : "P1 DOWN!", x, y - 24, "hurt", 0, 0);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const spd = 65 + Math.random() * 110;
+      this._spawnParticle({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: i % 2 === 0 ? 3 : 2, life: 0.48, color: i % 3 === 0 ? "#F2EAD8" : col, drag: 0.14,
+      });
+    }
+  }
+
+  onHunterRevived(playerIdx, x, y) {
+    this.shakeAmount = Math.min(1, this.shakeAmount + 0.5);
+    this.dodgeFlashAlpha = Math.max(this.dodgeFlashAlpha, 0.7);
+    this._spawnWeaponFx({ kind: "pillar", x, y, range: 160, life: 0.75, color: "#F5C451" });
+    this._spawnWeaponFx({ kind: "ring", x, y, range: 175, life: 0.55, color: "#5EEAD4" });
+    this._spawnLight(x, y, 240, 0.65, "rgba(245, 196, 81, 0.46)");
+    this.spawnFloatingText(playerIdx === 1 ? "P2 REVIVED!" : "P1 REVIVED!", x, y - 28, "callout", 0, 0);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const spd = 90 + Math.random() * 160;
+      this._spawnParticle({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 20,
+        size: i % 2 === 0 ? 4 : 2, life: 0.52, color: i % 3 === 0 ? "#FFFFFF" : i % 2 === 0 ? "#F5C451" : "#5EEAD4", drag: 0.1,
+      });
+    }
   }
 
   onWeaponFire(ev) {
@@ -1026,7 +1097,7 @@ export class GothicRenderer {
   }
 
   // --- Per-Frame Visual Juice & Physics Update ---
-  updateJuice(dt, moveVec, playerPos = null, ext = null) {
+  updateJuice(dt, moveVec, playerPos = null, ext = null, p2MoveVec = null) {
     this.elapsedSec += dt;
 
     if (moveVec && (Math.abs(moveVec.x) > 0.02 || Math.abs(moveVec.y) > 0.02)) {
@@ -1035,6 +1106,14 @@ export class GothicRenderer {
       else if (moveVec.x > 0.05) this.playerFacingRight = true;
     } else {
       this.playerMoving = false;
+    }
+
+    if (p2MoveVec && (Math.abs(p2MoveVec.x) > 0.02 || Math.abs(p2MoveVec.y) > 0.02)) {
+      this.p2Moving = true;
+      if (p2MoveVec.x < -0.05) this.p2FacingRight = false;
+      else if (p2MoveVec.x > 0.05) this.p2FacingRight = true;
+    } else {
+      this.p2Moving = false;
     }
 
     if (this.heroRecoilTimer > 0) this.heroRecoilTimer = Math.max(0, this.heroRecoilTimer - dt);
@@ -1093,9 +1172,95 @@ export class GothicRenderer {
           ai.frameIdx = Math.floor(this.elapsedSec * 12) % 4;
           ai.life = 0.26;
           ai.maxLife = 0.26;
+          ai.isP2 = false;
         }
       } else {
         this.dashTrailAccum = 0.04;
+      }
+
+      // Co-op Hunter II: Verlet Spectral-Teal Scarf, Dash Afterimages & Dynamic Merge-and-Split Hysteresis
+      if (ext && ext.coop && ext.p2) {
+        const p2 = ext.p2;
+        const p2Ext = ext.p2Ext;
+        const spr2 = this.atlas.playerP2 || this.atlas.player;
+        const dir2 = this.p2FacingRight ? 1 : -1;
+        const a2X = p2.x + dir2 * spr2.scarfOffsetX * 2;
+        const a2Y = p2.y + spr2.scarfOffsetY * 2;
+        if (!this.scarf2Initialized || Math.hypot(a2X - this.scarf2[0].x, a2Y - this.scarf2[0].y) > 180) {
+          this._resetScarf2(a2X, a2Y);
+        }
+        this.scarf2[0].x = a2X;
+        this.scarf2[0].y = a2Y;
+        const w2X = -dir2 * (this.p2Moving ? 95 : 32) + Math.sin(this.elapsedSec * 7.6 + 1.4) * 28;
+        const w2Y = Math.cos(this.elapsedSec * 5.9 + 0.8) * 18 + 12;
+        const dtSq2 = dt * dt;
+        for (let i = 1; i < SCARF_NODES; i++) {
+          const n = this.scarf2[i];
+          const vx = (n.x - n.px) * 0.82;
+          const vy = (n.y - n.py) * 0.82;
+          n.px = n.x;
+          n.py = n.y;
+          n.x += vx + w2X * dtSq2 * (1.2 + i * 0.22);
+          n.y += vy + w2Y * dtSq2 * (1.0 + i * 0.16);
+        }
+        const segLen2 = 4.2;
+        for (let iter = 0; iter < 3; iter++) {
+          this.scarf2[0].x = a2X;
+          this.scarf2[0].y = a2Y;
+          for (let i = 1; i < SCARF_NODES; i++) {
+            const a = this.scarf2[i - 1];
+            const b = this.scarf2[i];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy) || 0.001;
+            if (d > segLen2) {
+              const pull = (d - segLen2) / d;
+              b.x -= dx * pull;
+              b.y -= dy * pull;
+            }
+          }
+        }
+        if (p2Ext && p2Ext.dashTimer > 0 && !p2.downed) {
+          this.p2DashTrailAccum += dt;
+          if (this.p2DashTrailAccum >= 0.032) {
+            this.p2DashTrailAccum = 0;
+            const ai = this.afterimages[this.afterimageCursor];
+            this.afterimageCursor = (this.afterimageCursor + 1) % MAX_AFTERIMAGES;
+            ai.active = true;
+            ai.x = p2.x;
+            ai.y = p2.y;
+            ai.facingRight = this.p2FacingRight;
+            ai.frameIdx = Math.floor(this.elapsedSec * 12) % 4;
+            ai.life = 0.26;
+            ai.maxLife = 0.26;
+            ai.isP2 = true;
+          }
+        } else {
+          this.p2DashTrailAccum = 0.04;
+        }
+
+        // Dynamic Merge-and-Split hysteresis based on world separation vs viewport bounds
+        const baseScale = Math.max(this.width / SIM_CONFIG.CANVAS_WIDTH, this.height / SIM_CONFIG.CANVAS_HEIGHT);
+        const baseVW = this.width / baseScale;
+        const baseVH = this.height / baseScale;
+        const sepX = Math.abs(playerPos.x - p2.x);
+        const sepY = Math.abs(playerPos.y - p2.y);
+        if (!this.splitActive) {
+          if (sepX > baseVW * 0.56 || sepY > baseVH * 0.58) this.splitActive = true;
+        } else {
+          if (sepX < baseVW * 0.42 && sepY < baseVH * 0.44) this.splitActive = false;
+        }
+        const targetBlend = this.splitActive ? 1 : 0;
+        this.splitBlend += (targetBlend - this.splitBlend) * Math.min(1, dt * 5.4);
+        if (Math.abs(targetBlend - this.splitBlend) < 0.004) this.splitBlend = targetBlend;
+
+        const sepDist = Math.hypot(sepX, sepY);
+        const targetMergedZoom = Math.max(0.86, Math.min(1.0, 1.0 - Math.max(0, sepDist - 220) / 2800));
+        this.mergedZoom += (targetMergedZoom - this.mergedZoom) * Math.min(1, dt * 4.0);
+      } else {
+        this.splitActive = false;
+        this.splitBlend = 0;
+        this.mergedZoom = 1;
       }
 
       // DMC Style Rank S / SS / SSS Sovereign Aura Embers & Flame Trail!
@@ -1143,6 +1308,10 @@ export class GothicRenderer {
 
     // Decay enemy visual recoil & Living Arsenal Halo fire kicks
     for (const hs of this.haloState.values()) {
+      if (hs.recoil > 0) hs.recoil = Math.max(0, hs.recoil - dt * 5.2);
+      if (hs.flash > 0) hs.flash = Math.max(0, hs.flash - dt * 4.4);
+    }
+    for (const hs of this.haloStateP2.values()) {
       if (hs.recoil > 0) hs.recoil = Math.max(0, hs.recoil - dt * 5.2);
       if (hs.flash > 0) hs.flash = Math.max(0, hs.flash - dt * 4.4);
     }
@@ -1232,7 +1401,7 @@ export class GothicRenderer {
     }
   }
 
-  // --- Main Render Pipeline ---
+  // --- Main Render Pipeline (Supports Solo + Dynamic Merge-and-Split 2P Co-op!) ---
   render(core, opts = {}) {
     const {
       isTitle = false,
@@ -1266,35 +1435,208 @@ export class GothicRenderer {
     ctx.fillRect(0, 0, W, H);
 
     const baseScale = Math.max(W / SIM_CONFIG.CANVAS_WIDTH, H / SIM_CONFIG.CANVAS_HEIGHT);
-    const effectiveZoom = isTitle ? 2.2 : zoom;
-    const scale = baseScale * effectiveZoom;
-    const viewW = W / scale;
-    const viewH = H / scale;
+    const isCoopLive = Boolean(!isTitle && !deathCinematic && !bossSummon && !cameraFocus && ext && ext.coop && ext.p2);
+    const useSplit = isCoopLive && this.splitBlend >= 0.03;
 
-    // On Title Screen, shift camera left so the Witch-Hunter + Brazier + Distant Boss frame the right 60% of the screen!
-    const focusX = isTitle
-      ? (sim.player.x - viewW * 0.17 + this.titleParallaxX * 0.8)
-      : (cameraFocus ? cameraFocus.x : sim.player.x);
-    const focusY = isTitle
-      ? (sim.player.y - viewH * 0.04 + this.titleParallaxY * 0.8)
-      : (cameraFocus ? cameraFocus.y : sim.player.y);
-    let camX = focusX - viewW / 2;
-    let camY = focusY - viewH / 2;
-    camX = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_WIDTH - viewW), camX));
-    camY = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_HEIGHT - viewH), camY));
+    let camX = 0;
+    let camY = 0;
+    let scale = baseScale * (isTitle ? 2.2 : zoom);
+    let viewW = W / scale;
+    let viewH = H / scale;
+    let splitVPs = null;
 
-    this.lastCamX = camX;
-    this.lastCamY = camY;
-    this.lastScale = scale;
-    this.lastViewW = viewW;
-    this.lastViewH = viewH;
+    if (!useSplit) {
+      const effectiveZoom = isTitle ? 2.2 : (isCoopLive ? zoom * this.mergedZoom : zoom);
+      scale = baseScale * effectiveZoom;
+      viewW = W / scale;
+      viewH = H / scale;
+
+      // On Title Screen, shift camera left so the Witch-Hunter + Brazier + Distant Boss frame the right 60% of the screen!
+      const focusX = isTitle
+        ? (sim.player.x - viewW * 0.17 + this.titleParallaxX * 0.8)
+        : (cameraFocus ? cameraFocus.x : (isCoopLive ? (sim.player.x + ext.p2.x) * 0.5 : sim.player.x));
+      const focusY = isTitle
+        ? (sim.player.y - viewH * 0.04 + this.titleParallaxY * 0.8)
+        : (cameraFocus ? cameraFocus.y : (isCoopLive ? (sim.player.y + ext.p2.y) * 0.5 : sim.player.y));
+      camX = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_WIDTH - viewW), focusX - viewW / 2));
+      camY = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_HEIGHT - viewH), focusY - viewH / 2));
+
+      this.lastCamX = camX;
+      this.lastCamY = camY;
+      this.lastScale = scale;
+      this.lastViewW = viewW;
+      this.lastViewH = viewH;
+
+      this._renderWorldViewport(ctx, core, opts, {
+        vx: 0, vy: 0, vw: W, vh: H, camX, camY, scale, viewW, viewH, ownerIdx: -1,
+      });
+    } else {
+      // Dynamic Splitscreen: Smooth blend from shared midpoint camera -> independent P1 (Left) / P2 (Right) cameras!
+      const b = this.splitBlend;
+      const halfW = Math.floor(W * 0.5);
+      const rightW = W - halfW;
+      // Slightly zoom out slightly in half-width panes so each hunter retains comfortable sightlines
+      const splitScale = baseScale * zoom * (0.86 + (1 - b) * (this.mergedZoom - 0.86));
+      const vWLeft = halfW / splitScale;
+      const vWRight = rightW / splitScale;
+      const vH = H / splitScale;
+      const midX = (sim.player.x + ext.p2.x) * 0.5;
+      const midY = (sim.player.y + ext.p2.y) * 0.5;
+
+      const f1X = midX + (sim.player.x - midX) * b;
+      const f1Y = midY + (sim.player.y - midY) * b;
+      const f2X = midX + (ext.p2.x - midX) * b;
+      const f2Y = midY + (ext.p2.y - midY) * b;
+
+      const c1X = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_WIDTH - vWLeft), f1X - vWLeft * 0.5));
+      const c1Y = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_HEIGHT - vH), f1Y - vH * 0.5));
+      const c2X = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_WIDTH - vWRight), f2X - vWRight * 0.5));
+      const c2Y = Math.max(0, Math.min(Math.max(0, SIM_CONFIG.ARENA_HEIGHT - vH), f2Y - vH * 0.5));
+
+      this.lastCamX = c1X;
+      this.lastCamY = c1Y;
+      this.lastScale = splitScale;
+      this.lastViewW = vWLeft;
+      this.lastViewH = vH;
+
+      const vpLeft = { vx: 0, vy: 0, vw: halfW, vh: H, camX: c1X, camY: c1Y, scale: splitScale, viewW: vWLeft, viewH: vH, ownerIdx: 0 };
+      const vpRight = { vx: halfW, vy: 0, vw: rightW, vh: H, camX: c2X, camY: c2Y, scale: splitScale, viewW: vWRight, viewH: vH, ownerIdx: 1 };
+      splitVPs = [vpLeft, vpRight];
+
+      this._renderWorldViewport(ctx, core, opts, vpLeft);
+      this._renderWorldViewport(ctx, core, opts, vpRight);
+      this._drawSplitDivider(ctx, halfW, H, b);
+    }
+
+    // 21. Ambient Drifting Ash / Embers / Snow Motes (thinned under high-intensity LOD)
+    this._drawMotes(ctx, lanternFactor);
+    if (isTitle && this.titleFadeAlpha > 0.005) {
+      ctx.fillStyle = `rgba(9, 12, 18, ${this.titleFadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 22. Screen-space Combat & Environmental Flashes (zero per-frame radial gradient allocations!)
+    if (this.skyFlashAlpha > 0) {
+      ctx.fillStyle = this.skyFlashColor;
+      ctx.globalAlpha = Math.min(1, this.skyFlashAlpha);
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+    if (this.dodgeFlashAlpha > 0) {
+      ctx.strokeStyle = `rgba(94, 234, 212, ${(this.dodgeFlashAlpha * 0.48).toFixed(3)})`;
+      ctx.lineWidth = 28;
+      ctx.strokeRect(0, 0, W, H);
+    }
+    if (this.hurtFlashAlpha > 0) {
+      ctx.strokeStyle = `rgba(224, 62, 79, ${(this.hurtFlashAlpha * 0.62).toFixed(3)})`;
+      ctx.lineWidth = 34;
+      ctx.strokeRect(0, 0, W, H);
+    }
+    if (this.coldFlashAlpha > 0) {
+      ctx.strokeStyle = `rgba(154, 230, 255, ${(this.coldFlashAlpha * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 26;
+      ctx.strokeRect(0, 0, W, H);
+    }
+
+    // 23. Offscreen Directional Beacons & Tactical Gothic Minimap (hidden on Title, Cutscenes, Chest, Death & Game Over)
+    if (!isTitle && letterbox < 0.05 && !chestCinematic && !deathCinematic && sim.state !== "gameover") {
+      if (splitVPs) {
+        this._drawOffscreenBeacons(ctx, sim, ext, splitVPs[0].camX, splitVPs[0].camY, splitVPs[0].viewW, splitVPs[0].viewH, splitVPs[0].scale, splitVPs[0]);
+        this._drawOffscreenBeacons(ctx, sim, ext, splitVPs[1].camX, splitVPs[1].camY, splitVPs[1].viewW, splitVPs[1].viewH, splitVPs[1].scale, splitVPs[1]);
+      } else {
+        this._drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale, null);
+      }
+      if (this.showMinimap) {
+        this._drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH, splitVPs);
+      }
+    }
+
+    // 23b. Casino Chest Volumetric God-Rays & Spinning Gold Coin Fountain
+    if (chestCinematic) {
+      this._drawChestCinematicBackdrop(ctx, chestCinematic);
+    }
+
+    // 23c. Cinematic Death Sequence Overlay (white-crimson lethal flash, cold slate-crimson desaturation)
+    if (deathCinematic) {
+      this._drawDeathCinematicOverlay(ctx, deathCinematic);
+    }
+
+    // 24. Cinema Letterbox Bars (World-Entry & Boss Entrance Cutscenes)
+    if (letterbox > 0.005) {
+      const barH = Math.ceil(H * 0.11 * letterbox);
+      ctx.fillStyle = "#06080D";
+      ctx.fillRect(0, 0, W, barH);
+      ctx.fillRect(0, H - barH, W, barH);
+      ctx.fillStyle = "rgba(242, 234, 216, 0.14)";
+      ctx.fillRect(0, barH - 1, W, 1);
+      ctx.fillRect(0, H - barH, W, 1);
+    }
+  }
+
+  _drawSplitDivider(ctx, x, H, blend) {
+    const a = Math.max(0, Math.min(1, blend));
+    ctx.save();
+    // Soft feathered obsidian bevel framing the split seam (zero shadowBlur!)
+    ctx.fillStyle = `rgba(5, 7, 12, ${(0.55 * a).toFixed(3)})`;
+    ctx.fillRect(x - 6, 0, 12, H);
+    ctx.fillStyle = `rgba(9, 12, 18, ${(0.92 * a).toFixed(3)})`;
+    ctx.fillRect(x - 2, 0, 4, H);
+
+    // Tarnished antique-gold forged vertical hairline
+    ctx.fillStyle = `rgba(166, 144, 104, ${(0.72 * a).toFixed(3)})`;
+    ctx.fillRect(x - 0.5, 0, 1, H);
+
+    // Center wrought-iron diamond medallion
+    const cy = Math.round(H * 0.5);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = "#090C12";
+    ctx.strokeStyle = "#C9AE7A";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, cy - 11);
+    ctx.lineTo(x + 7, cy);
+    ctx.lineTo(x, cy + 11);
+    ctx.lineTo(x - 7, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#F5C451";
+    ctx.beginPath();
+    ctx.moveTo(x, cy - 4);
+    ctx.lineTo(x + 3, cy);
+    ctx.lineTo(x, cy + 4);
+    ctx.lineTo(x - 3, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _renderWorldViewport(ctx, core, opts, vp) {
+    const {
+      isTitle = false,
+      lanternFactor = 1,
+      bossSummon = null,
+      deathCinematic = null,
+    } = opts;
+    const { sim } = core;
+    const ext = sim.ext;
+    const { vx, vy, vw, vh, camX, camY, scale, viewW, viewH } = vp;
+    const hasP2 = Boolean(!isTitle && ext && ext.coop && ext.p2);
+    const focusHunter = (vp.ownerIdx === 1 && hasP2) ? ext.p2 : sim.player;
 
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(vx, vy, vw, vh);
+    ctx.clip();
+
+    ctx.save();
+    ctx.translate(vx, vy);
     ctx.scale(scale, scale);
     ctx.translate(Math.round(-camX + this.shakeX), Math.round(-camY + this.shakeY));
     ctx.imageSmoothingEnabled = false;
 
-    // 1 & 2. Single-draw Pre-baked 2400x1600 Stage Floor + Environmental Props (1 drawImage instead of ~350!)
+    // 1 & 2. Single-draw Pre-baked 2400x1600 Stage Floor + Environmental Props
     const floorCache = this._getFloorCache(this.stage.id);
     const sx0 = Math.max(0, Math.floor(camX - 16));
     const sy0 = Math.max(0, Math.floor(camY - 16));
@@ -1312,76 +1654,77 @@ export class GothicRenderer {
       propLights.push(wp);
     }
 
-    // 3. Persistent Battle Decals (ichor splatters, mine craters, frost rime)
+    // 3. Persistent Battle Decals
     this._drawDecals(ctx, camX, camY, viewW, viewH);
 
     // 4. Ominous Gothic Perimeter Fence / Wall / Glacial Cliff
     this._drawArenaBorder(ctx);
 
     if (!isTitle) {
-      // 4b. Burning Ground Pools, Ember Vortices, Plague Miasma Clouds, Rift Treads Wakes, Boss Hazards & Effects
       if (ext && ext.burnZones.length) this._drawBurnZones(ctx, ext.burnZones, camX, camY, viewW, viewH);
       if (ext && ext.emberVortices?.length) this._drawEmberVortices(ctx, ext.emberVortices, camX, camY, viewW, viewH);
       if (ext && ext.plagueClouds.length) this._drawPlagueClouds(ctx, ext.plagueClouds, camX, camY, viewW, viewH);
       if (ext && ext.dashWakes.length) this._drawDashWakes(ctx, ext.dashWakes);
-      if (ext && ext.bossDreadRing) this._drawBossDreadRing(ctx, ext.bossDreadRing, sim.player);
+      if (ext && ext.bossDreadRing) this._drawBossDreadRing(ctx, ext.bossDreadRing, focusHunter);
       if (ext && ext.enemyPools?.length) this._drawEnemyPools(ctx, ext.enemyPools, camX, camY, viewW, viewH);
       if (ext && ext.bossHazards.length) this._drawBossHazards(ctx, ext.bossHazards);
       if (ext && ext.bossEffects.length) this._drawBossEffects(ctx, ext.bossEffects);
 
-      // 4c. Procedural 2.5D Tactical Cover Walls (with top cap, stone/ice art & ground shadows)
       if (ext && ext.walls.length) this._drawWalls(ctx, ext.walls, camX, camY, viewW, viewH);
 
-      // 5. Ancient Buff Altars, RoR2 Paid Interactables / Chests, Pyre Conduits & Swirling Sanctum Portal
-      if (ext && ext.altars.length) {
-        this._drawAltars(ctx, ext.altars, camX, camY, viewW, viewH);
-      }
-      if (ext && ext.chests.length) {
-        this._drawChests(ctx, ext.chests, camX, camY, viewW, viewH, core);
-      }
-      if (ext && ext.totems?.length) {
-        this._drawTotems(ctx, ext.totems, camX, camY, viewW, viewH);
-      }
+      if (ext && ext.altars.length) this._drawAltars(ctx, ext.altars, camX, camY, viewW, viewH);
+      if (ext && ext.chests.length) this._drawChests(ctx, ext.chests, camX, camY, viewW, viewH, core);
+      if (ext && ext.totems?.length) this._drawTotems(ctx, ext.totems, camX, camY, viewW, viewH);
       if (ext && ext.flameTrails?.length) this._drawFlameTrails(ctx, ext.flameTrails, camX, camY, viewW, viewH);
       if (ext && ext.railFissures?.length) this._drawRailFissures(ctx, ext.railFissures);
       if (ext && ext.starfalls?.length) this._drawStarfalls(ctx, ext.starfalls);
       if (ext && ext.blackholes?.length) this._drawBlackholes(ctx, ext.blackholes);
       if (ext && ext.turrets?.length) this._drawTurrets(ctx, ext.turrets);
-      if (ext && ext.portal) {
-        this._drawPortal(ctx, ext.portal);
+      if (ext && ext.portal) this._drawPortal(ctx, ext.portal);
+
+      // 6. Warding Ring (garlic) rotating gothic magic circle under alive hunter(s)
+      if (!sim.player.downed) {
+        const garlic = sim.player.weapons.find((w) => w.id === "garlic");
+        if (garlic) this._drawGarlicCircle(ctx, sim.player, core.getWeaponRange(garlic), core.isWeaponEvolved(garlic) || garlic.level >= 10);
+      }
+      if (hasP2 && !ext.p2.downed) {
+        const g2 = ext.p2.weapons.find((w) => w.id === "garlic");
+        if (g2) {
+          const r2 = core.withActiveHunter ? core.withActiveHunter(ext.p2, () => core.getWeaponRange(g2)) : core.getWeaponRange(g2);
+          this._drawGarlicCircle(ctx, ext.p2, r2, core.isWeaponEvolved(g2) || g2.level >= 10);
+        }
       }
 
-      // 6. Warding Ring (garlic) rotating gothic magic circle under hunter
-      const garlic = sim.player.weapons.find((w) => w.id === "garlic");
-      if (garlic) this._drawGarlicCircle(ctx, sim.player, core.getWeaponRange(garlic), core.isWeaponEvolved(garlic) || garlic.level >= 10);
-
-      // 7. Boss Entrance Summoning Circle (during Boss Cinematic)
       if (bossSummon) this._drawBossSummonCircle(ctx, bossSummon);
 
       // 8. XP Crystals & Pale-Gold Soul Shards
-      this._drawXpOrbs(ctx, sim.expOrbs, sim.player, camX, camY, viewW, viewH);
-      if (ext && ext.soulOrbs.length) this._drawSoulOrbs(ctx, ext.soulOrbs, sim.player, camX, camY, viewW, viewH);
+      this._drawXpOrbs(ctx, sim.expOrbs, focusHunter, camX, camY, viewW, viewH);
+      if (ext && ext.soulOrbs.length) this._drawSoulOrbs(ctx, ext.soulOrbs, focusHunter, camX, camY, viewW, viewH);
 
       // 9. Hex Mines, Shadow Decoys & Ash Crown Spectral Wisps
       this._drawMines(ctx, sim.mines);
       if (ext && ext.decoys.length) this._drawDecoys(ctx, ext.decoys);
       if (ext && ext.wisps.length) this._drawWisps(ctx, ext.wisps);
 
-      // 10. Ground-layer Weapon FX (nova, garlic pulse, rings)
+      // 10. Ground-layer Weapon FX
       this._drawWeaponFx(ctx, "ground");
 
-      // 11. Enemies & Mini-Bosses + Sanguine Chains & Hex Warden Tethers + Phantom Mirrors
+      // 11. Enemies & Mini-Bosses
       if (ext && ext.chainLinks.length) this._drawChainLinks(ctx, ext.chainLinks);
       if (ext && ext.wardenLinks?.length) this._drawWardenLinks(ctx, ext.wardenLinks);
       for (let i = 0; i < sim.enemies.length; i++) {
         const e = sim.enemies[i];
         if (e.x < camX - 150 || e.x > camX + viewW + 150 || e.y < camY - 150 || e.y > camY + viewH + 150) continue;
-        this._drawEnemy(ctx, e, sim.player);
+        this._drawEnemy(ctx, e, focusHunter);
       }
       if (ext && ext.mirrors.length) this._drawMirrors(ctx, ext.mirrors);
 
       // 12. Rune Orbs & Autonomous Shadow Familiar Ravens
-      this._drawOrbitWeapons(ctx, sim.player, core);
+      if (!sim.player.downed) this._drawOrbitWeapons(ctx, sim.player, core, "p1:");
+      if (hasP2 && !ext.p2.downed) {
+        if (core.withActiveHunter) core.withActiveHunter(ext.p2, () => this._drawOrbitWeapons(ctx, ext.p2, core, "p2:"));
+        else this._drawOrbitWeapons(ctx, ext.p2, core, "p2:");
+      }
       if (ext && ext.familiars.length) this._drawFamiliars(ctx, ext.familiars);
     }
 
@@ -1392,35 +1735,37 @@ export class GothicRenderer {
       this._drawAfterimages(ctx);
     }
 
-    // 13b. Living Arsenal Halo (Back Arc — floating weapons hovering behind Witch-Hunter)
+    // 13b & 14. Living Arsenal Halo + Animated Witch-Hunters (P1 & P2 in Co-op!)
     if (!isTitle && !deathCinematic) {
-      this._drawFloatingArsenal(ctx, sim, core, "back");
+      if (!sim.player.downed) this._drawFloatingArsenal(ctx, sim, core, "back", sim.player, false);
+      if (hasP2 && !ext.p2.downed) this._drawFloatingArsenal(ctx, sim, core, "back", ext.p2, true);
     }
 
-    // 14. 28x28 Animated Witch-Hunter + 7-Segment Physics Crimson Scarf + Diegetic Dash Arc + Relics
-    this._drawPlayer(ctx, sim.player, ext, isTitle, lanternFactor, deathCinematic);
+    this._drawPlayer(ctx, sim.player, ext, isTitle, lanternFactor, deathCinematic, false);
+    if (hasP2) {
+      this._drawPlayer(ctx, ext.p2, ext, false, lanternFactor, deathCinematic, true);
+    }
 
-    // 14a. Living Arsenal Halo (Front Arc — floating weapons hovering in front of Witch-Hunter)
     if (!isTitle && !deathCinematic) {
-      this._drawFloatingArsenal(ctx, sim, core, "front");
+      if (!sim.player.downed) this._drawFloatingArsenal(ctx, sim, core, "front", sim.player, false);
+      if (hasP2 && !ext.p2.downed) this._drawFloatingArsenal(ctx, sim, core, "front", ext.p2, true);
     }
 
     if (!isTitle) {
-      // 14b. Aerial Ghostly Cathedral Bells, Parabolic Mortars, Plague Flasks, Hanging Guillotines & Railgun Sightlines
       if (ext && ext.bells.length) this._drawBells(ctx, ext.bells);
       if (ext && ext.mortars.length) this._drawMortars(ctx, ext.mortars);
       if (ext && ext.plagueFlasks.length) this._drawPlagueFlasks(ctx, ext.plagueFlasks);
       if (ext && ext.lobberFlasks?.length) this._drawLobberFlasks(ctx, ext.lobberFlasks);
       if (ext && ext.guillotines.length) this._drawGuillotines(ctx, ext.guillotines);
       if (ext && ext.railLocks?.length) this._drawRailLocks(ctx, sim.player, ext.railLocks);
-      if (ext && ext.aegisCharges > 0) this._drawAegis(ctx, sim.player, ext);
+      if (ext && !sim.player.downed && ext.aegisCharges > 0) this._drawAegis(ctx, sim.player, ext);
+      if (hasP2 && !ext.p2.downed && ext.p2Ext && ext.p2Ext.aegisCharges > 0) this._drawAegis(ctx, ext.p2, ext.p2Ext);
       if (ext && ext.katanaSlashes?.length) this._drawKatanaSlashes(ctx, ext.katanaSlashes);
       if (ext && ext.daggers?.length) this._drawDaggers(ctx, ext.daggers);
       if (ext && ext.nanobombs?.length) this._drawNanobombs(ctx, ext.nanobombs);
-      // 15. Player Projectiles (frustum-culled + sprite-stamped + adaptive LOD trails)
       this._drawProjectiles(ctx, sim.projectiles, camX, camY, viewW, viewH);
 
-      // 16. Enemy Projectiles (frustum-culled + zero-save/restore pre-baked pixel stamps!)
+      // 16. Enemy Projectiles
       const pStamps = this.atlas.projSprites;
       const eMinX = camX - 28, eMaxX = camX + viewW + 28;
       const eMinY = camY - 28, eMaxY = camY + viewH + 28;
@@ -1433,8 +1778,7 @@ export class GothicRenderer {
           ctx.save();
           ctx.translate(ep.x, ep.y);
           if (paused) {
-            // Sharp lock-on gleam before snapping straight back at the hunter!
-            const aimBack = Math.atan2(sim.player.y - ep.y, sim.player.x - ep.x);
+            const aimBack = Math.atan2(focusHunter.y - ep.y, focusHunter.x - ep.x);
             ctx.strokeStyle = "rgba(255, 240, 194, 0.52)";
             ctx.lineWidth = 1.5;
             ctx.setLineDash([6, 5]);
@@ -1458,7 +1802,6 @@ export class GothicRenderer {
           ctx.stroke();
           ctx.restore();
         } else if (ep.kind === "sniper") {
-          // Dusk Marksman high-velocity wall-blockable crimson sniper lance
           const ang = Math.atan2(ep.vy, ep.vx);
           const tx = Math.cos(ang), ty = Math.sin(ang);
           ctx.strokeStyle = "rgba(224, 62, 79, 0.55)";
@@ -1508,82 +1851,33 @@ export class GothicRenderer {
         }
       }
 
-      // 17. Foreground Weapon FX (calligraphic Whip, Lightning forks, Blood Siphon, Railgun, Lute Arc, Altar pillars)
+      // 17. Foreground Weapon FX
       this._drawWeaponFx(ctx, "top");
 
-      // 18. Pooled Particles (frustum-culled + batched dot fills)
+      // 18. Pooled Particles
       this._drawParticles(ctx, camX, camY, viewW, viewH);
 
-      // 19. Layered Floating Pixel Damage Numbers & Diegetic [E] Interactable Prompt
+      // 19. Layered Floating Pixel Damage Numbers & Diegetic Interactable Prompts (P1 & P2!)
       this._drawDamageNumbers(ctx, camX, camY, viewW, viewH);
-      if (ext && ext.nearbyInteractable && !ext.pendingChest && !ext.inShop) {
-        this._drawInteractPrompt(ctx, ext.nearbyInteractable);
+      if (ext && !ext.pendingChest && !ext.inShop) {
+        if (ext.nearbyInteractable && !sim.player.downed) {
+          this._drawInteractPrompt(ctx, ext.nearbyInteractable, this.p1UseXboxPrompt ? "X" : "E");
+        }
+        if (hasP2 && ext.p2NearbyInteractable && !ext.p2.downed) {
+          const sameTarget = ext.nearbyInteractable && ext.nearbyInteractable.chest === ext.p2NearbyInteractable.chest && ext.nearbyInteractable.slotIdx === ext.p2NearbyInteractable.slotIdx;
+          if (!sameTarget) {
+            this._drawInteractPrompt(ctx, ext.p2NearbyInteractable, this.p2UseXboxPrompt ? "X" : "ENTER", "#5EEAD4");
+          }
+        }
       }
     }
 
     ctx.restore();
 
-    // 20. Quarter-Resolution Dynamic Darkness & Pre-Baked Glow Lightmap
-    this._renderDynamicLightmap(ctx, sim, ext, propLights, camX, camY, scale, isTitle, lanternFactor);
+    // 20. Quarter-Resolution Dynamic Darkness & Pre-Baked Glow Lightmap (clipped cleanly to viewport!)
+    this._renderDynamicLightmap(ctx, sim, ext, propLights, camX, camY, scale, isTitle, lanternFactor, vp);
 
-    // 21. Ambient Drifting Ash / Embers / Snow Motes (thinned under high-intensity LOD)
-    this._drawMotes(ctx, lanternFactor);
-    if (isTitle && this.titleFadeAlpha > 0.005) {
-      ctx.fillStyle = `rgba(9, 12, 18, ${this.titleFadeAlpha.toFixed(3)})`;
-      ctx.fillRect(0, 0, W, H);
-    }
-
-    // 22. Screen-space Combat & Environmental Flashes (zero per-frame radial gradient allocations!)
-    if (this.skyFlashAlpha > 0) {
-      ctx.fillStyle = this.skyFlashColor;
-      ctx.globalAlpha = Math.min(1, this.skyFlashAlpha);
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalAlpha = 1;
-    }
-    if (this.dodgeFlashAlpha > 0) {
-      ctx.strokeStyle = `rgba(94, 234, 212, ${(this.dodgeFlashAlpha * 0.48).toFixed(3)})`;
-      ctx.lineWidth = 28;
-      ctx.strokeRect(0, 0, W, H);
-    }
-    if (this.hurtFlashAlpha > 0) {
-      ctx.strokeStyle = `rgba(224, 62, 79, ${(this.hurtFlashAlpha * 0.62).toFixed(3)})`;
-      ctx.lineWidth = 34;
-      ctx.strokeRect(0, 0, W, H);
-    }
-    if (this.coldFlashAlpha > 0) {
-      ctx.strokeStyle = `rgba(154, 230, 255, ${(this.coldFlashAlpha * 0.45).toFixed(3)})`;
-      ctx.lineWidth = 26;
-      ctx.strokeRect(0, 0, W, H);
-    }
-
-    // 23. Offscreen Directional Beacons & Tactical Gothic Minimap (hidden on Title, Cutscenes, Chest, Death & Game Over)
-    if (!isTitle && letterbox < 0.05 && !chestCinematic && !deathCinematic && sim.state !== "gameover") {
-      this._drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale);
-      if (this.showMinimap) {
-        this._drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH);
-      }
-    }
-
-    // 23b. Casino Chest Volumetric God-Rays & Spinning Gold Coin Fountain
-    if (chestCinematic) {
-      this._drawChestCinematicBackdrop(ctx, chestCinematic);
-    }
-
-    // 23c. Cinematic Death Sequence Overlay (white-crimson lethal flash, cold slate-crimson desaturation)
-    if (deathCinematic) {
-      this._drawDeathCinematicOverlay(ctx, deathCinematic);
-    }
-
-    // 24. Cinema Letterbox Bars (World-Entry & Boss Entrance Cutscenes)
-    if (letterbox > 0.005) {
-      const barH = Math.ceil(H * 0.11 * letterbox);
-      ctx.fillStyle = "#06080D";
-      ctx.fillRect(0, 0, W, barH);
-      ctx.fillRect(0, H - barH, W, barH);
-      ctx.fillStyle = "rgba(242, 234, 216, 0.14)";
-      ctx.fillRect(0, barH - 1, W, 1);
-      ctx.fillRect(0, H - barH, W, 1);
-    }
+    ctx.restore();
   }
 
   // --- Arena Perimeter ---
@@ -2237,8 +2531,8 @@ export class GothicRenderer {
     ctx.restore();
   }
 
-  _drawInteractPrompt(ctx, nb) {
-    const text = nb.cost > 0 ? `[E] ✦ ${nb.cost}` : "[E]";
+  _drawInteractPrompt(ctx, nb, keyLabel = "E", accentCol = "#F5C451") {
+    const text = nb.cost > 0 ? `[${keyLabel}] ✦ ${nb.cost}` : `[${keyLabel}]`;
     const fade = nb.dist !== undefined ? Math.max(0.25, Math.min(1, (118 - nb.dist) / 36)) : 1;
     ctx.save();
     ctx.globalAlpha = fade;
@@ -2249,7 +2543,7 @@ export class GothicRenderer {
     const by = Math.round(nb.y - 40 + Math.sin(this.elapsedSec * 4.5) * 1.5);
     ctx.fillStyle = "rgba(9, 12, 18, 0.85)";
     ctx.fillText(text, bx + 1, by + 1.5);
-    ctx.fillStyle = nb.affordable ? "#F5C451" : "#B84452";
+    ctx.fillStyle = nb.affordable ? accentCol : "#B84452";
     ctx.fillText(text, bx, by);
     ctx.restore();
   }
@@ -3348,13 +3642,16 @@ export class GothicRenderer {
   }
 
   // --- Living Arsenal Halo: Equipped Weapons Float, Bob, Aim, Recoil & Evolve Around the Witch-Hunter! ---
-  _drawFloatingArsenal(ctx, sim, core, pass) {
-    const weapons = sim.player.weapons;
+  _drawFloatingArsenal(ctx, sim, core, pass, targetPlayer = null, isP2 = false) {
+    const p = targetPlayer || sim.player;
+    const weapons = p?.weapons;
     if (!weapons || !weapons.length) return;
-    const p = sim.player;
     const n = weapons.length;
     const metaMap = this.atlas.weaponHaloMeta || {};
     const glows = this.atlas.glows;
+    const haloMap = isP2 ? this.haloStateP2 : this.haloState;
+    const prevCdMap = isP2 ? this._haloPrevCdP2 : this._haloPrevCd;
+    const facingRight = isP2 ? this.p2FacingRight : this.playerFacingRight;
 
     // Fast nearest on-screen enemy scan for live weapon aiming (only once on "back" pass)
     if (pass === "back") {
@@ -3366,26 +3663,27 @@ export class GothicRenderer {
         const d2 = dx * dx + dy * dy;
         if (d2 < bestD2) { bestD2 = d2; bestE = e; }
       }
-      this._haloAimTarget = bestE;
+      if (isP2) this._haloAimTargetP2 = bestE;
+      else this._haloAimTarget = bestE;
 
       // Auto-detect cooldown resets so ALL 39 weapons kick & flare cleanly in the Living Arsenal Halo!
       for (let i = 0; i < n; i++) {
         const w = weapons[i];
-        const prevCd = this._haloPrevCd.get(w.id);
+        const prevCd = prevCdMap.get(w.id);
         if (prevCd !== undefined && w.cooldown > prevCd + 0.08) {
-          const ang = bestE ? Math.atan2(bestE.y - p.y, bestE.x - p.x) : (this.playerFacingRight ? 0 : Math.PI);
-          this.kickWeaponHalo(w.id, ang, core.isWeaponEvolved(w) || w.level >= 10);
+          const ang = bestE ? Math.atan2(bestE.y - p.y, bestE.x - p.x) : (facingRight ? 0 : Math.PI);
+          this.kickWeaponHalo(w.id, ang, core.isWeaponEvolved(w) || w.level >= 10, isP2);
         }
-        this._haloPrevCd.set(w.id, w.cooldown);
+        prevCdMap.set(w.id, w.cooldown);
       }
     }
 
-    const aimTarget = this._haloAimTarget;
-    const defaultAim = this.playerFacingRight ? 0 : Math.PI;
+    const aimTarget = isP2 ? this._haloAimTargetP2 : this._haloAimTarget;
+    const defaultAim = facingRight ? 0 : Math.PI;
     // Graceful elliptical Living Arsenal Halo around the Witch-Hunter (wider as more armaments join)
     const rx = n <= 2 ? 38 : n <= 4 ? 44 : 49;
     const ry = n <= 2 ? 26 : n <= 4 ? 32 : 36;
-    const baseRot = -Math.PI * 0.5 + Math.sin(this.elapsedSec * 0.55) * 0.14;
+    const baseRot = -Math.PI * 0.5 + Math.sin(this.elapsedSec * 0.55 + (isP2 ? 1.8 : 0)) * 0.14;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -3394,14 +3692,14 @@ export class GothicRenderer {
       const w = weapons[i];
       // Evenly distributed around the hunter, shifted so 1 weapon floats proudly over the hunter's shoulder
       const slotAng = n === 1
-        ? (this.playerFacingRight ? -Math.PI * 0.72 : -Math.PI * 0.28)
+        ? (facingRight ? -Math.PI * 0.72 : -Math.PI * 0.28)
         : baseRot + (i / n) * Math.PI * 2;
       const isFront = Math.sin(slotAng) >= 0;
       if ((pass === "front") !== isFront) continue;
 
       const meta = metaMap[w.id] || { aimMode: "bob", fireAnim: "pulse", restAngle: 0, accent: "#5EEAD4", evoAccent: "#F5C451" };
       const evolved = core.isWeaponEvolved(w) || w.level >= 10;
-      const hs = this.haloState.get(w.id) || { recoil: 0, flash: 0, angle: defaultAim, swingSign: 1 };
+      const hs = haloMap.get(w.id) || { recoil: 0, flash: 0, angle: defaultAim, swingSign: 1 };
 
       // Smooth levitation bob & 2.5D elliptical anchor position
       const bob = Math.sin(this.elapsedSec * 3.4 + i * 1.45) * 3.8;
@@ -3677,7 +3975,7 @@ export class GothicRenderer {
     }
   }
 
-  _drawOrbitWeapons(ctx, player, core) {
+  _drawOrbitWeapons(ctx, player, core, keyPrefix = "") {
     const activeOrbitKeys = new Set();
     for (let i = 0; i < player.weapons.length; i++) {
       const w = player.weapons[i];
@@ -3708,7 +4006,7 @@ export class GothicRenderer {
         const sx = innerRing ? player.x + Math.cos(-s.angle * 1.15) * (r * 0.66) : s.x;
         const sy = innerRing ? player.y + Math.sin(-s.angle * 1.15) * (r * 0.66) : s.y;
 
-        const trailKey = `${i}:${j}`;
+        const trailKey = `${keyPrefix}${i}:${j}`;
         activeOrbitKeys.add(trailKey);
         let tr = this.orbitTrails.get(trailKey);
         if (!tr) { tr = []; this.orbitTrails.set(trailKey, tr); }
@@ -3781,22 +4079,21 @@ export class GothicRenderer {
       }
     }
     for (const k of this.orbitTrails.keys()) {
-      if (!activeOrbitKeys.has(k)) this.orbitTrails.delete(k);
+      if (k.startsWith(keyPrefix) && !activeOrbitKeys.has(k)) this.orbitTrails.delete(k);
     }
   }
 
   _drawAfterimages(ctx) {
-    const spr = this.atlas.player;
-    const dw = spr.w * 2;
-    const dh = spr.h * 2;
     for (let i = 0; i < MAX_AFTERIMAGES; i++) {
       const ai = this.afterimages[i];
       if (!ai.active) continue;
+      const spr = ai.isP2 ? (this.atlas.playerP2 || this.atlas.player) : this.atlas.player;
+      const dw = spr.w * 2;
+      const dh = spr.h * 2;
       const a = Math.max(0, ai.life / ai.maxLife);
       ctx.save();
       ctx.translate(Math.round(ai.x), Math.round(ai.y));
       if (!ai.facingRight) ctx.scale(-1, 1);
-      // Crimson rim silhouette behind bone-white spectral figure
       ctx.globalAlpha = a * 0.5;
       ctx.drawImage(spr.crimsonGhostRun[ai.frameIdx % 4], Math.round(-dw / 2 - 2), Math.round(-dh / 2), dw, dh);
       ctx.globalAlpha = a * 0.58;
@@ -3805,7 +4102,74 @@ export class GothicRenderer {
     }
   }
 
-  _drawPlayer(ctx, p, ext, isTitle, lanternFactor, deathCinematic = null) {
+  _drawDownedSpirit(ctx, p, isP2 = false) {
+    const t = this.elapsedSec;
+    const revR = 72;
+    const pct = Math.max(0, Math.min(1, p.reviveProgress || 0));
+    const accent = isP2 ? "#5EEAD4" : "#E03E4F";
+    const pulse = 0.6 + Math.sin(t * 5.2) * 0.25;
+
+    ctx.save();
+    ctx.translate(Math.round(p.x), Math.round(p.y));
+
+    // Stand-to-Revive 72px ritual circle on floor
+    ctx.fillStyle = pct > 0.01 ? "rgba(245, 196, 81, 0.14)" : "rgba(224, 62, 79, 0.12)";
+    ctx.beginPath();
+    ctx.arc(0, 0, revR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = pct > 0.01 ? "#F5C451" : accent;
+    ctx.globalAlpha = 0.45 + pulse * 0.4;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, revR, t * 0.6, t * 0.6 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Active 3.0s Stand-to-Revive golden progress arc
+    if (pct > 0.005) {
+      ctx.globalAlpha = 0.96;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, revR + 3, -Math.PI * 0.5, -Math.PI * 0.5 + pct * Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#F5C451";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, revR + 3, -Math.PI * 0.5, -Math.PI * 0.5 + pct * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Spectral fallen hunter silhouette hovering softly in the circle
+    const spr = isP2 ? (this.atlas.playerP2 || this.atlas.player) : this.atlas.player;
+    ctx.globalAlpha = 0.48 + pulse * 0.22;
+    ctx.fillStyle = "rgba(6, 9, 14, 0.6)";
+    ctx.beginPath();
+    ctx.ellipse(0, 16, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(spr.ghostIdle[0], -28, Math.round(-22 + Math.sin(t * 4) * 3), 56, 56);
+
+    // Crisp gothic REVIVE tag above the fallen hunter
+    ctx.globalAlpha = 0.96;
+    ctx.font = '700 10px "Cinzel", Georgia, serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const label = pct > 0.01 ? `REVIVING ${Math.round(pct * 100)}%` : `REVIVE ${isP2 ? "P2" : "P1"}`;
+    ctx.fillStyle = "#06080E";
+    ctx.fillText(label, 1, -34);
+    ctx.fillStyle = pct > 0.01 ? "#F5C451" : "#FFF0D6";
+    ctx.fillText(label, 0, -35);
+
+    ctx.restore();
+  }
+
+  _drawPlayer(ctx, p, ext, isTitle, lanternFactor, deathCinematic = null, isP2 = false) {
+    if (!isTitle && p.downed && !deathCinematic) {
+      this._drawDownedSpirit(ctx, p, isP2);
+      return;
+    }
     if (deathCinematic) {
       // Dramatic collapsed dark cloak & dying scarf silhouette on lethal strike
       ctx.save();
@@ -3815,29 +4179,33 @@ export class GothicRenderer {
       ctx.beginPath();
       ctx.ellipse(0, 12, 22, 8, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.rotate(tilt * (this.playerFacingRight ? 1.38 : -1.38));
+      const faceR = isP2 ? this.p2FacingRight : this.playerFacingRight;
+      ctx.rotate(tilt * (faceR ? 1.38 : -1.38));
       ctx.globalAlpha = Math.max(0.35, 1 - (deathCinematic.elapsed || 0) * 0.25);
-      const spr = this.atlas.player;
+      const spr = isP2 ? (this.atlas.playerP2 || this.atlas.player) : this.atlas.player;
       ctx.drawImage(spr.idleFrames[0], -28, -28, 56, 56);
       ctx.restore();
       return;
     }
-    const isDashing = Boolean(ext && ext.dashTimer > 0);
+    const pExt = isP2 ? (ext?.p2Ext || null) : ext;
+    const isDashing = Boolean(pExt && pExt.dashTimer > 0);
     const hasSanctuary = Boolean(ext && ext.buffs.sanctuary > 0);
     const hasBlood = Boolean(ext && ext.buffs.blood > 0);
     const strobe = !isTitle && !isDashing && !hasSanctuary && p.invincible && Math.floor(this.elapsedSec * 20) % 2 === 0 ? 0.42 : 1;
 
-    const spr = this.atlas.player;
-    const frameIdx = this.playerMoving || isDashing
+    const spr = isP2 ? (this.atlas.playerP2 || this.atlas.player) : this.atlas.player;
+    const isMoving = isP2 ? this.p2Moving : this.playerMoving;
+    const facingRight = isP2 ? this.p2FacingRight : this.playerFacingRight;
+    const frameIdx = isMoving || isDashing
       ? Math.floor(this.elapsedSec * (isDashing ? 16 : 9.5)) % 4
       : Math.floor(this.elapsedSec * 2.4) % 2;
-    const img = (this.playerMoving || isDashing) ? spr.runFrames[frameIdx] : spr.idleFrames[frameIdx];
+    const img = (isMoving || isDashing) ? spr.runFrames[frameIdx] : spr.idleFrames[frameIdx];
     const dw = spr.w * 2; // 28x28 -> 56x56 crisp pixel art
     const dh = spr.h * 2;
 
     // 1. Diegetic Shadowstep Dash recharge arc beneath feet (invisible when ready!)
-    if (!isTitle && ext && ext.dashCooldown > 0.02) {
-      const readyPct = 1 - Math.min(1, ext.dashCooldown / ext.dashMaxCooldown);
+    if (!isTitle && pExt && pExt.dashCooldown > 0.02) {
+      const readyPct = 1 - Math.min(1, pExt.dashCooldown / (pExt.dashMaxCooldown || 2.0));
       ctx.save();
       ctx.translate(Math.round(p.x), Math.round(p.y + 22));
       ctx.strokeStyle = "rgba(13, 17, 24, 0.72)";
@@ -3845,7 +4213,7 @@ export class GothicRenderer {
       ctx.beginPath();
       ctx.arc(0, 0, 17, Math.PI * 0.15, Math.PI * 0.85);
       ctx.stroke();
-      ctx.strokeStyle = "#5EEAD4";
+      ctx.strokeStyle = isP2 ? "#7DE8F8" : "#5EEAD4";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 0, 17, Math.PI * 0.15, Math.PI * 0.15 + Math.PI * 0.7 * readyPct);
@@ -3854,7 +4222,7 @@ export class GothicRenderer {
     }
 
     // 2. Sanctuary Aegis, Obsidian Buckler, Gargoyle Heart, Bloodied Metronome & Blood Frenzy
-    if (!isTitle && ext && ext.gargoyleActive) {
+    if (!isTitle && pExt && pExt.gargoyleActive) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.strokeStyle = "rgba(242, 234, 216, 0.55)";
@@ -3876,7 +4244,7 @@ export class GothicRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (!isTitle && ext && ext.relicSet?.has("obsidian_buckler") && ext.bucklerTimer <= 0) {
+    if (!isTitle && ext && ext.relicSet?.has("obsidian_buckler") && pExt && pExt.bucklerTimer <= 0) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.strokeStyle = "rgba(94, 234, 212, 0.55)";
@@ -3899,7 +4267,7 @@ export class GothicRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    if (!isTitle && ext && ext.whipMomentumTimer > 0) {
+    if (!isTitle && pExt && pExt.whipMomentumTimer > 0) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.strokeStyle = "rgba(245, 196, 81, 0.58)";
@@ -3921,28 +4289,28 @@ export class GothicRenderer {
       ctx.restore();
     }
 
-    // 3. Procedural 7-Segment Verlet Crimson Scarf (drawn behind sprite when facing right)
-    if (this.scarfInitialized) {
+    // 3. Procedural 7-Segment Verlet Scarf (Crimson for P1, Spectral-Teal for P2)
+    const scarfNodes = isP2 ? this.scarf2 : this.scarf;
+    const scarfReady = isP2 ? this.scarf2Initialized : this.scarfInitialized;
+    if (scarfReady) {
       ctx.save();
       ctx.globalAlpha = strobe;
-      // Dark shadow edge (#8A1C2A)
-      ctx.strokeStyle = "#8A1C2A";
+      ctx.strokeStyle = isP2 ? "#115E59" : "#8A1C2A";
       ctx.lineWidth = 6;
       ctx.lineCap = "square";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(Math.round(this.scarf[0].x), Math.round(this.scarf[0].y + 1));
+      ctx.moveTo(Math.round(scarfNodes[0].x), Math.round(scarfNodes[0].y + 1));
       for (let i = 1; i < SCARF_NODES; i++) {
-        ctx.lineTo(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y + 1));
+        ctx.lineTo(Math.round(scarfNodes[i].x), Math.round(scarfNodes[i].y + 1));
       }
       ctx.stroke();
-      // Main crimson pixel scarf (#E03E4F) tapering slightly at tip
-      ctx.strokeStyle = "#E03E4F";
+      ctx.strokeStyle = isP2 ? "#2DD4BF" : "#E03E4F";
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.moveTo(Math.round(this.scarf[0].x), Math.round(this.scarf[0].y));
+      ctx.moveTo(Math.round(scarfNodes[0].x), Math.round(scarfNodes[0].y));
       for (let i = 1; i < SCARF_NODES; i++) {
-        ctx.lineTo(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y));
+        ctx.lineTo(Math.round(scarfNodes[i].x), Math.round(scarfNodes[i].y));
       }
       ctx.stroke();
       ctx.restore();
@@ -3953,19 +4321,17 @@ export class GothicRenderer {
     ctx.translate(Math.round(p.x), Math.round(p.y));
     ctx.globalAlpha = strobe;
 
-    // Ground elliptical shadow
     ctx.fillStyle = "rgba(6, 9, 14, 0.56)";
     ctx.beginPath();
     ctx.ellipse(0, 22, 16, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle micro-squash/lean on dash or heavy fire
-    let sx = this.playerFacingRight ? 1 : -1;
+    let sx = facingRight ? 1 : -1;
     let sy = 1;
     if (isDashing) {
       sx *= 1.14;
       sy = 0.88;
-    } else if (this.heroRecoilTimer > 0) {
+    } else if (!isP2 && this.heroRecoilTimer > 0) {
       const k = this.heroRecoilTimer / 0.1;
       sx *= 1 + k * 0.06;
       sy = 1 - k * 0.05;
@@ -3974,16 +4340,33 @@ export class GothicRenderer {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, Math.round(-dw / 2), Math.round(-dh / 2), dw, dh);
 
-    // Warm lantern glass sparkle on hero's held lantern
+    // Lantern glass sparkle (warm gold for P1, cool spectral cyan for P2)
     if (lanternFactor > 0.05) {
       const lx = spr.lanternOffsetX * 2;
       const ly = spr.lanternOffsetY * 2;
-      ctx.fillStyle = `rgba(255, 240, 180, ${(0.35 * lanternFactor).toFixed(3)})`;
+      ctx.fillStyle = isP2
+        ? `rgba(125, 232, 248, ${(0.38 * lanternFactor).toFixed(3)})`
+        : `rgba(255, 240, 180, ${(0.35 * lanternFactor).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(lx, ly, 8 * lanternFactor, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
+
+    // 5. Minimal Co-op P1 / P2 identification pip above hat (only in Co-op!)
+    if (!isTitle && ext && ext.coop) {
+      ctx.save();
+      ctx.font = '700 9px "Inter", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const ty = Math.round(p.y - 35);
+      const tag = isP2 ? "P2" : "P1";
+      ctx.fillStyle = "rgba(6, 8, 13, 0.85)";
+      ctx.fillText(tag, Math.round(p.x) + 1, ty + 1);
+      ctx.fillStyle = isP2 ? "#5EEAD4" : "#F5C451";
+      ctx.fillText(tag, Math.round(p.x), ty);
+      ctx.restore();
+    }
   }
 
   onWhipTagBurst(x, y, radius = 70) {
@@ -5537,13 +5920,17 @@ export class GothicRenderer {
   }
 
   // --- Quarter-Resolution Offscreen Dynamic Darkness & Pre-Baked Glow Stamp Lightmap (ZERO gradients!) ---
-  _renderDynamicLightmap(ctx, sim, ext, propLights, camX, camY, scale, isTitle, lanternFactor) {
+  _renderDynamicLightmap(ctx, sim, ext, propLights, camX, camY, scale, isTitle, lanternFactor, vp = null) {
+    const vx = vp ? vp.vx : 0;
+    const vy = vp ? vp.vy : 0;
+    const vw = vp ? vp.vw : this.width;
+    const vh = vp ? vp.vh : this.height;
     const lCanvas = this.lightCanvas;
     const lctx = this.lightCtx;
     const lw = lCanvas.width;
     const lh = lCanvas.height;
-    const sx = lw / this.width;
-    const sy = lh / this.height;
+    const sx = lw / vw;
+    const sy = lh / vh;
     const toLX = (wx) => (wx - camX + this.shakeX) * scale * sx;
     const toLY = (wy) => (wy - camY + this.shakeY) * scale * sy;
     const toLR = (wr) => wr * scale * sx;
@@ -5574,7 +5961,7 @@ export class GothicRenderer {
       lctx.drawImage(cutout, cx - r, cy - r, r * 2, r * 2);
     };
 
-    // 1. Hero Held Brass Lantern Spotlight (stacked √n wider with Gilded Lantern Relic!)
+    // 1. Hero Held Brass Lantern Spotlight (stacked √n wider with Gilded Lantern Relic!) + Co-op P2 Astral Lantern
     const dir = this.playerFacingRight ? 1 : -1;
     const lanternWX = sim.player.x + dir * this.atlas.player.lanternOffsetX * 2;
     const lanternWY = sim.player.y + this.atlas.player.lanternOffsetY * 2;
@@ -5584,6 +5971,15 @@ export class GothicRenderer {
     const eclipseMult = (!isTitle && ext?.eclipseDarkness) ? Math.max(0.6, 1 - ext.eclipseDarkness) : 1;
     if (lanternFactor > 0.02) {
       punch(lanternWX, lanternWY, (isTitle ? 260 : 350) * relicMult * eclipseMult * lanternFactor * flicker, 0.96 * lanternFactor);
+    }
+    const hasP2 = Boolean(!isTitle && ext && ext.coop && ext.p2);
+    let p2LanternWX = 0, p2LanternWY = 0;
+    if (hasP2 && lanternFactor > 0.02) {
+      const spr2 = this.atlas.playerP2 || this.atlas.player;
+      const dir2 = this.p2FacingRight ? 1 : -1;
+      p2LanternWX = ext.p2.x + dir2 * spr2.lanternOffsetX * 2;
+      p2LanternWY = ext.p2.y + spr2.lanternOffsetY * 2;
+      punch(p2LanternWX, p2LanternWY, 350 * relicMult * eclipseMult * lanternFactor * flicker, 0.96 * lanternFactor);
     }
     if (isTitle) {
       // Title Diorama flickering brazier light + eerie dim glow behind distant boss silhouette
@@ -5640,19 +6036,25 @@ export class GothicRenderer {
     }
     lctx.restore();
 
-    // Composite quarter-res darkness lightmap smoothly over full viewport
+    // Composite quarter-res darkness lightmap smoothly over current viewport
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(lCanvas, 0, 0, this.width, this.height);
+    ctx.drawImage(lCanvas, vx, vy, vw, vh);
 
     // Subtle colored additive glow pass using pre-baked radial stamps (ZERO per-frame gradients!)
     ctx.globalCompositeOperation = "lighter";
     if (lanternFactor > 0.04) {
-      const lx = (lanternWX - camX + this.shakeX) * scale;
-      const ly = (lanternWY - camY + this.shakeY) * scale;
+      const lx = vx + (lanternWX - camX + this.shakeX) * scale;
+      const ly = vy + (lanternWY - camY + this.shakeY) * scale;
       const lr = 240 * scale * lanternFactor * flicker;
       ctx.globalAlpha = 0.26 * lanternFactor;
       ctx.drawImage(this.atlas.glows.lanternWarm, lx - lr, ly - lr, lr * 2, lr * 2);
+      if (hasP2) {
+        const lx2 = vx + (p2LanternWX - camX + this.shakeX) * scale;
+        const ly2 = vy + (p2LanternWY - camY + this.shakeY) * scale;
+        ctx.globalAlpha = 0.24 * lanternFactor;
+        ctx.drawImage(this.atlas.glows.cyan, lx2 - lr, ly2 - lr, lr * 2, lr * 2);
+      }
     }
 
     if (!isTitle) {
@@ -5663,10 +6065,10 @@ export class GothicRenderer {
       for (let i = 0; i < maxGlow; i++) {
         const l = picked[i];
         const frac = Math.max(0, l.life / l.maxLife);
-        const cx = (l.x - camX + this.shakeX) * scale;
-        const cy = (l.y - camY + this.shakeY) * scale;
+        const cx = vx + (l.x - camX + this.shakeX) * scale;
+        const cy = vy + (l.y - camY + this.shakeY) * scale;
         const r = Math.min(165 * scale, l.r * scale * 0.68);
-        if (cx + r < 0 || cx - r > this.width || cy + r < 0 || cy - r > this.height) continue;
+        if (cx + r < vx || cx - r > vx + vw || cy + r < vy || cy - r > vy + vh) continue;
         ctx.globalAlpha = frac * 0.2 * glowScale;
         ctx.drawImage(this._pickGlowStamp(l.color), cx - r, cy - r, r * 2, r * 2);
       }
@@ -5711,15 +6113,27 @@ export class GothicRenderer {
     return c;
   }
 
-  // --- Offscreen Gothic Diamond Compass Beacons (for Altars, Chests, Portal & Bosses outside viewport) ---
-  _drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale) {
-    const W = this.width;
-    const H = this.height;
-    const padX = 48;
+  // --- Offscreen Gothic Diamond Compass Beacons (for Altars, Chests, Portal, Bosses & Co-op Partner outside viewport) ---
+  _drawOffscreenBeacons(ctx, sim, ext, camX, camY, viewW, viewH, scale, vp = null) {
+    const vx = vp ? vp.vx : 0;
+    const vy = vp ? vp.vy : 0;
+    const W = vp ? vp.vw : this.width;
+    const H = vp ? vp.vh : this.height;
+    const ownerIdx = vp ? vp.ownerIdx : -1;
+    const originHunter = (ownerIdx === 1 && ext?.p2) ? ext.p2 : sim.player;
+    const padX = 44;
     const padY = 66;
-    const cx = W * 0.5;
-    const cy = H * 0.5;
+    const cx = vx + W * 0.5;
+    const cy = vy + H * 0.5;
     const targets = [];
+
+    if (ext && ext.coop && ext.p2) {
+      if (ownerIdx === 0) {
+        targets.push({ x: ext.p2.x, y: ext.p2.y, color: ext.p2.downed ? "#E03E4F" : "#5EEAD4", label: ext.p2.downed ? "REVIVE" : "P2", isBoss: Boolean(ext.p2.downed) });
+      } else if (ownerIdx === 1) {
+        targets.push({ x: sim.player.x, y: sim.player.y, color: sim.player.downed ? "#E03E4F" : "#F5C451", label: sim.player.downed ? "REVIVE" : "P1", isBoss: Boolean(sim.player.downed) });
+      }
+    }
 
     if (ext) {
       for (let i = 0; i < ext.altars.length; i++) {
@@ -5745,9 +6159,9 @@ export class GothicRenderer {
     const placed = [];
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
-      const sx = (t.x - camX) * scale;
-      const sy = (t.y - camY) * scale;
-      if (sx >= 24 && sx <= W - 24 && sy >= 24 && sy <= H - 24) continue;
+      const sx = vx + (t.x - camX) * scale;
+      const sy = vy + (t.y - camY) * scale;
+      if (sx >= vx + 24 && sx <= vx + W - 24 && sy >= vy + 24 && sy <= vy + H - 24) continue;
 
       const ang = Math.atan2(sy - cy, sx - cx);
       const dx = Math.cos(ang);
@@ -5760,28 +6174,29 @@ export class GothicRenderer {
       let bx = cx + dx * k;
       let by = cy + dy * k;
 
-      // Keep beacons cleanly clear of Cathedral Clock/Boss Bar, Vitality Rail, Style Crest & Cartographer Minimap
-      if (by < 118 && bx > W * 0.25 && bx < W * 0.75) by = 118;
+      // Keep beacons cleanly clear of Cathedral Clock/Boss Bar, Vitality Rails, Style Crest & Cartographer Minimap
+      if (by < 118 && bx > this.width * 0.25 && bx < this.width * 0.75) by = 118;
       if (bx < 286 && by < 142) by = 142;
-      if (bx > W - 166 && by < 238) bx = W - 166;
-      if (bx > W - 208 && by > H - 156) by = H - 156;
+      if (bx > this.width - 286 && by < 148 && ext?.coop) by = 148;
+      if (bx > this.width - 166 && by < 238) bx = Math.min(bx, this.width - 166);
+      if (bx > this.width - 208 && by > this.height - 156) by = this.height - 156;
+      bx = Math.max(vx + 28, Math.min(vx + W - 28, bx));
 
-      // Gentle de-overlap nudge so nearby offscreen compass sigils never touch or collide with distance labels
       for (let p = 0; p < placed.length; p++) {
         const prev = placed[p];
         if (Math.hypot(bx - prev.x, by - prev.y) < 48) {
-          if (Math.abs(bx - padX) < 30 || Math.abs(bx - (W - padX)) < 30) {
+          if (Math.abs(bx - (vx + padX)) < 30 || Math.abs(bx - (vx + W - padX)) < 30) {
             by += (by >= prev.y ? 48 : -48);
-            by = Math.max(142, Math.min(H - 64, by));
+            by = Math.max(142, Math.min(vy + H - 64, by));
           } else {
             bx += (bx >= prev.x ? 48 : -48);
-            bx = Math.max(padX, Math.min(W - padX, bx));
+            bx = Math.max(vx + padX, Math.min(vx + W - padX, bx));
           }
         }
       }
       placed.push({ x: bx, y: by });
 
-      const distM = Math.max(1, Math.round(Math.hypot(t.x - sim.player.x, t.y - sim.player.y) / 32));
+      const distM = Math.max(1, Math.round(Math.hypot(t.x - originHunter.x, t.y - originHunter.y) / 32));
       const pulse = 0.78 + Math.sin(this.elapsedSec * 5.2 + i) * 0.2;
       const r = t.isBoss ? 14.5 : 12.5;
 
@@ -5865,6 +6280,12 @@ export class GothicRenderer {
         ctx.lineTo(-4.5, 0);
         ctx.closePath();
         ctx.stroke();
+      } else if (t.label === "P1" || t.label === "P2" || t.label === "REVIVE") {
+        ctx.fillStyle = t.label === "REVIVE" ? "#FFF5D6" : t.color;
+        ctx.font = '700 8px "Inter", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(t.label === "REVIVE" ? "+" : t.label, 0, 0.5);
       } else {
         // Altar 4-point star
         ctx.fillStyle = t.color;
@@ -5896,7 +6317,7 @@ export class GothicRenderer {
   }
 
   // --- Gothic Cartographer Astrolabe Minimap (Bottom-Right, 162x112 desktop / compact mobile) ---
-  _drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH) {
+  _drawMinimap(ctx, sim, ext, camX, camY, viewW, viewH, splitVPs = null) {
     const compact = this.width < 680;
     const mw = compact ? 116 : 162;
     const mh = compact ? 80 : 112;
@@ -5949,10 +6370,18 @@ export class GothicRenderer {
       }
     }
 
-    // Faint camera viewport frame
-    ctx.strokeStyle = "rgba(242, 234, 216, 0.24)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(camX * rx, camY * ry, Math.min(mw, viewW * rx), Math.min(mh, viewH * ry));
+    // Faint camera viewport frame(s)
+    if (splitVPs) {
+      ctx.strokeStyle = "rgba(245, 196, 81, 0.34)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(splitVPs[0].camX * rx, splitVPs[0].camY * ry, Math.min(mw, splitVPs[0].viewW * rx), Math.min(mh, splitVPs[0].viewH * ry));
+      ctx.strokeStyle = "rgba(94, 234, 212, 0.34)";
+      ctx.strokeRect(splitVPs[1].camX * rx, splitVPs[1].camY * ry, Math.min(mw, splitVPs[1].viewW * rx), Math.min(mh, splitVPs[1].viewH * ry));
+    } else {
+      ctx.strokeStyle = "rgba(242, 234, 216, 0.24)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(camX * rx, camY * ry, Math.min(mw, viewW * rx), Math.min(mh, viewH * ry));
+    }
 
     // Discovered Treasure Chests & Swirling Sanctum Portal on minimap
     if (ext) {
@@ -6045,22 +6474,56 @@ export class GothicRenderer {
       ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
     }
 
-    // Bright bone-white directional player chevron
+    // Bright bone-white directional player chevron (P1) + Spectral-Teal P2 chevron in Co-op
     const px = sim.player.x * rx;
     const py = sim.player.y * ry;
     const pang = ext ? Math.atan2(ext.lastFacingY, ext.lastFacingX) : (this.playerFacingRight ? 0 : Math.PI);
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(pang);
-    ctx.fillStyle = "#F2EAD8";
-    ctx.beginPath();
-    ctx.moveTo(5, 0);
-    ctx.lineTo(-3.5, -3.5);
-    ctx.lineTo(-1.5, 0);
-    ctx.lineTo(-3.5, 3.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    if (sim.player.downed) {
+      ctx.strokeStyle = "#E03E4F";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, py, 4.5 + Math.sin(this.elapsedSec * 7) * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(pang);
+      ctx.fillStyle = "#F2EAD8";
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(-3.5, -3.5);
+      ctx.lineTo(-1.5, 0);
+      ctx.lineTo(-3.5, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (ext && ext.coop && ext.p2) {
+      const p2x = ext.p2.x * rx;
+      const p2y = ext.p2.y * ry;
+      if (ext.p2.downed) {
+        ctx.strokeStyle = "#5EEAD4";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p2x, p2y, 4.5 + Math.sin(this.elapsedSec * 7) * 1.4, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const p2ang = ext.p2Ext ? Math.atan2(ext.p2Ext.lastFacingY, ext.p2Ext.lastFacingX) : (this.p2FacingRight ? 0 : Math.PI);
+        ctx.save();
+        ctx.translate(p2x, p2y);
+        ctx.rotate(p2ang);
+        ctx.fillStyle = "#5EEAD4";
+        ctx.beginPath();
+        ctx.moveTo(5, 0);
+        ctx.lineTo(-3.5, -3.5);
+        ctx.lineTo(-1.5, 0);
+        ctx.lineTo(-3.5, 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
     // Subtle pre-baked inner radial vignette so the cartographer slate recesses naturally
     const vig = this._ensureMinimapVignette(mw, mh);

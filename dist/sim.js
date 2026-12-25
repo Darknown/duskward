@@ -692,6 +692,7 @@ export function createSim({
   carryOver = null,
   descentLevel = 0,
   starterDraft = false,
+  coop = false,
 } = {}) {
   const maxWeaponLv = extended ? EXT_MAX_WEAPON_LV : SIM_CONFIG.WEAPON_MAX_LEVEL;
   const evolveLvOf = (def) => (def?.evolveLevel ? (extended ? EXT_MAX_WEAPON_LV : def.evolveLevel) : 0);
@@ -747,7 +748,7 @@ export function createSim({
   const bossesSpawned = new Set();
   const delays = [];
 
-  const player = {
+  let player = {
     x: SIM_CONFIG.ARENA_WIDTH / 2,
     y: SIM_CONFIG.ARENA_HEIGHT / 2,
     size: SIM_CONFIG.PLAYER_SIZE,
@@ -763,6 +764,7 @@ export function createSim({
     invincibleTimer: 0,
     dead: false,
   };
+  const p1 = player;
 
   const sim = {
     state: "playing",
@@ -793,6 +795,13 @@ export function createSim({
   if (extended) {
     const layout = generateArenaLayout(stageDef.id, extRng);
     ext = {
+      coop: Boolean(coop),
+      p2: null,
+      players: [p1],
+      p2Input: { moveVec: { x: 0, y: 0 }, dash: false, interact: false },
+      p2NearbyInteractable: null,
+      p2LevelUpChoices: null,
+      coopLevelUp: null,
       descentLevel,
       stagesCleared: carryOver ? (carryOver.stagesCleared || 0) : 0,
       totalRunTime: carryOver ? (carryOver.totalRunTime || 0) : 0,
@@ -1069,6 +1078,7 @@ export function createSim({
     }
     if (def.id === "blood_pact_chalice" || def.id === "obsidian_glass") {
       recalculateStats();
+      if (ext.coop && ext.p2) withActiveHunter(ext.p2, () => recalculateStats());
     } else if (def.id === "quicksilver_spur") {
       ext.dashMaxCooldown = getDashMaxCooldown();
       ext.dashSpeed = 700 * (1 + softLinear(nextCount, 0.15) * 0.7);
@@ -1396,10 +1406,135 @@ export function createSim({
     }
   }
 
+  // --- 2-Player Local Co-op Hunter II Setup & Context Swapper (strictly extended && coop!) ---
+  const PER_HUNTER_EXT_KEYS = [
+    "dashCooldown", "dashMaxCooldown", "dashTimer", "dashDirX", "dashDirY",
+    "lastFacingX", "lastFacingY", "playerVelX", "playerVelY", "perfectDodgeTriggered",
+    "aegisCharges", "aegisAngle", "aegisCd", "whipMomentumTimer", "bucklerTimer",
+    "sustainHealIcd", "stillTimer", "gargoyleActive", "momentumCharge", "nearWall",
+    "flameTrailTimer", "frostWalkerTimer", "walkDist",
+  ];
+  let p2ExtState = null;
+  if (ext && ext.coop) {
+    p1.x = SIM_CONFIG.ARENA_WIDTH / 2 - 42;
+    p1.downed = false;
+    p1.reviveProgress = 0;
+    p1.playerIdx = 0;
+
+    const p2 = {
+      x: SIM_CONFIG.ARENA_WIDTH / 2 + 42,
+      y: SIM_CONFIG.ARENA_HEIGHT / 2,
+      size: SIM_CONFIG.PLAYER_SIZE,
+      baseMaxHp: 100,
+      maxHp: 100,
+      hp: 100,
+      level: p1.level,
+      exp: p1.exp,
+      expToNext: p1.expToNext,
+      weapons: [makeWeapon(WEAPON_BY_ID.whip)],
+      passives: Object.create(null),
+      invincible: false,
+      invincibleTimer: 0,
+      dead: false,
+      downed: false,
+      reviveProgress: 0,
+      playerIdx: 1,
+    };
+    p2ExtState = {
+      dashCooldown: 0, dashMaxCooldown: 2.6, dashTimer: 0, dashDirX: -1, dashDirY: 0,
+      lastFacingX: -1, lastFacingY: 0, playerVelX: 0, playerVelY: 0, perfectDodgeTriggered: false,
+      aegisCharges: 0, aegisAngle: 0, aegisCd: 0, whipMomentumTimer: 0, bucklerTimer: 0,
+      sustainHealIcd: 0, stillTimer: 0, gargoyleActive: false, momentumCharge: 0, nearWall: false,
+      flameTrailTimer: 0, frostWalkerTimer: 0, walkDist: 0,
+    };
+    ext.p2 = p2;
+    ext.p2Ext = p2ExtState;
+    ext.players = [p1, p2];
+    if (carryOver && carryOver.p2) {
+      const cp2 = carryOver.p2;
+      if (Array.isArray(cp2.weapons) && cp2.weapons.length) {
+        p2.weapons = cp2.weapons.map((w) => {
+          const def = ALL_WEAPON_BY_ID[w.id];
+          if (!def) return null;
+          const mw = makeWeapon(def);
+          mw.level = Math.max(1, Math.min(maxWeaponLv, w.level || 1));
+          return mw;
+        }).filter(Boolean);
+      }
+      if (cp2.passives) {
+        for (const [pid, cnt] of Object.entries(cp2.passives)) {
+          const pDef = ALL_PASSIVE_BY_ID[pid];
+          if (pDef && cnt > 0) p2.passives[pid] = { def: pDef, count: cnt };
+        }
+      }
+      withActiveHunter(p2, () => {
+        recalculateStats();
+        p2.hp = cp2.hp > 0 ? Math.min(p2.maxHp, cp2.hp) : Math.max(1, Math.round(p2.maxHp * 0.4));
+      });
+    }
+  }
+
+  function withActiveHunter(h, fn) {
+    if (!ext || !ext.coop || !h || h === player) return fn();
+    const prevPlayer = player;
+    const prevBag = prevPlayer === ext.p2 ? p2ExtState : null;
+    const nextBag = h === ext.p2 ? p2ExtState : null;
+    const saved = {};
+    for (let i = 0; i < PER_HUNTER_EXT_KEYS.length; i++) {
+      const k = PER_HUNTER_EXT_KEYS[i];
+      saved[k] = ext[k];
+      if (prevBag) prevBag[k] = ext[k];
+    }
+    player = h;
+    if (nextBag) {
+      for (let i = 0; i < PER_HUNTER_EXT_KEYS.length; i++) {
+        const k = PER_HUNTER_EXT_KEYS[i];
+        ext[k] = nextBag[k];
+      }
+    }
+    try {
+      return fn();
+    } finally {
+      if (nextBag) {
+        for (let i = 0; i < PER_HUNTER_EXT_KEYS.length; i++) {
+          const k = PER_HUNTER_EXT_KEYS[i];
+          nextBag[k] = ext[k];
+        }
+      }
+      for (let i = 0; i < PER_HUNTER_EXT_KEYS.length; i++) {
+        const k = PER_HUNTER_EXT_KEYS[i];
+        ext[k] = saved[k];
+      }
+      player = prevPlayer;
+    }
+  }
+
+  function getAliveHunters() {
+    if (!ext || !ext.coop) return [p1];
+    const out = [];
+    if (!p1.dead && !p1.downed) out.push(p1);
+    if (ext.p2 && !ext.p2.dead && !ext.p2.downed) out.push(ext.p2);
+    return out;
+  }
+
+  function nearestAliveHunter(x, y) {
+    if (!ext || !ext.coop) return p1;
+    const p2 = ext.p2;
+    const a1 = !p1.dead && !p1.downed;
+    const a2 = Boolean(p2 && !p2.dead && !p2.downed);
+    if (a1 && !a2) return p1;
+    if (a2 && !a1) return p2;
+    if (!a1 && !a2) return p1;
+    const d1 = (p1.x - x) * (p1.x - x) + (p1.y - y) * (p1.y - y);
+    const d2 = (p2.x - x) * (p2.x - x) + (p2.y - y) * (p2.y - y);
+    return d2 < d1 ? p2 : p1;
+  }
+
   // --- In-Game Starter Weapon Draft (extended: true Stage 1 fresh run only) ---
-  function rollStarterChoices() {
+  function rollStarterChoices(playerIdx = 0) {
     if (!ext || !ext.starterDraft) return [];
-    const seen = ext.starterDraft.seen;
+    const isP2 = ext.coop && playerIdx === 1;
+    const seen = isP2 ? ext.starterDraft.p2Seen : ext.starterDraft.seen;
     let pool = STARTER_WEAPON_POOL.filter((id) => !seen.has(id) && ALL_WEAPON_BY_ID[id]);
     if (pool.length < 3) {
       seen.clear();
@@ -1413,31 +1548,61 @@ export function createSim({
       seen.add(id);
       out.push({ type: "weapon", id, data: ALL_WEAPON_BY_ID[id], maxed: false });
     }
-    ext.starterDraft.choices = out;
+    if (isP2) ext.starterDraft.p2Choices = out;
+    else ext.starterDraft.choices = out;
     return out;
   }
 
-  function shuffleStarterDraft() {
+  function shuffleStarterDraft(playerIdx = 0) {
     if (!ext || !ext.starterDraft || !ext.starterDraft.active) return { ok: false };
-    const choices = rollStarterChoices();
-    return { ok: true, choices };
+    if (ext.coop && playerIdx === 1 && ext.starterDraft.p2Picked) return { ok: false };
+    if (ext.coop && playerIdx === 0 && ext.starterDraft.p1Picked) return { ok: false };
+    const choices = rollStarterChoices(playerIdx);
+    return { ok: true, choices, playerIdx };
   }
 
-  function pickStarterWeapon(index) {
+  function pickStarterWeapon(index, playerIdx = 0) {
     if (!ext || !ext.starterDraft || !ext.starterDraft.active) return { ok: false };
+    if (ext.coop) {
+      const isP2 = playerIdx === 1;
+      const list = isP2 ? ext.starterDraft.p2Choices : ext.starterDraft.choices;
+      const ch = list[index];
+      if (!ch || !ALL_WEAPON_BY_ID[ch.id]) return { ok: false };
+      const target = isP2 ? ext.p2 : p1;
+      target.weapons = [makeWeapon(ALL_WEAPON_BY_ID[ch.id])];
+      target.weapons[0].cooldown = 0.15;
+      if (isP2) ext.starterDraft.p2Picked = true;
+      else ext.starterDraft.p1Picked = true;
+      if (ext.starterDraft.p1Picked && ext.starterDraft.p2Picked) {
+        ext.starterDraft.active = false;
+        ext.starterDraft.choices = [];
+        ext.starterDraft.p2Choices = [];
+      }
+      return { ok: true, weaponId: ch.id, playerIdx, done: !ext.starterDraft.active };
+    }
     const ch = ext.starterDraft.choices[index];
     if (!ch || !ALL_WEAPON_BY_ID[ch.id]) return { ok: false };
     player.weapons = [makeWeapon(ALL_WEAPON_BY_ID[ch.id])];
     player.weapons[0].cooldown = 0.15;
     ext.starterDraft.active = false;
     ext.starterDraft.choices = [];
-    return { ok: true, weaponId: ch.id };
+    return { ok: true, weaponId: ch.id, done: true };
   }
 
   if (ext && starterDraft && !carryOver) {
-    player.weapons = [];
-    ext.starterDraft = { active: true, choices: [], seen: new Set() };
-    rollStarterChoices();
+    p1.weapons = [];
+    if (ext.coop && ext.p2) ext.p2.weapons = [];
+    ext.starterDraft = {
+      active: true,
+      choices: [],
+      seen: new Set(),
+      p2Choices: [],
+      p2Seen: new Set(),
+      p1Picked: false,
+      p2Picked: !ext.coop,
+    };
+    rollStarterChoices(0);
+    if (ext.coop) rollStarterChoices(1);
   }
 
   function getProcChanceMult() {
@@ -1582,16 +1747,26 @@ export function createSim({
   }
 
   function gainExp(amount) {
-    player.exp += amount * getExpMult();
+    p1.exp += amount * getExpMult();
     let ups = 0;
-    while (player.exp >= player.expToNext) {
-      player.exp -= player.expToNext;
-      player.level++;
-      player.expToNext = ext
-        ? Math.floor(player.expToNext * (player.level < 14 ? 1.14 : 1.115))
-        : Math.floor(player.expToNext * 1.2);
-      player.hp = Math.min(player.hp + (ext ? 14 : 20), player.maxHp);
+    while (p1.exp >= p1.expToNext) {
+      p1.exp -= p1.expToNext;
+      p1.level++;
+      p1.expToNext = ext
+        ? Math.floor(p1.expToNext * (p1.level < 14 ? 1.14 : 1.115))
+        : Math.floor(p1.expToNext * 1.2);
+      if (!p1.downed && !p1.dead) p1.hp = Math.min(p1.hp + (ext ? 14 : 20), p1.maxHp);
+      if (ext && ext.coop && ext.p2) {
+        ext.p2.level = p1.level;
+        ext.p2.exp = p1.exp;
+        ext.p2.expToNext = p1.expToNext;
+        if (!ext.p2.downed && !ext.p2.dead) ext.p2.hp = Math.min(ext.p2.hp + 14, ext.p2.maxHp);
+      }
       ups++;
+    }
+    if (ext && ext.coop && ext.p2) {
+      ext.p2.exp = p1.exp;
+      ext.p2.expToNext = p1.expToNext;
     }
     if (ups > 0) sim.pendingLevelUps += ups;
   }
@@ -1660,7 +1835,7 @@ export function createSim({
     player.invincible = true;
     player.invincibleTimer = SIM_CONFIG.INVINCIBILITY_TIME;
     if (ext) {
-      emitExt({ type: "player_hurt", amount: taken, x: player.x, y: player.y });
+      emitExt({ type: "player_hurt", amount: taken, x: player.x, y: player.y, playerIdx: (ext.coop && player === ext.p2) ? 1 : 0 });
       dropStyleOnDamage();
       // Barbed Halo (Razorwire): taking damage fires 5 (+2/stack) piercing bone needles radially!
       const haloCnt = relicCount("barbed_halo");
@@ -1701,7 +1876,20 @@ export function createSim({
         return;
       }
       player.hp = 0;
-      player.dead = true;
+      if (ext && ext.coop) {
+        player.downed = true;
+        player.reviveProgress = 0;
+        const other = player === ext.p2 ? p1 : ext.p2;
+        if (!other || other.downed || other.dead) {
+          p1.dead = true;
+          if (ext.p2) ext.p2.dead = true;
+        } else {
+          player.dead = false;
+          emitExt({ type: "hunter_downed", playerIdx: player === ext.p2 ? 1 : 0, x: player.x, y: player.y });
+        }
+      } else {
+        player.dead = true;
+      }
     }
   }
 
@@ -2590,6 +2778,10 @@ export function createSim({
   }
 
   function updateEnemy(e, dt) {
+    if (ext && ext.coop) {
+      const tgt = nearestAliveHunter(e.x, e.y);
+      if (tgt !== player) return withActiveHunter(tgt, () => updateEnemy(e, dt));
+    }
     const dx = player.x - e.x;
     const dy = player.y - e.y;
     const d = Math.hypot(dx, dy);
@@ -4376,25 +4568,61 @@ export function createSim({
     return out;
   }
 
-  function applyUpgradeChoice(choice) {
-    if (choice && !choice.maxed) {
-      if (choice.type === "weapon") {
-        const existing = player.weapons.find((w) => w.id === choice.id);
-        if (existing) existing.level++;
-        else player.weapons.push(makeWeapon(choice.data));
-      } else {
-        const maxStack = choice.data.maxStack || SIM_CONFIG.PASSIVE_MAX_STACK;
-        player.passives[choice.id] ??= { def: choice.data, count: 0 };
-        if (player.passives[choice.id].count < maxStack) {
-          player.passives[choice.id].count++;
-          recalculateStats();
+  function applyUpgradeChoice(choice, targetHunter = null) {
+    const applyOnCurrent = () => {
+      if (choice && !choice.maxed) {
+        if (choice.type === "weapon") {
+          const existing = player.weapons.find((w) => w.id === choice.id);
+          if (existing) existing.level++;
+          else player.weapons.push(makeWeapon(choice.data));
+        } else {
+          const maxStack = choice.data.maxStack || SIM_CONFIG.PASSIVE_MAX_STACK;
+          player.passives[choice.id] ??= { def: choice.data, count: 0 };
+          if (player.passives[choice.id].count < maxStack) {
+            player.passives[choice.id].count++;
+            recalculateStats();
+          }
         }
       }
+    };
+    if (ext && ext.coop && targetHunter) {
+      withActiveHunter(targetHunter, applyOnCurrent);
+      return;
     }
+    applyOnCurrent();
     sim.levelUpChoices = null;
-    if (ext) ext.levelUpRerollsLeft = 0;
+    if (ext) {
+      ext.levelUpRerollsLeft = 0;
+      ext.p2LevelUpChoices = null;
+      ext.coopLevelUp = null;
+    }
     sim.state = "playing";
     lastTime = now;
+  }
+
+  function pickCoopUpgrade(playerIdx, index) {
+    if (!ext || !ext.coop || sim.state !== "levelup" || !ext.coopLevelUp) return { ok: false };
+    const isP2 = playerIdx === 1;
+    if (isP2 ? ext.coopLevelUp.p2Picked : ext.coopLevelUp.p1Picked) return { ok: false };
+    const list = isP2 ? ext.p2LevelUpChoices : sim.levelUpChoices;
+    const ch = list && list[index];
+    if (!ch) return { ok: false };
+    applyUpgradeChoice(ch, isP2 ? ext.p2 : p1);
+    if (isP2) ext.coopLevelUp.p2Picked = true;
+    else ext.coopLevelUp.p1Picked = true;
+    if (ext.coopLevelUp.p1Picked && ext.coopLevelUp.p2Picked) {
+      sim.levelUpChoices = null;
+      ext.p2LevelUpChoices = null;
+      ext.coopLevelUp = null;
+      ext.levelUpRerollsLeft = 0;
+      sim.state = "playing";
+      lastTime = now;
+      if (sim.pendingLevelUps > 0) {
+        triggerLevelUp();
+      }
+    }
+    const allDone = sim.state === "playing";
+    return { ok: true, done: allDone, allDone };
   }
 
   // Smart Blessing upgrade weighting for 39-weapon Lv.10 sandbox (extended: true only)
@@ -4469,12 +4697,58 @@ export function createSim({
       } else {
         sim.levelUpChoices = picks;
         if (ext) ext.levelUpRerollsLeft = relicCount("cursed_dice");
+        if (ext && ext.coop && ext.p2) {
+          const p2Picks = withActiveHunter(ext.p2, () => {
+            const { live: l2, maxed: m2 } = buildUpgradePool();
+            const pk = pickWeightedUpgrades(l2, 3);
+            while (pk.length < 3 && m2.length) {
+              const idx = Math.floor(extRng() * m2.length);
+              pk.push(m2.splice(idx, 1)[0]);
+            }
+            return pk;
+          });
+          ext.p2LevelUpChoices = p2Picks.length ? p2Picks : picks.slice();
+          ext.coopLevelUp = {
+            p1Picked: false,
+            p2Picked: false,
+            p1Rerolls: relicCount("cursed_dice"),
+            p2Rerolls: relicCount("cursed_dice"),
+          };
+        }
       }
     }
   }
 
-  function rerollLevelUpChoices() {
-    if (!ext || sim.state !== "levelup" || !sim.levelUpChoices || ext.levelUpRerollsLeft <= 0) {
+  function rerollLevelUpChoices(playerIdx = 0) {
+    if (!ext || sim.state !== "levelup") return { ok: false };
+    if (ext.coop && ext.coopLevelUp) {
+      const isP2 = playerIdx === 1;
+      if (isP2 ? ext.coopLevelUp.p2Picked : ext.coopLevelUp.p1Picked) return { ok: false };
+      const rem = isP2 ? ext.coopLevelUp.p2Rerolls : ext.coopLevelUp.p1Rerolls;
+      if (rem <= 0) return { ok: false };
+      if (isP2) ext.coopLevelUp.p2Rerolls--;
+      else ext.coopLevelUp.p1Rerolls--;
+      const curList = (isP2 ? ext.p2LevelUpChoices : sim.levelUpChoices) || [];
+      const prevIds = new Set(curList.map((c) => `${c.type}:${c.id}`));
+      const nextPicks = withActiveHunter(isP2 ? ext.p2 : p1, () => {
+        const { live, maxed } = buildUpgradePool();
+        const fresh = live.filter((c) => !prevIds.has(`${c.type}:${c.id}`));
+        const pool = fresh.length >= 3 ? fresh : live;
+        const pk = pickWeightedUpgrades(pool, 3);
+        while (pk.length < 3 && maxed.length) {
+          const idx = Math.floor(extRng() * maxed.length);
+          pk.push(maxed.splice(idx, 1)[0]);
+        }
+        return pk;
+      });
+      if (nextPicks.length > 0) {
+        if (isP2) ext.p2LevelUpChoices = nextPicks;
+        else sim.levelUpChoices = nextPicks;
+      }
+      emitExt({ type: "levelup_reroll", playerIdx });
+      return { ok: true, choices: isP2 ? ext.p2LevelUpChoices : sim.levelUpChoices };
+    }
+    if (!sim.levelUpChoices || ext.levelUpRerollsLeft <= 0) {
       return { ok: false };
     }
     ext.levelUpRerollsLeft--;
@@ -4823,9 +5097,15 @@ export function createSim({
       const hz = ext.bossHazards[i];
       hz.fuse -= dt;
       if (hz.fuse <= 0) {
-        if (Math.hypot(player.x - hz.x, player.y - hz.y) < hz.radius) {
-          if (ext.dashTimer > 0) triggerPerfectDodge(hz.x, hz.y);
-          else if (!player.invincible) damagePlayer(hz.damage);
+        const hs = getAliveHunters();
+        for (let hi = 0; hi < hs.length; hi++) {
+          const h = hs[hi];
+          if (Math.hypot(h.x - hz.x, h.y - hz.y) < hz.radius) {
+            withActiveHunter(h, () => {
+              if (ext.dashTimer > 0) triggerPerfectDodge(hz.x, hz.y);
+              else if (!player.invincible) damagePlayer(hz.damage);
+            });
+          }
         }
         if (hz.leavePool && ext.enemyPools.length < 24) {
           ext.enemyPools.push({
@@ -4866,9 +5146,15 @@ export function createSim({
       fl.x = fl.sx + (fl.tx - fl.sx) * p;
       fl.y = fl.sy + (fl.ty - fl.sy) * p;
       if (p >= 1) {
-        if (Math.hypot(player.x - fl.tx, player.y - fl.ty) < fl.radius) {
-          if (ext.dashTimer > 0) triggerPerfectDodge(fl.tx, fl.ty);
-          else if (!player.invincible) damagePlayer(fl.damage);
+        const hs = getAliveHunters();
+        for (let hi = 0; hi < hs.length; hi++) {
+          const h = hs[hi];
+          if (Math.hypot(h.x - fl.tx, h.y - fl.ty) < fl.radius) {
+            withActiveHunter(h, () => {
+              if (ext.dashTimer > 0) triggerPerfectDodge(fl.tx, fl.ty);
+              else if (!player.invincible) damagePlayer(fl.damage);
+            });
+          }
         }
         if (ext.enemyPools.length < 26) {
           ext.enemyPools.push({
@@ -4889,8 +5175,14 @@ export function createSim({
       ep.tickAccum += dt;
       if (ep.tickAccum >= 0.45) {
         ep.tickAccum -= 0.45;
-        if (Math.hypot(player.x - ep.x, player.y - ep.y) < ep.radius + player.size * 0.4) {
-          if (ext.dashTimer <= 0 && !player.invincible) damagePlayer(ep.damage);
+        const hs = getAliveHunters();
+        for (let hi = 0; hi < hs.length; hi++) {
+          const h = hs[hi];
+          if (Math.hypot(h.x - ep.x, h.y - ep.y) < ep.radius + h.size * 0.4) {
+            withActiveHunter(h, () => {
+              if (ext.dashTimer <= 0 && !player.invincible) damagePlayer(ep.damage);
+            });
+          }
         }
       }
     }
@@ -4908,26 +5200,40 @@ export function createSim({
         ext.bossDreadRing = { x: cx, y: cy, radius: 640, bossUid: activeMainBoss.uid, burnAccum: 0 };
       }
       const ring = ext.bossDreadRing;
-      const rdx = player.x - ring.x, rdy = player.y - ring.y;
-      const rd = Math.hypot(rdx, rdy);
-      if (rd > ring.radius) {
-        // Gentle inward pull toward the Dread Arena + Abyssal Burn (8% Max HP/sec = 4% per 0.5s tick)
-        const inv = rd > 1 ? 1 / rd : 0;
-        player.x -= rdx * inv * 58 * dt;
-        player.y -= rdy * inv * 58 * dt;
-        ring.burnAccum += dt;
-        if (ring.burnAccum >= 0.5) {
-          ring.burnAccum -= 0.5;
-          const burnDmg = Math.max(3, player.maxHp * 0.04);
-          player.hp -= burnDmg;
-          emitExt({ type: "dread_burn", x: player.x, y: player.y, amount: burnDmg });
-          if (player.hp <= 0) {
-            player.hp = 0;
-            player.dead = true;
+      const ringHunters = getAliveHunters();
+      for (let hi = 0; hi < ringHunters.length; hi++) {
+        const h = ringHunters[hi];
+        const bKey = h === ext.p2 ? "burnAccumP2" : "burnAccum";
+        const rdx = h.x - ring.x, rdy = h.y - ring.y;
+        const rd = Math.hypot(rdx, rdy);
+        if (rd > ring.radius) {
+          const inv = rd > 1 ? 1 / rd : 0;
+          h.x -= rdx * inv * 58 * dt;
+          h.y -= rdy * inv * 58 * dt;
+          ring[bKey] = (ring[bKey] || 0) + dt;
+          if (ring[bKey] >= 0.5) {
+            ring[bKey] -= 0.5;
+            withActiveHunter(h, () => {
+              const burnDmg = Math.max(3, player.maxHp * 0.04);
+              player.hp -= burnDmg;
+              emitExt({ type: "dread_burn", x: player.x, y: player.y, amount: burnDmg });
+              if (player.hp <= 0) {
+                player.hp = 0;
+                if (ext.coop) {
+                  player.downed = true;
+                  player.reviveProgress = 0;
+                  const other = player === ext.p2 ? p1 : ext.p2;
+                  if (!other || other.downed || other.dead) { p1.dead = true; if (ext.p2) ext.p2.dead = true; }
+                  else emitExt({ type: "hunter_downed", playerIdx: player === ext.p2 ? 1 : 0, x: player.x, y: player.y });
+                } else {
+                  player.dead = true;
+                }
+              }
+            });
           }
+        } else {
+          ring[bKey] = 0;
         }
-      } else {
-        ring.burnAccum = 0;
       }
     } else {
       ext.bossDreadRing = null;
@@ -5759,8 +6065,9 @@ export function createSim({
       const s = ext.soulOrbs[i];
       s.life -= dt;
       if (s.life <= 0) { swapRemove(ext.soulOrbs, i); continue; }
-      const dx = player.x - s.x;
-      const dy = player.y - s.y;
+      const tgtH = ext.coop ? nearestAliveHunter(s.x, s.y) : player;
+      const dx = tgtH.x - s.x;
+      const dy = tgtH.y - s.y;
       const d2 = dx * dx + dy * dy;
       if (d2 < pickR2) {
         const gained = addSouls(s.value);
@@ -5784,58 +6091,61 @@ export function createSim({
       condenseOrbArray(ext.soulOrbs, 180, 380);
     }
 
-    // 9. RoR2 Interactables discovery (550px), Free Boss Chest auto-open (44px) & minimal [E] proximity prompt (115px)
-    ext.nearbyInteractable = null;
-    let bestIntDist = 115;
-    for (let i = 0; i < ext.chests.length; i++) {
-      const c = ext.chests[i];
-      if (c.opened) continue;
-      const dx0 = player.x - c.x;
-      const dy0 = player.y - c.y;
-      const d = Math.hypot(dx0, dy0);
-      if (!c.discovered && d <= 550) c.discovered = true;
-
-      // Free Mini-Boss & Main Boss chests auto-open on contact (or show minimal [E] when within 115px)
-      if (c.kind === "free_boss_chest" && d <= 44 && !ext.pendingChest && !ext.inShop) {
-        openInteractable(c, -1);
-        break;
-      }
-
-      if (c.kind === "free_boss_chest" && d <= 115 && d < bestIntDist) {
-        bestIntDist = d;
-        ext.nearbyInteractable = {
-          uid: c.uid, kind: c.kind, slotIdx: -1, x: c.x, y: c.y,
-          cost: 0, affordable: true, dist: d,
-        };
-      } else if (c.kind === "multishop" && c.slots) {
-        for (let si = 0; si < c.slots.length; si++) {
-          const sl = c.slots[si];
-          const sx = c.x + sl.offsetX;
-          const sy = c.y;
-          const sd = Math.hypot(player.x - sx, player.y - sy);
-          if (sd <= 115 && sd < bestIntDist) {
-            bestIntDist = sd;
-            const cost = getInteractablePrice(c.baseCost);
-            ext.nearbyInteractable = {
-              uid: c.uid, kind: c.kind, slotIdx: si, x: sx, y: sy,
-              cost, affordable: ext.souls >= cost, dist: sd,
-            };
-          }
+    // 9. RoR2 Interactables discovery (550px), Free Boss Chest auto-open (44px) & minimal [E]/[X] proximity prompt (115px)
+    const scanNearbyForHunter = (h) => {
+      if (!h || h.downed || h.dead) return null;
+      let best = null;
+      let bestDist = 115;
+      for (let i = 0; i < ext.chests.length; i++) {
+        const c = ext.chests[i];
+        if (c.opened) continue;
+        const d = Math.hypot(h.x - c.x, h.y - c.y);
+        if (!c.discovered && d <= 550) c.discovered = true;
+        if (c.kind === "free_boss_chest" && d <= 44 && !ext.pendingChest && !ext.inShop) {
+          openInteractable(c, -1);
+          return null;
         }
-      } else if (c.kind !== "free_boss_chest" && d <= 115 && d < bestIntDist) {
-        bestIntDist = d;
-        const base = c.kind === "chance_shrine" ? Math.round(c.baseCost * c.shrineCostMult) : c.baseCost;
-        const cost = getInteractablePrice(base);
-        ext.nearbyInteractable = {
-          uid: c.uid, kind: c.kind, slotIdx: -1, x: c.x, y: c.y,
-          cost, affordable: ext.souls >= cost, dist: d,
-        };
+        if (c.kind === "free_boss_chest" && d <= 115 && d < bestDist) {
+          bestDist = d;
+          best = { uid: c.uid, kind: c.kind, slotIdx: -1, x: c.x, y: c.y, cost: 0, affordable: true, dist: d };
+        } else if (c.kind === "multishop" && c.slots) {
+          for (let si = 0; si < c.slots.length; si++) {
+            const sl = c.slots[si];
+            const sx = c.x + sl.offsetX;
+            const sy = c.y;
+            const sd = Math.hypot(h.x - sx, h.y - sy);
+            if (sd <= 115 && sd < bestDist) {
+              bestDist = sd;
+              const cost = getInteractablePrice(c.baseCost);
+              best = { uid: c.uid, kind: c.kind, slotIdx: si, x: sx, y: sy, cost, affordable: ext.souls >= cost, dist: sd };
+            }
+          }
+        } else if (c.kind !== "free_boss_chest" && d <= 115 && d < bestDist) {
+          bestDist = d;
+          const base = c.kind === "chance_shrine" ? Math.round(c.baseCost * c.shrineCostMult) : c.baseCost;
+          const cost = getInteractablePrice(base);
+          best = { uid: c.uid, kind: c.kind, slotIdx: -1, x: c.x, y: c.y, cost, affordable: ext.souls >= cost, dist: d };
+        }
       }
+      return best;
+    };
+    ext.nearbyInteractable = scanNearbyForHunter(p1);
+    if (ext.coop && ext.p2) {
+      ext.p2NearbyInteractable = scanNearbyForHunter(ext.p2);
     }
 
-    // 10. Sanctum Portal entry -> The Hollow Market (End-of-Level Shopkeeper)
+    // 10. Sanctum Portal entry -> The Hollow Market (End-of-Level Shopkeeper; auto-revives downed partner in Co-op!)
     if (ext.portal && !ext.inShop && !ext.pendingChest) {
-      if (Math.hypot(player.x - ext.portal.x, player.y - ext.portal.y) <= 46) {
+      const hs = getAliveHunters();
+      let entered = false;
+      for (let hi = 0; hi < hs.length; hi++) {
+        if (Math.hypot(hs[hi].x - ext.portal.x, hs[hi].y - ext.portal.y) <= 46) { entered = true; break; }
+      }
+      if (entered) {
+        if (ext.coop && ext.p2) {
+          if (p1.downed) { p1.downed = false; p1.reviveProgress = 0; p1.hp = Math.max(1, Math.round(p1.maxHp * 0.4)); }
+          if (ext.p2.downed) { ext.p2.downed = false; ext.p2.reviveProgress = 0; ext.p2.hp = Math.max(1, Math.round(ext.p2.maxHp * 0.4)); }
+        }
         openHollowMarket();
       }
     }
@@ -5859,7 +6169,8 @@ export function createSim({
           });
           if (open) { mx = open.x; my = open.y; }
         }
-        const mb = createEnemy(mx, my, mbDef, hpMult, dmgMult);
+        const mbHpMult = ext.coop ? (hpMult * (1.65 / 1.55)) : hpMult;
+        const mb = createEnemy(mx, my, mbDef, mbHpMult, dmgMult);
         sim.enemies.push(mb);
         emitExt({ type: "miniboss_spawn", id: mbDef.id, name: mbDef.name, x: mx, y: my, color: mbDef.color });
       }
@@ -6001,12 +6312,15 @@ export function createSim({
     return { ok: true, kind: c.kind, relic: rolledRelic, cost };
   }
 
-  function interact() {
-    if (!ext || sim.state !== "playing" || player.dead || ext.pendingChest || ext.inShop) {
+  function interact(playerIdx = 0) {
+    if (!ext || sim.state !== "playing" || ext.pendingChest || ext.inShop) {
       return { ok: false, reason: "inactive" };
     }
-    if (!ext.nearbyInteractable) return { ok: false, reason: "none" };
-    const nb = ext.nearbyInteractable;
+    const isP2 = ext.coop && playerIdx === 1;
+    const h = isP2 ? ext.p2 : p1;
+    if (!h || h.dead || h.downed) return { ok: false, reason: "downed" };
+    const nb = isP2 ? ext.p2NearbyInteractable : ext.nearbyInteractable;
+    if (!nb) return { ok: false, reason: "none" };
     const c = ext.chests.find((ch) => ch.uid === nb.uid && !ch.opened);
     if (!c) return { ok: false, reason: "missing" };
     return openInteractable(c, nb.slotIdx);
@@ -6028,7 +6342,8 @@ export function createSim({
     const extDiffDmg = ext ? (isNightmare ? (1.65 / diffDef.dmgMult) : (1.30 / diffDef.dmgMult)) : 1;
     const descentHp = ext ? (1 + ext.descentLevel * 0.38) * ext.nightTier.hpMult * extDiffHp : 1;
     const descentDmg = ext ? (1 + ext.descentLevel * 0.22) * ext.nightTier.dmgMult * extDiffDmg : 1;
-    const hpMult = diffDef.hpMult * timeDiff * stageDef.enemyHpMult * descentHp;
+    const coopHpBoost = (ext && ext.coop) ? 1.55 : 1;
+    const hpMult = diffDef.hpMult * timeDiff * stageDef.enemyHpMult * descentHp * coopHpBoost;
     const dmgMult = diffDef.dmgMult * timeDiff * descentDmg;
     sim.enemyDmgMult = dmgMult;
 
@@ -6127,51 +6442,151 @@ export function createSim({
     }
     const prevPx = player.x, prevPy = player.y;
     const speed = SIM_CONFIG.PLAYER_SPEED * getSpeedMult() * stageDef.playerSpeedMult * chronoSlow;
-    if (ext && ext.dashTimer > 0) {
-      ext.dashTimer = Math.max(0, ext.dashTimer - dt);
-      player.x += ext.dashDirX * ext.dashSpeed * dt;
-      player.y += ext.dashDirY * ext.dashSpeed * dt;
-      // Rift Treads Charm: leave blazing spectral wake along dash path!
-      const riftCnt = player.passives.rift_treads?.count || 0;
-      if (riftCnt > 0 && ext.dashWakes.length < 18) {
-        const lastW = ext.dashWakes[ext.dashWakes.length - 1];
-        if (!lastW || Math.hypot(lastW.x - player.x, lastW.y - player.y) > 26) {
-          ext.dashWakes.push({
-            uid: nextUid++, x: player.x, y: player.y, radius: 34,
-            damage: (14 + riftCnt * 7) * getDamageMult(),
-            life: 2.2, maxLife: 2.2, tickAccum: 0.2,
-          });
+    if (!(ext && ext.coop && player.downed)) {
+      if (ext && ext.dashTimer > 0) {
+        ext.dashTimer = Math.max(0, ext.dashTimer - dt);
+        player.x += ext.dashDirX * ext.dashSpeed * dt;
+        player.y += ext.dashDirY * ext.dashSpeed * dt;
+        // Rift Treads Charm: leave blazing spectral wake along dash path!
+        const riftCnt = player.passives.rift_treads?.count || 0;
+        if (riftCnt > 0 && ext.dashWakes.length < 18) {
+          const lastW = ext.dashWakes[ext.dashWakes.length - 1];
+          if (!lastW || Math.hypot(lastW.x - player.x, lastW.y - player.y) > 26) {
+            ext.dashWakes.push({
+              uid: nextUid++, x: player.x, y: player.y, radius: 34,
+              damage: (14 + riftCnt * 7) * getDamageMult(),
+              life: 2.2, maxLife: 2.2, tickAccum: 0.2,
+            });
+          }
         }
+      } else {
+        player.x += mv.x * speed * dt;
+        player.y += mv.y * speed * dt;
       }
-    } else {
-      player.x += mv.x * speed * dt;
-      player.y += mv.y * speed * dt;
-    }
-    if (ext && ext.walls.length) {
-      resolveCircleWalls(player, player.size * 0.85, ext.walls);
-      ext.nearWall = isNearAnyWall(player.x, player.y, 95, ext.walls);
-    }
-    const r = player.size;
-    if (player.x < r) player.x = r;
-    else if (player.x > SIM_CONFIG.ARENA_WIDTH - r) player.x = SIM_CONFIG.ARENA_WIDTH - r;
-    if (player.y < r) player.y = r;
-    else if (player.y > SIM_CONFIG.ARENA_HEIGHT - r) player.y = SIM_CONFIG.ARENA_HEIGHT - r;
-    if (ext && dt > 0.001) {
-      const ivx = (player.x - prevPx) / dt;
-      const ivy = (player.y - prevPy) / dt;
-      ext.playerVelX = ext.playerVelX * 0.65 + ivx * 0.35;
-      ext.playerVelY = ext.playerVelY * 0.65 + ivy * 0.35;
+      if (ext && ext.walls.length) {
+        resolveCircleWalls(player, player.size * 0.85, ext.walls);
+        ext.nearWall = isNearAnyWall(player.x, player.y, 95, ext.walls);
+      }
+      const r = player.size;
+      if (player.x < r) player.x = r;
+      else if (player.x > SIM_CONFIG.ARENA_WIDTH - r) player.x = SIM_CONFIG.ARENA_WIDTH - r;
+      if (player.y < r) player.y = r;
+      else if (player.y > SIM_CONFIG.ARENA_HEIGHT - r) player.y = SIM_CONFIG.ARENA_HEIGHT - r;
+      if (ext && dt > 0.001) {
+        const ivx = (player.x - prevPx) / dt;
+        const ivy = (player.y - prevPy) / dt;
+        ext.playerVelX = ext.playerVelX * 0.65 + ivx * 0.35;
+        ext.playerVelY = ext.playerVelY * 0.65 + ivy * 0.35;
+      }
+
+      for (let i = 0; i < player.weapons.length; i++) updateWeapon(player.weapons[i], dt);
+
+      if (player.invincible) {
+        player.invincibleTimer -= dt;
+        if (player.invincibleTimer <= 0) player.invincible = false;
+      }
+
+      const regen = passiveSum("hpRegen");
+      if (regen) healPlayer(regen * dt, "regen");
     }
 
-    for (let i = 0; i < player.weapons.length; i++) updateWeapon(player.weapons[i], dt);
+    // 1b. Co-op Hunter II full simulation pass + Stand-to-Revive (strictly extended && coop!)
+    if (ext && ext.coop && ext.p2) {
+      const p2 = ext.p2;
+      if (!p2.downed && !p2.dead) {
+        withActiveHunter(p2, () => {
+          const mv2 = ext.p2Input?.moveVec || { x: 0, y: 0 };
+          const ml2 = Math.hypot(mv2.x, mv2.y);
+          const mx2 = ml2 > 1 ? mv2.x / ml2 : mv2.x;
+          const my2 = ml2 > 1 ? mv2.y / ml2 : mv2.y;
+          if (ml2 > 0.05) {
+            ext.lastFacingX = mx2 / (ml2 > 1 ? 1 : ml2);
+            ext.lastFacingY = my2 / (ml2 > 1 ? 1 : ml2);
+          }
+          if (ext.dashCooldown > 0) ext.dashCooldown = Math.max(0, ext.dashCooldown - dt);
+          if (ext.bucklerTimer > 0) ext.bucklerTimer = Math.max(0, ext.bucklerTimer - dt);
+          if (ext.sustainHealIcd > 0) ext.sustainHealIcd = Math.max(0, ext.sustainHealIcd - dt);
+          if (ext.whipMomentumTimer > 0) ext.whipMomentumTimer = Math.max(0, ext.whipMomentumTimer - dt);
+          if ((mx2 !== 0 || my2 !== 0) || ext.dashTimer > 0) ext.momentumCharge = Math.min(1, ext.momentumCharge + dt / 2.5);
+          else ext.momentumCharge = Math.max(0, ext.momentumCharge - dt / 1.5);
+          if (mx2 === 0 && my2 === 0 && ext.dashTimer <= 0) ext.stillTimer += dt;
+          else ext.stillTimer = 0;
+          ext.gargoyleActive = hasRelic("gargoyle_heart") && ext.stillTimer >= 1.0;
 
-    if (player.invincible) {
-      player.invincibleTimer -= dt;
-      if (player.invincibleTimer <= 0) player.invincible = false;
+          let slow2 = 1;
+          for (let i = 0; i < ext.bossEffects.length; i++) {
+            const bf = ext.bossEffects[i];
+            if (bf.kind === "chrono_zone" && Math.hypot(player.x - bf.x, player.y - bf.y) < bf.radius) { slow2 = 0.5; break; }
+          }
+          if (slow2 === 1) {
+            for (let i = 0; i < ext.enemyPools.length; i++) {
+              const ep = ext.enemyPools[i];
+              if (ep.kind === "frost_void" && Math.hypot(player.x - ep.x, player.y - ep.y) < ep.radius) { slow2 = 0.68; break; }
+            }
+          }
+          const prev2X = player.x, prev2Y = player.y;
+          const spd2 = SIM_CONFIG.PLAYER_SPEED * getSpeedMult() * stageDef.playerSpeedMult * slow2;
+          if (ext.dashTimer > 0) {
+            ext.dashTimer = Math.max(0, ext.dashTimer - dt);
+            player.x += ext.dashDirX * ext.dashSpeed * dt;
+            player.y += ext.dashDirY * ext.dashSpeed * dt;
+          } else {
+            player.x += mx2 * spd2 * dt;
+            player.y += my2 * spd2 * dt;
+          }
+          if (ext.walls.length) {
+            resolveCircleWalls(player, player.size * 0.85, ext.walls);
+            ext.nearWall = isNearAnyWall(player.x, player.y, 95, ext.walls);
+          }
+          const r2 = player.size;
+          if (player.x < r2) player.x = r2; else if (player.x > SIM_CONFIG.ARENA_WIDTH - r2) player.x = SIM_CONFIG.ARENA_WIDTH - r2;
+          if (player.y < r2) player.y = r2; else if (player.y > SIM_CONFIG.ARENA_HEIGHT - r2) player.y = SIM_CONFIG.ARENA_HEIGHT - r2;
+          if (dt > 0.001) {
+            ext.playerVelX = ext.playerVelX * 0.65 + ((player.x - prev2X) / dt) * 0.35;
+            ext.playerVelY = ext.playerVelY * 0.65 + ((player.y - prev2Y) / dt) * 0.35;
+          }
+          for (let i = 0; i < player.weapons.length; i++) updateWeapon(player.weapons[i], dt);
+          if (player.invincible) {
+            player.invincibleTimer -= dt;
+            if (player.invincibleTimer <= 0) player.invincible = false;
+          }
+          const reg2 = passiveSum("hpRegen");
+          if (reg2) healPlayer(reg2 * dt, "regen");
+        });
+      }
+
+      // Stand-to-Revive (3.0s inside 72px circle around Fallen Spirit!)
+      const checkRevive = (downedH, aliveH) => {
+        if (!downedH.downed || downedH.dead || aliveH.downed || aliveH.dead) return;
+        const dist = Math.hypot(aliveH.x - downedH.x, aliveH.y - downedH.y);
+        if (dist <= 72) {
+          downedH.reviveProgress = Math.min(1, (downedH.reviveProgress || 0) + dt / 3.0);
+          if (downedH.reviveProgress >= 1) {
+            downedH.downed = false;
+            downedH.reviveProgress = 0;
+            downedH.hp = Math.max(1, Math.round(downedH.maxHp * 0.4));
+            downedH.invincible = true;
+            downedH.invincibleTimer = 2.0;
+            // Protective knockback wave clearing nearby non-boss mobs
+            for (let ei = 0; ei < sim.enemies.length; ei++) {
+              const en = sim.enemies[ei];
+              if (en.boss) continue;
+              const edx = en.x - downedH.x, edy = en.y - downedH.y;
+              const ed = Math.hypot(edx, edy);
+              if (ed > 0.5 && ed < 160) {
+                en.x = Math.max(24, Math.min(SIM_CONFIG.ARENA_WIDTH - 24, en.x + (edx / ed) * 110));
+                en.y = Math.max(24, Math.min(SIM_CONFIG.ARENA_HEIGHT - 24, en.y + (edy / ed) * 110));
+              }
+            }
+            emitExt({ type: "hunter_revived", playerIdx: downedH === ext.p2 ? 1 : 0, x: downedH.x, y: downedH.y });
+          }
+        } else if (downedH.reviveProgress > 0) {
+          downedH.reviveProgress = Math.max(0, downedH.reviveProgress - dt * 0.22);
+        }
+      };
+      checkRevive(p1, p2);
+      checkRevive(p2, p1);
     }
-
-    const regen = passiveSum("hpRegen");
-    if (regen) healPlayer(regen * dt, "regen");
 
     // 2. Death gate (matches original 1-frame delay quirk)
     if (player.dead) {
@@ -6201,14 +6616,22 @@ export function createSim({
       const e = sim.enemies[i];
       updateEnemy(e, dt);
 
-      const dx = e.x - player.x;
-      const dy = e.y - player.y;
-      const d = Math.hypot(dx, dy);
-      if (d < e.size + player.size) {
-        if (ext && ext.dashTimer > 0) {
-          triggerPerfectDodge(e.x, e.y);
-        } else if (!player.invincible) {
-          damagePlayer(e.damage);
+      const aliveH = getAliveHunters();
+      let minHunterD = Infinity;
+      for (let hi = 0; hi < aliveH.length; hi++) {
+        const h = aliveH[hi];
+        const dx = e.x - h.x;
+        const dy = e.y - h.y;
+        const d = Math.hypot(dx, dy);
+        if (d < minHunterD) minHunterD = d;
+        if (d < e.size + h.size) {
+          withActiveHunter(h, () => {
+            if (ext && ext.dashTimer > 0) {
+              triggerPerfectDodge(e.x, e.y);
+            } else if (!player.invincible) {
+              damagePlayer(e.damage);
+            }
+          });
         }
       }
 
@@ -6425,7 +6848,7 @@ export function createSim({
         continue;
       }
 
-      if (d > SIM_CONFIG.DESPAWN_RADIUS && !e.boss && !e.miniboss) {
+      if (minHunterD > SIM_CONFIG.DESPAWN_RADIUS && !e.boss && !e.miniboss) {
         sim.enemies.splice(i, 1);
       }
     }
@@ -6767,14 +7190,21 @@ export function createSim({
         }
         ep.shouldRemove = true;
       } else {
-        const pdx = ep.x - player.x, pdy = ep.y - player.y;
-        const hitR = player.size + ep.size;
-        if (ext ? (pdx * pdx + pdy * pdy < hitR * hitR) : (Math.hypot(pdx, pdy) < hitR)) {
-          if (ext && ext.dashTimer > 0) {
-            triggerPerfectDodge(ep.x - ep.vx * 0.25, ep.y - ep.vy * 0.25);
-          } else {
-            if (!player.invincible) damagePlayer(ep.damage, ep);
-            ep.shouldRemove = true;
+        const hs = getAliveHunters();
+        for (let hi = 0; hi < hs.length; hi++) {
+          const h = hs[hi];
+          const pdx = ep.x - h.x, pdy = ep.y - h.y;
+          const hitR = h.size + ep.size;
+          if (ext ? (pdx * pdx + pdy * pdy < hitR * hitR) : (Math.hypot(pdx, pdy) < hitR)) {
+            withActiveHunter(h, () => {
+              if (ext && ext.dashTimer > 0) {
+                triggerPerfectDodge(ep.x - ep.vx * 0.25, ep.y - ep.vy * 0.25);
+              } else {
+                if (!player.invincible) damagePlayer(ep.damage, ep);
+                ep.shouldRemove = true;
+              }
+            });
+            if (ep.shouldRemove) break;
           }
         }
       }
@@ -6815,8 +7245,9 @@ export function createSim({
         else sim.expOrbs.splice(i, 1);
         continue;
       }
-      const dx = player.x - o.x;
-      const dy = player.y - o.y;
+      const tgtOrb = (ext && ext.coop) ? nearestAliveHunter(o.x, o.y) : player;
+      const dx = tgtOrb.x - o.x;
+      const dy = tgtOrb.y - o.y;
       const d2 = dx * dx + dy * dy;
       if (ext ? (d2 < pickOrb2) : (Math.hypot(dx, dy) < SIM_CONFIG.PICKUP_DISTANCE)) {
         gainExp(o.value);
@@ -6883,9 +7314,14 @@ export function createSim({
       const channelSec = ahCnt > 0 ? (2.0 / (1 + 0.65 * ahCnt)) : 2.0;
       for (let i = ext.altars.length - 1; i >= 0; i--) {
         const a = ext.altars[i];
-        const d = Math.hypot(player.x - a.x, player.y - a.y);
-        if (d <= a.radius) {
-          a.progress = Math.min(1, a.progress + dt / channelSec);
+        const hs = getAliveHunters();
+        let inCount = 0;
+        for (let hi = 0; hi < hs.length; hi++) {
+          if (Math.hypot(hs[hi].x - a.x, hs[hi].y - a.y) <= a.radius) inCount++;
+        }
+        if (inCount > 0) {
+          const coopSpeed = inCount >= 2 ? 1.5 : 1.0;
+          a.progress = Math.min(1, a.progress + (dt * coopSpeed) / channelSec);
           ext.channelingAltarUid = a.uid;
           if (a.progress >= 1) {
             ext.altars.splice(i, 1);
@@ -6904,7 +7340,8 @@ export function createSim({
     // 10. Spawning
     const waveMult = sim.currentWave.spawnMult || 1;
     const pactAggro = ext ? (1 + 0.2 * relicCount("gamblers_pact")) : 1;
-    const descentSpawn = ext ? (1 + ext.descentLevel * 0.15) * pactAggro : 1;
+    const coopSpawnMult = (ext && ext.coop) ? 1.35 : 1;
+    const descentSpawn = ext ? (1 + ext.descentLevel * 0.15) * pactAggro * coopSpawnMult : 1;
     const maxEnemies = Math.min(SIM_CONFIG.MAX_ENEMIES, 20 + Math.floor(sim.gameTime / 10));
     const interval = Math.max(0.2, 1.2 - sim.gameTime / 200) / (diffDef.spawnMult * waveMult * descentSpawn);
     sim.spawnAccumulator += dt;
@@ -6970,7 +7407,7 @@ export function createSim({
             by = Math.max(120, Math.min(SIM_CONFIG.ARENA_HEIGHT - 120, player.y + Math.sin(away) * 420));
           }
         }
-        const bossHpMult = ext ? hpMult * 1.55 : hpMult;
+        const bossHpMult = ext ? (hpMult * (ext.coop ? (1.55 * (1.65 / 1.55)) : 1.55)) : hpMult;
         const spawnedBoss = createEnemy(bx, by, boss, bossHpMult, dmgMult);
         sim.enemies.push(spawnedBoss);
         if (ext) {
@@ -6988,17 +7425,17 @@ export function createSim({
   // Initial camera snap at run start
   updateCamera();
 
-  function step({ dt = 0, keys = "", moveVec = null, pick = null, dash = false, interact: doInteract = false, fast = false } = {}) {
+  function step({ dt = 0, keys = "", moveVec = null, pick = null, dash = false, interact: doInteract = false, p2 = null, fast = false } = {}) {
     now = now + dt;
     heldKeys = keys || "";
     analogVec = moveVec ? { x: moveVec.x || 0, y: moveVec.y || 0 } : { x: 0, y: 0 };
     if (ext) ext.events.length = 0;
 
-    if (ext && doInteract && sim.state === "playing" && !player.dead) {
-      interact();
+    if (ext && doInteract && sim.state === "playing" && !p1.dead && !p1.downed) {
+      interact(0);
     }
 
-    if (ext && dash && sim.state === "playing" && !player.dead && ext.dashCooldown <= 0 && ext.dashTimer <= 0) {
+    if (ext && dash && sim.state === "playing" && !p1.dead && !p1.downed && ext.dashCooldown <= 0 && ext.dashTimer <= 0) {
       const mv = getMoveVector();
       const ml = Math.hypot(mv.x, mv.y);
       if (ml > 0.05) {
@@ -7021,7 +7458,40 @@ export function createSim({
           radius: 78 * getAreaMult(), damage: 52 * (1 + softLinear(decCnt - 1, 0.45)) * getDamageMult(),
         });
       }
-      emitExt({ type: "dash", x: player.x, y: player.y, dx: ext.dashDirX, dy: ext.dashDirY });
+      emitExt({ type: "dash", x: player.x, y: player.y, dx: ext.dashDirX, dy: ext.dashDirY, playerIdx: 0 });
+    }
+
+    // Co-op Hunter II live input (movement, dash, interact)
+    if (ext && ext.coop && ext.p2) {
+      const p2In = p2 || { moveVec: null, dash: false, interact: false };
+      ext.p2Input = {
+        moveVec: p2In.moveVec ? { x: p2In.moveVec.x || 0, y: p2In.moveVec.y || 0 } : { x: 0, y: 0 },
+        dash: Boolean(p2In.dash),
+        interact: Boolean(p2In.interact),
+      };
+      if (ext.p2Input.interact && sim.state === "playing" && !ext.p2.dead && !ext.p2.downed) {
+        interact(1);
+      }
+      if (ext.p2Input.dash && sim.state === "playing" && !ext.p2.dead && !ext.p2.downed) {
+        withActiveHunter(ext.p2, () => {
+          if (ext.dashCooldown <= 0 && ext.dashTimer <= 0) {
+            const mv2 = ext.p2Input.moveVec;
+            const ml2 = Math.hypot(mv2.x, mv2.y);
+            if (ml2 > 0.05) {
+              ext.dashDirX = mv2.x / ml2;
+              ext.dashDirY = mv2.y / ml2;
+            } else {
+              ext.dashDirX = ext.lastFacingX;
+              ext.dashDirY = ext.lastFacingY;
+            }
+            ext.dashTimer = ext.dashDuration;
+            ext.dashMaxCooldown = getDashMaxCooldown();
+            ext.dashCooldown = ext.dashMaxCooldown;
+            ext.perfectDodgeTriggered = false;
+            emitExt({ type: "dash", x: player.x, y: player.y, dx: ext.dashDirX, dy: ext.dashDirY, playerIdx: 1 });
+          }
+        });
+      }
     }
 
     if (pick !== undefined && pick !== null && sim.state === "levelup" && sim.levelUpChoices && sim.levelUpChoices[pick]) {
@@ -7260,19 +7730,34 @@ export function createSim({
     if (ext.souls < ext.shop.healPrice) return { ok: false, reason: "souls" };
     ext.souls -= ext.shop.healPrice;
     ext.shop.healBought = true;
-    const prev = player.hp;
-    healPlayer(player.maxHp * 0.5, "shop");
-    return { ok: true, healed: Math.round(player.hp - prev) };
+    const prev = p1.hp;
+    healPlayer(p1.maxHp * 0.5, "shop");
+    if (ext.coop && ext.p2) {
+      withActiveHunter(ext.p2, () => {
+        if (player.downed) { player.downed = false; player.reviveProgress = 0; }
+        healPlayer(player.maxHp * 0.5, "shop");
+      });
+    }
+    return { ok: true, healed: Math.round(p1.hp - prev) };
   }
 
   function shopBuyWhetstone() {
     if (!ext || !ext.inShop || !ext.shop) return { ok: false, reason: "closed" };
     if (ext.souls < ext.shop.whetstonePrice) return { ok: false, reason: "souls" };
-    const upgradable = player.weapons.filter((w) => w.level < maxWeaponLv);
-    if (!upgradable.length) return { ok: false, reason: "maxed" };
+    const up1 = p1.weapons.filter((w) => w.level < maxWeaponLv);
+    const up2 = (ext.coop && ext.p2) ? ext.p2.weapons.filter((w) => w.level < maxWeaponLv) : [];
+    if (!up1.length && !up2.length) return { ok: false, reason: "maxed" };
     ext.souls -= ext.shop.whetstonePrice;
-    const pick = upgradable[Math.floor(extRng() * upgradable.length)];
-    pick.level++;
+    let pick = null;
+    if (up1.length) {
+      pick = up1[Math.floor(extRng() * up1.length)];
+      pick.level++;
+    }
+    if (up2.length) {
+      const pick2 = up2[Math.floor(extRng() * up2.length)];
+      pick2.level++;
+      if (!pick) pick = pick2;
+    }
     ext.shop.whetstoneCount++;
     ext.shop.lastUpgradedWeapon = { id: pick.id, level: pick.level };
     return { ok: true, weaponId: pick.id, level: pick.level };
@@ -7320,6 +7805,13 @@ export function createSim({
       altarsClaimed: ext ? ext.altarsClaimed : 0,
       perfectDodges: ext ? ext.perfectDodges : 0,
       damageByWeapon: ext ? { ...ext.damageByWeapon } : {},
+      coop: Boolean(ext && ext.coop),
+      p2: (ext && ext.coop && ext.p2) ? {
+        hp: ext.p2.downed ? Math.max(1, Math.round(ext.p2.maxHp * 0.4)) : ext.p2.hp,
+        maxHp: ext.p2.maxHp,
+        weapons: ext.p2.weapons.map((w) => ({ id: w.id, level: w.level })),
+        passives: Object.fromEntries(Object.entries(ext.p2.passives).map(([id, obj]) => [id, obj.count])),
+      } : null,
     };
   }
 
@@ -7334,6 +7826,8 @@ export function createSim({
     getBonusProjectiles,
     getDashMaxCooldown,
     isWeaponEvolved,
+    withActiveHunter,
+    pickCoopUpgrade,
     claimPendingChest,
     claimPendingRelic: claimPendingChest,
     discardPendingRelic,
