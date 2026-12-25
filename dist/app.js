@@ -14,9 +14,19 @@ import {
   STAGE_DEFS,
 } from "./sim.js";
 import {
+  BESTIARY_ENTRIES,
+  createSeededRng,
+  DAILY_MUTATOR_BY_ID,
+  DUSK_PACT_BY_ID,
   EXT_ENEMY_DEFS,
+  getCompletablePacts,
+  getDailyTrialConfig,
   getRelicStackSummary,
   getUpgradePreview,
+  getUtcDateKey,
+  hashSeedString,
+  HUNTER_BY_ID,
+  HUNTER_ORDER,
   PEDDLER_QUIPS,
   RELIC_BY_ID,
   RELIC_DEFS,
@@ -60,6 +70,7 @@ const ELITE_IDS = new Set(["golem", "bomber", "illusionist"]);
 const RECORDS_STORAGE_KEY = "duskward_records_v1";
 const TROPHIES_STORAGE_KEY = "duskward_trophies_v1";
 const RELIC_CODEX_KEY = "duskward_relic_codex_v1";
+const BESTIARY_STORAGE_KEY = "duskward_bestiary_v1";
 const DIFF_STORAGE_KEY = "duskward_diff_v1";
 const STYLE_RING_CIRCUM = 2 * Math.PI * 36;
 
@@ -77,6 +88,21 @@ function saveJson(key, val) {
 let stageRecords = loadJson(RECORDS_STORAGE_KEY, {});
 let unlockedTrophies = new Set(loadJson(TROPHIES_STORAGE_KEY, []));
 let discoveredRelics = new Set(loadJson(RELIC_CODEX_KEY, []));
+let bestiaryKills = loadJson(BESTIARY_STORAGE_KEY, {});
+
+function flushBestiaryKills(ext) {
+  if (!ext || !ext.enemyKillsById) return;
+  let changed = false;
+  for (const id in ext.enemyKillsById) {
+    const n = ext.enemyKillsById[id] || 0;
+    if (n > 0) {
+      bestiaryKills[id] = (bestiaryKills[id] || 0) + n;
+      ext.enemyKillsById[id] = 0;
+      changed = true;
+    }
+  }
+  if (changed) saveJson(BESTIARY_STORAGE_KEY, bestiaryKills);
+}
 
 // --- DOM References ---
 const canvas = document.getElementById("gameCanvas");
@@ -158,6 +184,13 @@ const pendingRunPillEl = document.getElementById("pendingRunPill");
 const titleEmblemWrapEl = document.getElementById("titleEmblemWrap");
 const titleDividerEl = document.getElementById("titleDivider");
 const stageGridEl = document.getElementById("stageGrid");
+const hunterStripEl = document.getElementById("hunterStrip");
+const hunterStripP2El = document.getElementById("hunterStripP2");
+const hunterP2GroupEl = document.getElementById("hunterP2Group");
+const hunterP1LabelEl = document.getElementById("hunterP1Label");
+const hunterDescEl = document.getElementById("hunterDesc");
+const dailyBriefEl = document.getElementById("dailyBrief");
+const worldEventStripEl = document.getElementById("worldEventStrip");
 const diffRowEl = document.getElementById("diffRow");
 const diffHintEl = document.getElementById("diffHint");
 const btnPlay = document.getElementById("btnPlay");
@@ -193,8 +226,10 @@ const trophiesOverlay = document.getElementById("trophiesOverlay");
 const trophiesSubEl = document.getElementById("trophiesSub");
 const tabTrophies = document.getElementById("tabTrophies");
 const tabRelics = document.getElementById("tabRelics");
+const tabBestiary = document.getElementById("tabBestiary");
 const trophiesListEl = document.getElementById("trophiesList");
 const relicCodexListEl = document.getElementById("relicCodexList");
+const bestiaryListEl = document.getElementById("bestiaryList");
 const btnTrophiesClose = document.getElementById("btnTrophiesClose");
 
 const levelUpOverlay = document.getElementById("levelUpOverlay");
@@ -203,6 +238,8 @@ const grimoireGridEl = document.getElementById("grimoireGrid");
 const grimoireRerollWrapEl = document.getElementById("grimoireRerollWrap");
 const btnLevelReroll = document.getElementById("btnLevelReroll");
 const rerollCountEl = document.getElementById("rerollCount");
+const btnLevelBanish = document.getElementById("btnLevelBanish");
+const banishCountEl = document.getElementById("banishCount");
 
 // Atmospheric Reliquary Chest Cinematic & Borderless Floating Reveal
 const chestOverlay = document.getElementById("chestOverlay");
@@ -261,7 +298,10 @@ const pauseSubEl = document.getElementById("pauseSub");
 const pauseTelemetryEl = document.getElementById("pauseTelemetry");
 const pauseWeaponsEl = document.getElementById("pauseWeapons");
 const pausePassivesEl = document.getElementById("pausePassives");
+const pausePactsSectionEl = document.getElementById("pausePactsSection");
+const pausePactsEl = document.getElementById("pausePacts");
 const pauseRelicsEl = document.getElementById("pauseRelics");
+const pauseKeycapsEl = document.getElementById("pauseKeycaps");
 const btnResume = document.getElementById("btnResume");
 const btnPauseRestart = document.getElementById("btnPauseRestart");
 const btnPauseMenu = document.getElementById("btnPauseMenu");
@@ -385,6 +425,10 @@ function saveDifficultyPref(diffId) {
 let selectedStage = "forest";
 let selectedDifficulty = loadDifficultyPref();
 let selectedCoop = false;
+let selectedDaily = false;
+let selectedHunter = "lanternward";
+let selectedP2Hunter = "plague_doctor";
+let banishArmed = false;
 let pauseInspectHunter = 0; // 0 = P1, 1 = P2
 
 const gamepads = new GamepadManager();
@@ -588,14 +632,31 @@ async function refreshReigningHunter() {
 
 async function refreshLeaderboard() {
   lbRowsEl.innerHTML = `<div class="lb-empty">Consulting the archives...</div>`;
-  const res = await fetchLeaderboard({ board: lbBoardFilter, stage: lbStageFilter, difficulty: lbDiffFilter, limit: 50 });
+  const dailyDate = getUtcDateKey();
+  const res = await fetchLeaderboard({
+    board: lbBoardFilter,
+    date: lbBoardFilter === "daily" ? dailyDate : "",
+    stage: lbBoardFilter === "daily" ? "all" : lbStageFilter,
+    difficulty: lbBoardFilter === "daily" ? "all" : lbDiffFilter,
+    limit: 50,
+  });
   const ownIds = getOwnRunIds();
   const isLegacy = lbBoardFilter === "legacy";
+  const isCoop = lbBoardFilter === "coop";
+  const isDaily = lbBoardFilter === "daily";
 
   if (isLegacy) {
     lbModeBadgeEl.textContent = res.mode === "global" ? "LEGACY · PRE-REBALANCE" : "LOCAL LEGACY";
     lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
     lbModeBadgeEl.classList.add("legacy");
+  } else if (isCoop) {
+    lbModeBadgeEl.textContent = res.mode === "global" ? "GLOBAL · 2P CO-OP" : "LOCAL · 2P CO-OP";
+    lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
+    lbModeBadgeEl.classList.remove("legacy");
+  } else if (isDaily) {
+    lbModeBadgeEl.textContent = `${res.mode === "global" ? "DAILY" : "LOCAL DAILY"} · ${dailyDate}`;
+    lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
+    lbModeBadgeEl.classList.remove("legacy");
   } else {
     lbModeBadgeEl.textContent = res.mode === "global" ? "GLOBAL" : "LOCAL ARCHIVE";
     lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
@@ -605,6 +666,10 @@ async function refreshLeaderboard() {
   if (!res.entries.length) {
     lbRowsEl.innerHTML = isLegacy
       ? `<div class="lb-empty">No archived pre-rebalance hunts found for this filter.</div>`
+      : isCoop
+      ? `<div class="lb-empty">No 2P Co-op hunts recorded yet. Gather a partner and descend!</div>`
+      : isDaily
+      ? `<div class="lb-empty">No hunts recorded for today's Daily Trial (${dailyDate}) yet. Claim the first crown!</div>`
       : `<div class="lb-empty">No hunts recorded on the new board yet. Descend and claim the first crown — or check Legacy for pre-rebalance records.</div>`;
     return;
   }
@@ -719,11 +784,40 @@ function syncTrophyBadge() {
 function renderCodexModal(tab = "trophies") {
   tabTrophies.classList.toggle("active", tab === "trophies");
   tabRelics.classList.toggle("active", tab === "relics");
+  if (tabBestiary) tabBestiary.classList.toggle("active", tab === "bestiary");
   trophiesListEl.style.display = tab === "trophies" ? "grid" : "none";
   relicCodexListEl.style.display = tab === "relics" ? "grid" : "none";
+  if (bestiaryListEl) bestiaryListEl.style.display = tab === "bestiary" ? "grid" : "none";
+
+  const seenEnemies = BESTIARY_ENTRIES.filter((b) => (bestiaryKills[b.id] || 0) > 0).length;
   trophiesSubEl.textContent = tab === "trophies"
     ? `${unlockedTrophies.size} / ${GOTHIC_TROPHIES.length} Trophies Unlocked`
-    : `${discoveredRelics.size} / ${RELIC_DEFS.length} Relics Discovered`;
+    : tab === "relics"
+    ? `${discoveredRelics.size} / ${RELIC_DEFS.length} Relics Discovered`
+    : `${seenEnemies} / ${BESTIARY_ENTRIES.length} Foes Cataloged`;
+
+  if (tab === "bestiary" && bestiaryListEl) {
+    bestiaryListEl.innerHTML = "";
+    for (const b of BESTIARY_ENTRIES) {
+      const kills = bestiaryKills[b.id] || 0;
+      const seen = kills > 0;
+      const el = document.createElement("div");
+      el.className = seen ? "trophy-card bestiary-card unlocked" : "trophy-card bestiary-card silhouette";
+      const preview = atlas.enemyPreviewUrls?.[b.id] || atlas.iconUrls.ui_skull;
+      el.innerHTML = `
+        <img class="px-icon" src="${preview}" alt="" />
+        <div>
+          <div class="bestiary-meta">
+            <span class="trophy-card-name">${seen ? b.name : "???"}</span>
+            <span class="bestiary-kills">${seen ? `${kills.toLocaleString()} slain` : b.tier}</span>
+          </div>
+          <div class="trophy-card-desc">${seen ? b.tip : "Slay in combat to record weaknesses."}</div>
+        </div>
+      `;
+      bestiaryListEl.appendChild(el);
+    }
+    return;
+  }
 
   trophiesListEl.innerHTML = "";
   for (const t of GOTHIC_TROPHIES) {
@@ -804,6 +898,7 @@ function buildTitleSelectors() {
     btn.addEventListener("click", () => {
       audio.unlock();
       audio.playUiTick();
+      if (selectedDaily) selectedDaily = false;
       selectedStage = st.id;
       renderer.setStageTheme(selectedStage);
       syncTitleSelectors();
@@ -811,23 +906,63 @@ function buildTitleSelectors() {
     stageGridEl.appendChild(btn);
   }
 
+  // Hunter Class Selectors (4 Distinct Animated Classes — P1 & P2 independent in Co-op!)
+  const buildHunterRow = (container, isP2) => {
+    if (!container) return;
+    container.innerHTML = "";
+    for (const hid of HUNTER_ORDER) {
+      const h = HUNTER_BY_ID[hid];
+      const spr = atlas.hunters?.[hid];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "hunter-portrait-btn";
+      btn.dataset.hunter = hid;
+      btn.style.setProperty("--hunter-accent", h.accent);
+      btn.title = `${h.name} — ${h.passiveShort}`;
+      btn.innerHTML = `<img src="${spr?.previewUrl || ""}" alt="${h.name}" />`;
+      btn.addEventListener("mouseenter", () => audio.playUiTick());
+      btn.addEventListener("click", () => {
+        audio.unlock();
+        audio.playUiTick();
+        if (isP2) {
+          selectedP2Hunter = hid;
+        } else {
+          selectedHunter = hid;
+          renderer.setTitleHunter(selectedHunter);
+        }
+        syncTitleSelectors();
+      });
+      container.appendChild(btn);
+    }
+  };
+  buildHunterRow(hunterStripEl, false);
+  buildHunterRow(hunterStripP2El, true);
+  renderer.setTitleHunter(selectedHunter);
+
   if (modeRowEl) {
     modeRowEl.innerHTML = "";
     const modes = [
-      { id: "solo", label: "SOLO", coop: false },
-      { id: "coop", label: "2P CO-OP", coop: true },
+      { id: "solo", label: "SOLO" },
+      { id: "coop", label: "2P CO-OP" },
+      { id: "daily", label: "DAILY" },
     ];
     for (const m of modes) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `seal-btn${m.coop ? " coop-seal" : ""}${selectedCoop === m.coop ? " active" : ""}`;
-      btn.dataset.coop = m.coop ? "1" : "0";
+      btn.className = `seal-btn${m.id === "coop" ? " coop-seal" : ""}${m.id === "daily" ? " daily-seal" : ""}`;
+      btn.dataset.mode = m.id;
       btn.innerHTML = `<span>${m.label}</span>`;
       btn.addEventListener("mouseenter", () => audio.playUiTick());
       btn.addEventListener("click", () => {
         audio.unlock();
         audio.playUiTick();
-        selectedCoop = m.coop;
+        selectedCoop = m.id === "coop";
+        selectedDaily = m.id === "daily";
+        if (selectedDaily) {
+          const daily = getDailyTrialConfig();
+          selectedStage = daily.stage;
+          renderer.setStageTheme(selectedStage);
+        }
         syncTitleSelectors();
       });
       modeRowEl.appendChild(btn);
@@ -874,18 +1009,59 @@ function updatePadStatusBanner() {
 }
 
 function syncTitleSelectors() {
+  const daily = selectedDaily ? getDailyTrialConfig() : null;
+  const activeStage = daily ? daily.stage : selectedStage;
+  const activeDiff = daily ? daily.difficulty : selectedDifficulty;
+
   stageGridEl.querySelectorAll(".chapter-item").forEach((el) => {
-    el.classList.toggle("active", el.dataset.stage === selectedStage);
+    el.classList.toggle("active", el.dataset.stage === activeStage);
   });
   if (modeRowEl) {
+    const activeMode = selectedDaily ? "daily" : selectedCoop ? "coop" : "solo";
     modeRowEl.querySelectorAll(".seal-btn").forEach((el) => {
-      el.classList.toggle("active", (el.dataset.coop === "1") === selectedCoop);
+      el.classList.toggle("active", el.dataset.mode === activeMode);
     });
   }
+  if (hunterStripEl) {
+    hunterStripEl.querySelectorAll(".hunter-portrait-btn").forEach((el) => {
+      el.classList.toggle("active", el.dataset.hunter === selectedHunter);
+    });
+  }
+  if (hunterP2GroupEl) {
+    hunterP2GroupEl.style.display = selectedCoop ? "flex" : "none";
+  }
+  if (hunterP1LabelEl) {
+    hunterP1LabelEl.textContent = selectedCoop ? "P1" : "HUNTER";
+  }
+  if (hunterStripP2El) {
+    hunterStripP2El.querySelectorAll(".hunter-portrait-btn").forEach((el) => {
+      el.classList.toggle("active", el.dataset.hunter === selectedP2Hunter);
+    });
+  }
+  if (hunterDescEl) {
+    const h = HUNTER_BY_ID[selectedHunter] || HUNTER_BY_ID.lanternward;
+    hunterDescEl.innerHTML = `<strong style="color:${h.accent}">${h.name.toUpperCase()}</strong>${h.passiveShort}<span class="hd-sep">&middot;</span><span>${h.dashShort}</span>`;
+  }
+  if (dailyBriefEl) {
+    if (daily) {
+      const mutHtml = (daily.mutators || [])
+        .map((m) => typeof m === "string" ? DAILY_MUTATOR_BY_ID[m] : m)
+        .filter(Boolean)
+        .map((m) => `<span class="daily-mutator-chip"><span class="dm-name" style="color:${m.color || "#FF8C98"}">${m.name}</span><span class="dm-sub">${m.short}</span></span>`)
+        .join("");
+      const stName = GOTHIC_STAGES[daily.stage]?.name || daily.stage;
+      dailyBriefEl.innerHTML = `<div class="daily-brief-head">DAILY SEED · ${daily.dateKey} · ${stName.toUpperCase()} (${String(daily.difficulty || "hard").toUpperCase()})</div><div class="daily-mutator-row">${mutHtml}</div>`;
+      dailyBriefEl.style.display = "flex";
+    } else {
+      dailyBriefEl.style.display = "none";
+    }
+  }
+  diffRowEl.style.display = daily ? "none" : "flex";
+  diffHintEl.style.display = daily ? "none" : "flex";
   diffRowEl.querySelectorAll(".seal-btn").forEach((el) => {
-    el.classList.toggle("active", el.dataset.diff === selectedDifficulty);
+    el.classList.toggle("active", el.dataset.diff === activeDiff);
   });
-  const df = GOTHIC_DIFFICULTIES[selectedDifficulty] || GOTHIC_DIFFICULTIES.hard;
+  const df = GOTHIC_DIFFICULTIES[activeDiff] || GOTHIC_DIFFICULTIES.hard;
   diffHintEl.innerHTML = `
     <span class="stat-pair">${statIcon("heart", { size: 12 })}<span>${df.hp}</span></span>
     <span class="stat-pair">${statIcon("sword", { size: 12 })}<span>${df.dmg}</span></span>
@@ -1458,6 +1634,7 @@ function openShopModal() {
 function renderShopModal() {
   const sim = core.sim;
   const ext = sim.ext;
+  flushBestiaryKills(ext);
   if (!ext || !ext.shop) return;
   const shop = ext.shop;
 
@@ -1619,21 +1796,28 @@ function renderShopModal() {
 }
 
 function descendToNextStage() {
+  flushBestiaryKills(core.sim.ext);
   const carry = core.exportCarryOver();
   document.body.classList.remove("chest-active");
   shopOverlay.classList.remove("visible");
   const nextStage = carry.nextStage;
   renderer.setStageTheme(nextStage);
   const now = performance.now();
+  const isDailyCarry = Boolean(carry.dailyDateKey);
+  const stageSeed = isDailyCarry ? hashSeedString(`duskward-daily-${carry.dailyDateKey}-${carry.nextDescentLevel}`) : 0;
 
   core = createSim({
-    rng: Math.random,
+    rng: isDailyCarry ? createSeededRng(stageSeed) : Math.random,
     clock0: now,
     stage: nextStage,
-    difficulty: selectedDifficulty,
+    difficulty: core.sim.difficultyId || selectedDifficulty,
     extended: true,
     coop: Boolean(carry.coop),
-    extRng: Math.random,
+    hunterId: carry.hunterId || selectedHunter,
+    p2HunterId: carry.p2HunterId || selectedP2Hunter,
+    dailyMutators: carry.dailyMutators || [],
+    dailyDateKey: carry.dailyDateKey || "",
+    extRng: isDailyCarry ? createSeededRng(stageSeed ^ 0x9e3779b9) : Math.random,
     carryOver: carry,
     descentLevel: carry.nextDescentLevel,
   });
@@ -1715,20 +1899,30 @@ function returnToTitle() {
 
 function startRun({ skipIntro = false } = {}) {
   audio.unlock();
-  renderer.setStageTheme(selectedStage);
+  const daily = selectedDaily ? getDailyTrialConfig() : null;
+  const runStage = daily ? daily.stage : selectedStage;
+  const runDiff = daily ? daily.difficulty : selectedDifficulty;
+  const runCoop = daily ? false : selectedCoop;
+  const dailyMutIds = daily ? (daily.mutators || []).map((m) => (typeof m === "string" ? m : m.id)) : [];
+  renderer.setStageTheme(runStage);
   const now = performance.now();
   core = createSim({
-    rng: Math.random,
+    rng: daily ? createSeededRng(daily.seed) : Math.random,
     clock0: now,
-    stage: selectedStage,
-    difficulty: selectedDifficulty,
+    stage: runStage,
+    difficulty: runDiff,
     extended: true,
-    coop: selectedCoop,
-    extRng: Math.random,
+    coop: runCoop,
+    hunterId: selectedHunter,
+    p2HunterId: selectedP2Hunter,
+    dailyMutators: dailyMutIds,
+    dailyDateKey: daily ? daily.dateKey : "",
+    extRng: daily ? createSeededRng(`${daily.seed}:ext`) : Math.random,
     descentLevel: 0,
     starterDraft: true,
   });
-  document.body.classList.toggle("coop-mode", selectedCoop);
+  document.body.classList.toggle("coop-mode", runCoop);
+  banishArmed = false;
   pauseInspectHunter = 0;
 
   lastFrameMs = now;
@@ -2007,6 +2201,7 @@ function showEndRunModal({ retired = false } = {}) {
   document.body.classList.remove("chest-active");
   const sim = core.sim;
   const ext = sim.ext;
+  flushBestiaryKills(ext);
   const st = GOTHIC_STAGES[sim.stageId] || GOTHIC_STAGES.forest;
   const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.hard;
   const totalSec = ext ? ext.totalRunTime : sim.gameTime;
@@ -2027,25 +2222,33 @@ function showEndRunModal({ retired = false } = {}) {
   saveJson(RECORDS_STORAGE_KEY, stageRecords);
 
   const isCoopRun = Boolean(ext && ext.coop);
+  const isDailyRun = Boolean(ext && ext.dailyDateKey);
   const verdictText = clearedAll && retired ? "VICTORY" : retired ? "RETIRED TO DUSK" : "CLAIMED BY THE NIGHT";
   const verdictCls = clearedAll && retired ? "endrun-verdict victory" : retired ? "endrun-verdict retired" : "endrun-verdict crimson";
   gameOverHeadingEl.textContent = verdictText;
   gameOverHeadingEl.className = verdictCls;
-  gameOverSubEl.textContent = `${CHAPTER_NUMS[sim.stageId] || "I."} ${st.name} · ${df.name}${isCoopRun ? " · 2P Co-op" : ""}${stagesReached > 1 ? ` · Descent ${toRoman(stagesReached)}` : ""}`;
+  gameOverSubEl.textContent = `${CHAPTER_NUMS[sim.stageId] || "I."} ${st.name} · ${df.name}${isCoopRun ? " · 2P Co-op" : isDailyRun ? ` · Daily ${ext.dailyDateKey}` : ""}${stagesReached > 1 ? ` · Descent ${toRoman(stagesReached)}` : ""}`;
   animateCounter(finalHunterScoreEl, hunterScore, (v) => Math.round(v).toLocaleString(), 580);
 
-  // Prepare Hall of Dusk accidental-retry-proof scoring & immediate local recovery buffer (Solo Only!)
+  // Prepare Hall of Dusk accidental-retry-proof scoring (Solo -> current, 2P -> coop, Daily -> daily!)
   const ownedRelics = getOwnedRelicEntries(ext);
   const totalRelicStacks = ownedRelics.reduce((acc, r) => acc + r.count, 0);
   const roundedSec = Math.round(totalSec);
-  const qualifiesForBoard = !isCoopRun && hunterScore > 0 && (roundedSec >= 10 || sim.kills >= 1);
-  if (coopEndNoticeEl) coopEndNoticeEl.style.display = isCoopRun ? "block" : "none";
+  const qualifiesForBoard = hunterScore > 0 && (roundedSec >= 10 || sim.kills >= 1);
+  const targetBoard = isCoopRun ? "coop" : isDailyRun ? "daily" : "current";
+  if (coopEndNoticeEl) {
+    coopEndNoticeEl.style.display = (isCoopRun || isDailyRun) ? "block" : "none";
+    coopEndNoticeEl.textContent = isCoopRun
+      ? "✦ 2P Co-op Run · Posts to 2P CO-OP Hall of Dusk"
+      : `✦ Daily Seeded Trial (${ext?.dailyDateKey || getUtcDateKey()}) · Posts to DAILY Hall`;
+  }
   currentRunSubmitted = false;
   currentRunEditingName = false;
   currentRunScorePayload = qualifiesForBoard
     ? {
         clientRunId: generateClientRunId(),
         scoreVersion: SCORE_VERSION,
+        board: targetBoard,
         score: hunterScore,
         stage: sim.stageId,
         difficulty: sim.difficultyId === "nightmare" ? "nightmare" : "hard",
@@ -2056,6 +2259,9 @@ function showEndRunModal({ retired = false } = {}) {
         peakStyle: peakRank.id,
         weapons: sim.player.weapons.map((w) => w.id).slice(0, 6),
         relicCount: totalRelicStacks,
+        hunter: sim.player.hunterId || "lanternward",
+        ...(isCoopRun && ext?.p2 ? { p2Hunter: ext.p2.hunterId || "plague_doctor" } : {}),
+        ...(isDailyRun ? { dailyDate: ext.dailyDateKey, mutators: ext.dailyMutators || [] } : {}),
       }
     : null;
 
@@ -2069,7 +2275,10 @@ function showEndRunModal({ retired = false } = {}) {
   }, 450);
 
   const savedName = loadSavedHunterName();
-  hunterNameInputEl.value = savedName;
+  const defaultTeamName = isCoopRun ? (savedName ? `${savedName} & P2` : "") : savedName;
+  hunterNameInputEl.maxLength = isCoopRun ? 24 : 16;
+  hunterNameInputEl.placeholder = isCoopRun ? "Team Name (e.g. Ace & Kai)" : "Enter Hunter Name";
+  hunterNameInputEl.value = defaultTeamName;
   btnSubmitScore.disabled = false;
   btnSubmitScore.textContent = "Record";
 
@@ -2081,12 +2290,12 @@ function showEndRunModal({ retired = false } = {}) {
     savePendingRun(currentRunScorePayload);
     syncPendingRunUI();
 
-    if (savedName) {
-      // Named hunter: auto-submit immediately with keepalive so instant Retry/close still records cleanly!
-      const autoPayload = { ...currentRunScorePayload, name: savedName };
+    if (defaultTeamName) {
+      // Named hunter / duo: auto-submit immediately with keepalive so instant Retry/close still records cleanly!
+      const autoPayload = { ...currentRunScorePayload, name: defaultTeamName };
       const runIdRef = autoPayload.clientRunId;
       scoreSubmitFormEl.style.display = "none";
-      scoreRecordedMsgEl.textContent = `✦ Recording as ${savedName}...`;
+      scoreRecordedMsgEl.textContent = `✦ Recording as ${defaultTeamName}...`;
       scoreRecordedRowEl.style.display = "flex";
       currentRunSubmitted = true;
 
@@ -2094,7 +2303,7 @@ function showEndRunModal({ retired = false } = {}) {
         syncPendingRunUI();
         if (currentRunScorePayload?.clientRunId !== runIdRef) return;
         if (res && res.ok) {
-          const dispName = res.entry?.name || savedName;
+          const dispName = res.entry?.name || defaultTeamName;
           const rankLabel = res.isPersonalBest === false ? `Best #${res.rank || 1}` : `#${res.rank || 1}`;
           scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · ${rankLabel}`;
           refreshReigningHunter();
@@ -2151,6 +2360,7 @@ function showEndRunModal({ retired = false } = {}) {
 function renderPauseModal() {
   const sim = core.sim;
   const ext = sim.ext;
+  flushBestiaryKills(ext);
   const st = GOTHIC_STAGES[sim.stageId] || GOTHIC_STAGES.forest;
   const df = GOTHIC_DIFFICULTIES[sim.difficultyId] || GOTHIC_DIFFICULTIES.hard;
   const descentIdx = (ext?.descentLevel || 0) + 1;
@@ -2252,6 +2462,50 @@ function renderPauseModal() {
     }
   }
 
+  // 3b. Active Dusk Pacts (Weapon Synergies)
+  if (pausePactsSectionEl && pausePactsEl) {
+    const targetExt = (isCoop && pauseInspectHunter === 1) ? ext?.p2Ext : ext;
+    const pacts = targetExt?.activePacts ? Array.from(targetExt.activePacts) : [];
+    pausePactsSectionEl.style.display = pacts.length ? "block" : "none";
+    pausePactsEl.innerHTML = "";
+    for (const pid of pacts) {
+      const def = DUSK_PACT_BY_ID[pid];
+      if (!def) continue;
+      const chip = document.createElement("div");
+      chip.className = "pause-pact-chip";
+      chip.innerHTML = `${statIcon("crown", { size: 11 })}<span>${def.name}</span>`;
+      bindTooltip(chip, () => ({
+        name: def.name,
+        tag: "★ DUSK PACT",
+        stats: `${def.groupA.map((w) => GOTHIC_WEAPONS[w]?.name || w).join("/")} + ${def.groupB.map((w) => GOTHIC_WEAPONS[w]?.name || w).join("/")}`,
+        desc: def.hook,
+      }));
+      pausePactsEl.appendChild(chip);
+    }
+  }
+
+  // 3c. Dynamic Xbox Button Prompts when Controller Connected
+  if (pauseKeycapsEl) {
+    const padInfo = gamepads.getAssignment(isCoop);
+    if (padInfo.connectedCount > 0) {
+      pauseKeycapsEl.innerHTML = `
+        <span><span class="xb-glyph xb-sys">LS</span> Move</span>
+        <span><span class="xb-glyph xb-a">A</span> Dash</span>
+        <span><span class="xb-glyph xb-x">X</span> Open / Banish</span>
+        <span><span class="xb-glyph xb-y">Y</span> Reroll</span>
+        ${isCoop ? `<span><span class="xb-glyph xb-sys">LB·RB</span> Hunter</span>` : `<span><span class="xb-glyph xb-sys">VIEW</span> Map</span>`}
+      `;
+    } else {
+      pauseKeycapsEl.innerHTML = `
+        <span><kbd class="keycap-mini">WASD</kbd> Move</span>
+        <span><kbd class="keycap-mini">SPACE</kbd> Dash</span>
+        <span><kbd class="keycap-mini">E</kbd> Open</span>
+        <span><kbd class="keycap-mini">B</kbd> Banish</span>
+        <span><kbd class="keycap-mini">TAB</kbd> Map</span>
+      `;
+    }
+  }
+
   // 4. Fixed Relics Row (reads unified ext.relics + ext.relicCounts, floating rarity-glowing 28x28 icons!)
   pauseRelicsEl.innerHTML = "";
   const ownedRelics = getOwnedRelicEntries(ext);
@@ -2303,6 +2557,16 @@ function selectUpgrade(index, playerIdx = 0) {
   if (mode !== "active" || core.sim.state !== "levelup") return;
   const ext = core.sim.ext;
   audio.unlock();
+  if (banishArmed) {
+    const bRes = core.banishLevelUpChoice(index, playerIdx);
+    banishArmed = false;
+    if (bRes?.ok) {
+      audio.playBanish();
+      renderedChoicesKey = "";
+      renderLevelUpModal(core.sim);
+    }
+    return;
+  }
   if (ext && ext.coop && ext.coopLevelUp) {
     const choices = playerIdx === 1 ? ext.p2LevelUpChoices : core.sim.levelUpChoices;
     const picked = choices && choices[index];
@@ -2342,12 +2606,23 @@ function selectUpgrade(index, playerIdx = 0) {
 
 function doLevelUpReroll(playerIdx = 0) {
   if (mode !== "active" || core.sim.state !== "levelup") return;
+  banishArmed = false;
   const r = core.rerollLevelUpChoices(playerIdx);
   if (r.ok) {
     audio.playShopBuy();
     renderedChoicesKey = "";
     renderLevelUpModal(core.sim);
   }
+}
+
+function toggleLevelUpBanish() {
+  if (mode !== "active" || core.sim.state !== "levelup") return;
+  const left = core.sim.ext?.banishesLeft || 0;
+  if (left <= 0) return;
+  banishArmed = !banishArmed;
+  audio.playUiTick();
+  if (btnLevelBanish) btnLevelBanish.classList.toggle("armed", banishArmed);
+  grimoireGridEl.classList.toggle("banish-armed", banishArmed);
 }
 
 function attachTarotTilt(card) {
@@ -2420,6 +2695,13 @@ function buildTarotCard(choice, idx, onPick, { isStarter = false, targetHunter =
     bodyHtml = items;
   }
 
+  const pactList = isWeapon
+    ? getCompletablePacts((targetHunter || core.sim.player)?.weapons || [], choice.id)
+    : [];
+  const pactHtml = pactList.length
+    ? `<div class="card-pact-pill">${statIcon("crown", { size: 10 })}<span>PACT: ${pactList[0].name}</span></div>`
+    : "";
+
   const footerHtml = pv.evolveFooter
     ? `<div class="evolve-footer">${statIcon("crown", { size: 11 })}<span>${pv.evolveFooter}</span></div>`
     : "";
@@ -2438,6 +2720,7 @@ function buildTarotCard(choice, idx, onPick, { isStarter = false, targetHunter =
     <span class="card-kind-label ${kindClass}">${kindText}</span>
     <div class="card-name">${displayName}</div>
     ${bodyHtml}
+    ${pactHtml}
     ${footerHtml}
   `;
   attachTarotTilt(card);
@@ -2583,12 +2866,16 @@ function renderLevelUpModal(snap) {
   const choices = snap.levelUpChoices || sim.levelUpChoices || [];
   const p2Choices = isCoop ? (ext.p2LevelUpChoices || []) : [];
   const rerollsLeft = ext?.levelUpRerollsLeft || 0;
+  const banishesLeft = ext?.banishesLeft || 0;
   const cl = ext?.coopLevelUp;
   const key = isCoop
-    ? `${choices.map((c) => `${c.type}:${c.id}`).join("|")}#${p2Choices.map((c) => `${c.type}:${c.id}`).join("|")}@${sim.player.level}:p${cl.p1Picked ? 1 : 0}${cl.p2Picked ? 1 : 0}:r${cl.p1Rerolls}_${cl.p2Rerolls}`
-    : choices.map((c) => `${c.type}:${c.id}:${c.maxed}`).join("|") + `@${sim.player.level}:r${rerollsLeft}`;
+    ? `${choices.map((c) => `${c.type}:${c.id}`).join("|")}#${p2Choices.map((c) => `${c.type}:${c.id}`).join("|")}@${sim.player.level}:p${cl.p1Picked ? 1 : 0}${cl.p2Picked ? 1 : 0}:r${cl.p1Rerolls}_${cl.p2Rerolls}:b${banishesLeft}`
+    : choices.map((c) => `${c.type}:${c.id}:${c.maxed}`).join("|") + `@${sim.player.level}:r${rerollsLeft}:b${banishesLeft}`;
   if (key === renderedChoicesKey) return;
   renderedChoicesKey = key;
+  banishArmed = false;
+  grimoireGridEl.classList.remove("banish-armed");
+  if (btnLevelBanish) btnLevelBanish.classList.remove("armed");
   hideTooltip();
 
   const shell = levelUpOverlay.querySelector(".grimoire-shell");
@@ -2602,8 +2889,13 @@ function renderLevelUpModal(snap) {
     choices.forEach((choice, idx) => {
       grimoireGridEl.appendChild(buildTarotCard(choice, idx, (i) => selectUpgrade(i, 0)));
     });
-    grimoireRerollWrapEl.classList.toggle("visible", rerollsLeft > 0);
+    grimoireRerollWrapEl.classList.toggle("visible", rerollsLeft > 0 || banishesLeft > 0);
+    btnLevelReroll.style.display = rerollsLeft > 0 ? "" : "none";
     rerollCountEl.textContent = String(rerollsLeft);
+    if (btnLevelBanish && banishCountEl) {
+      btnLevelBanish.style.display = banishesLeft > 0 ? "" : "none";
+      banishCountEl.textContent = String(banishesLeft);
+    }
   } else {
     grimoireRerollWrapEl.classList.remove("visible");
     const assign = gamepads.getAssignment(true);
@@ -2758,6 +3050,24 @@ function updateHud(snap) {
     if (hudCache.souls !== soulsStr) {
       hudCache.souls = soulsStr;
       hudSoulsEl.textContent = soulsStr;
+    }
+    if (worldEventStripEl) {
+      const we = ext.worldEvent;
+      if (we) {
+        const weSec = Math.max(0, Math.ceil(we.timer));
+        const weKey = `${we.kind}:${weSec}`;
+        if (hudCache.worldEvent !== weKey) {
+          hudCache.worldEvent = weKey;
+          const weColor = we.kind === "gilded_mimic" ? "#F5C451" : "#FF6B7A";
+          const weLabel = we.kind === "blood_moon" ? "BLOOD MOON ECLIPSE" : we.kind === "gilded_mimic" ? "GILDED MIMIC" : "OBELISK SIEGE";
+          worldEventStripEl.style.color = weColor;
+          worldEventStripEl.innerHTML = `<span>◆ ${weLabel}</span><span class="we-timer">${weSec}s</span>`;
+          worldEventStripEl.classList.add("visible");
+        }
+      } else if (hudCache.worldEvent !== "") {
+        hudCache.worldEvent = "";
+        worldEventStripEl.classList.remove("visible");
+      }
     }
   }
 
@@ -3487,6 +3797,43 @@ function processStateDiff(prev, curr) {
       } else if (ev.type === "interact_deny") {
         audio.playErrorBuzz();
         renderer.spawnFloatingText(`NEED ✦ ${ev.cost}`, ev.x, ev.y - 34, "hurt");
+      } else if (ev.type === "pact_unlock") {
+        audio.playPactUnlock();
+        const pDef = ev.pact || DUSK_PACT_BY_ID[ev.pactId];
+        if (pDef) {
+          showRibbon(`★ DUSK PACT — ${pDef.name.toUpperCase()}`, pDef.hook, pDef.color || "#F5C451", 3.5);
+        }
+      } else if (ev.type === "world_event_start") {
+        if (ev.kind === "blood_moon") {
+          audio.playBloodMoonHorn();
+          showRibbon("BLOOD MOON ECLIPSE", "2× XP & Souls · Elite Surge (22s)", "#E03E4F", 3.4);
+        } else if (ev.kind === "gilded_mimic") {
+          audio.playMimicLaugh();
+          showRibbon("GILDED MIMIC APPEARS!", "Hunt it down before it flees for a Free Rare Chest!", "#F5C451", 3.4);
+        } else if (ev.kind === "obelisk_siege") {
+          audio.playBloodMoonHorn();
+          showRibbon("BLOOD OBELISK SIEGE", "Shatter all 3 Obelisks within 25s for 40% Heal & XP!", "#E03E4F", 3.4);
+        }
+      } else if (ev.type === "world_event_complete") {
+        audio.playJackpot("rare", false);
+        showRibbon(
+          ev.kind === "gilded_mimic" ? "GILDED MIMIC SLAIN!" : "OBELISK SIEGE BROKEN!",
+          ev.kind === "gilded_mimic" ? "+75 Souls & Free Rare Reliquary Dropped!" : "+40% Team Heal & Arcane XP Shower!",
+          "#F5C451",
+          3.2,
+        );
+      } else if (ev.type === "obelisk_break") {
+        audio.playObeliskBreak();
+        renderer.onObeliskBreak(ev.x, ev.y);
+      } else if (ev.type === "phase_warp") {
+        audio.playPhaseWarp();
+        renderer.onPhaseWarp(ev.sx, ev.sy, ev.x, ev.y, ev.radius || 95);
+      } else if (ev.type === "bull_rush") {
+        audio.playBullRush();
+        renderer.onBullRushImpact(ev.x, ev.y, ev.wallSlam);
+      } else if (ev.type === "resonance_start") {
+        audio.playResonanceChime();
+        renderer.spawnFloatingText("TWIN-LANTERN RESONANCE", sim.player.x, sim.player.y - 42, "gold");
       } else if (ev.type === "enemy_kill") {
         renderer.onEnemyKill(ev.x, ev.y, ev.elite, ev.boss, sim.player.x, sim.player.y);
       }
@@ -3623,6 +3970,7 @@ function frame(now) {
   const bossAlive = core.sim.enemies.some((e) => e.boss || e.miniboss);
   audio.updateMusicState({
     mode: mode === "dying" ? "dying" : mode === "shop" ? "shop" : mode === "title" ? "title" : "active",
+    stageId: core.sim.stageId || selectedStage,
     gameTime: core.sim.gameTime,
     bossAlive: mode === "active" && bossAlive,
     styleRankIdx: core.sim.ext ? (core.sim.ext.styleRankIdx || 0) : 0,
@@ -3853,6 +4201,11 @@ function handleGamepadUi(assign) {
       if (s1.nav.left) { p1MenuCursor = (p1MenuCursor + len1 - 1) % len1; moved = true; audio.playUiTick(); }
       if (s1.nav.right) { p1MenuCursor = (p1MenuCursor + 1) % len1; moved = true; audio.playUiTick(); }
       if (s1.just.y) { doLevelUpReroll(0); return; }
+      if (s1.just.x) {
+        const bRes = core.banishLevelUpChoice(p1MenuCursor, 0);
+        if (bRes?.ok) { audio.playBanish(); renderedChoicesKey = ""; renderLevelUpModal(core.sim); }
+        return;
+      }
       if (s1.just.a) { selectUpgrade(p1MenuCursor, 0); return; }
     }
     if (isCoop && s2.connected && !ext.coopLevelUp.p2Picked) {
@@ -4071,6 +4424,11 @@ window.addEventListener("keydown", (e) => {
       doLevelUpReroll(0);
       return;
     }
+    if (k === "b" && !e.repeat) {
+      e.preventDefault();
+      toggleLevelUpBanish();
+      return;
+    }
   }
 
   if (mode === "active" && core.sim.state === "playing" && (k === " " || e.code === "ShiftLeft") && !e.repeat) {
@@ -4222,7 +4580,8 @@ if (lbBoardTabsEl) {
   lbBoardTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       audio.playUiTick();
-      lbBoardFilter = tab.dataset.board === "legacy" ? "legacy" : "current";
+      const b = tab.dataset.board;
+      lbBoardFilter = (b === "legacy" || b === "coop" || b === "daily") ? b : "current";
       lbBoardTabsEl.querySelectorAll(".lb-tab").forEach((t) => t.classList.toggle("active", t === tab));
       refreshLeaderboard();
     });
@@ -4310,13 +4669,15 @@ btnViewHallFromEnd.addEventListener("click", () => { audio.playUiTick(); openLea
 btnTrophies.addEventListener("click", () => { audio.unlock(); openTrophiesModal(); });
 tabTrophies.addEventListener("click", () => renderCodexModal("trophies"));
 tabRelics.addEventListener("click", () => renderCodexModal("relics"));
+if (tabBestiary) tabBestiary.addEventListener("click", () => renderCodexModal("bestiary"));
 btnTrophiesClose.addEventListener("click", () => trophiesOverlay.classList.remove("visible"));
 btnClaimChest.addEventListener("click", claimChest);
 if (btnDiscardChest) {
   btnDiscardChest.addEventListener("click", () => discardChest());
   btnDiscardChest.addEventListener("mouseenter", () => audio.playUiTick());
 }
-btnLevelReroll.addEventListener("click", doLevelUpReroll);
+btnLevelReroll.addEventListener("click", () => doLevelUpReroll(0));
+if (btnLevelBanish) btnLevelBanish.addEventListener("click", toggleLevelUpBanish);
 btnArmamentShuffle.addEventListener("click", shuffleStarterArmament);
 btnPlay.addEventListener("mouseenter", () => audio.playUiTick());
 btnTrophies.addEventListener("mouseenter", () => audio.playUiTick());

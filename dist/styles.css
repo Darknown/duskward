@@ -1405,15 +1405,15 @@ body.gameover-active #btnTouchInteract {
 }
 
 .title-rail {
-  width: min(460px, 46vw);
+  width: min(470px, 46vw);
   min-width: 320px;
   height: 100%;
-  padding: clamp(28px, 6vh, 64px) clamp(28px, 4.5vw, 56px);
+  padding: clamp(18px, 4vh, 48px) clamp(26px, 4.2vw, 52px);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  gap: clamp(20px, 3.2vh, 30px);
+  gap: clamp(12px, 2.2vh, 22px);
   text-align: left;
 }
 
@@ -6066,4 +6066,298 @@ body.coop-mode #relicSlots {
     width: 28px;
     height: 28px;
   }
+}
+
+/* =====================================================================
+   v2.0 PILLARS: HUNTER CLASSES, DUSK PACTS, WORLD EVENTS, DAILY, BANISH, BESTIARY
+   ===================================================================== */
+
+.hunter-picker-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hunter-rows {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.hunter-row-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hunter-row-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(222, 194, 133, 0.78);
+}
+
+.hunter-row-label.p2 {
+  color: var(--teal);
+}
+
+.hunter-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hunter-portrait-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 2px;
+  background: rgba(11, 15, 23, 0.76);
+  border: 1px solid rgba(166, 144, 104, 0.24);
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.62;
+  transition: opacity 150ms ease, transform 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+
+.hunter-portrait-btn img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.hunter-portrait-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+  border-color: rgba(242, 234, 216, 0.45);
+}
+
+.hunter-portrait-btn.active {
+  opacity: 1;
+  background: rgba(24, 30, 44, 0.92);
+  border-color: var(--hunter-accent, var(--gold));
+  box-shadow: inset 0 0 12px rgba(245, 196, 81, 0.18);
+}
+
+.hunter-row-group.p2 .hunter-portrait-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.hunter-row-group.p2 .hunter-portrait-btn img {
+  width: 28px;
+  height: 28px;
+}
+
+.hunter-row-group.p2 .hunter-portrait-btn.active {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 10px rgba(94, 234, 212, 0.22);
+}
+
+.hunter-desc-line {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: rgba(242, 234, 216, 0.8);
+  min-height: 16px;
+}
+
+.hunter-desc-line strong {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  margin-right: 6px;
+}
+
+.hunter-desc-line .hd-sep {
+  color: rgba(154, 167, 184, 0.48);
+  margin: 0 5px;
+}
+
+/* Daily Trial Brief (borderless gothic strip replacing Difficulty seals when DAILY is active) */
+.daily-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 0;
+}
+
+.daily-brief-head {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+}
+
+.daily-mutator-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.daily-mutator-chip {
+  font-size: 11.5px;
+  color: var(--bone);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.daily-mutator-chip .dm-name {
+  font-weight: 700;
+  color: #FF8C98;
+}
+
+.daily-mutator-chip .dm-sub {
+  color: rgba(154, 167, 184, 0.85);
+}
+
+/* Borderless Active World Event Countdown Strip under Cathedral Clock */
+.world-event-strip {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 3px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+}
+
+.world-event-strip.visible {
+  display: inline-flex;
+}
+
+.world-event-strip .we-timer {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--bone);
+  opacity: 0.92;
+}
+
+/* Dusk Pact Synergy Badge on Level-Up Tarot Cards */
+.card-pact-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 7px;
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #F5C451;
+  border-top: 1px solid rgba(245, 196, 81, 0.36);
+  border-bottom: 1px solid rgba(245, 196, 81, 0.36);
+  background: rgba(245, 196, 81, 0.09);
+  text-transform: uppercase;
+}
+
+/* Level-Up Banish Control & Armed State */
+.grimoire-reroll-wrap {
+  gap: 12px;
+}
+
+.banish-btn {
+  border-color: rgba(224, 62, 79, 0.42);
+  color: #FF9EA8;
+}
+
+.banish-btn:hover {
+  border-color: rgba(224, 62, 79, 0.85);
+  color: #FFF0F2;
+}
+
+.banish-btn.armed {
+  background: rgba(224, 62, 79, 0.24);
+  border-color: #E03E4F;
+  color: #FFFFFF;
+  box-shadow: 0 0 18px rgba(224, 62, 79, 0.35);
+}
+
+.grimoire-grid.banish-armed .grimoire-card:hover {
+  border-color: rgba(224, 62, 79, 0.85);
+  box-shadow: 0 16px 36px rgba(224, 62, 79, 0.22);
+}
+
+/* Pause Menu Dusk Pacts Row & Dynamic Xbox Glyphs */
+.pause-pacts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pause-pact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(245, 196, 81, 0.07);
+  border-left: 2px solid var(--gold);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  cursor: default;
+}
+
+.xb-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  border: 1px solid currentColor;
+  background: rgba(9, 13, 20, 0.85);
+  margin-right: 4px;
+}
+
+.xb-glyph.xb-a { color: #4ADE80; }
+.xb-glyph.xb-b { color: #F87171; }
+.xb-glyph.xb-x { color: #60A5FA; }
+.xb-glyph.xb-y { color: #FACC15; }
+.xb-glyph.xb-sys { color: #E2E8F0; border-radius: 4px; }
+
+/* Bestiary Codex Cards */
+.trophy-card.bestiary-card img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.bestiary-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bestiary-kills {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trophy-card.bestiary-card.silhouette img {
+  filter: brightness(0) opacity(0.55);
 }

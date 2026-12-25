@@ -8,6 +8,8 @@ const crypto = require("node:crypto");
 const VALID_STAGES = new Set(["forest", "crypt", "tundra"]);
 const VALID_DIFFS = new Set(["hard", "nightmare"]);
 const VALID_STYLES = new Set(["D", "C", "B", "A", "S", "SS", "SSS"]);
+const VALID_HUNTERS = new Set(["lanternward", "plague_doctor", "blood_knight", "astral_arcanist"]);
+const VALID_MUTATORS = new Set(["glass_cannon", "gilded_night", "blood_frenzy", "cursed_oath", "elite_tide", "short_fuses"]);
 const VALID_WEAPONS = new Set([
   "whip", "magic_wand", "knife", "orbit", "lightning", "mine", "garlic", "frost_nova",
   "soul_drain", "boomerang", "retro_blaster", "censer", "crossbow", "bell", "mortar",
@@ -16,20 +18,49 @@ const VALID_WEAPONS = new Set([
   "daggers", "glaive", "starfall", "epidemic", "rocket", "gauntlet", "turret", "nanobomb",
 ]);
 
-// Live Production Redis keys — DO NOT rename Legacy keys!
+// Live Production Redis keys — DO NOT rename Legacy or Solo Current keys!
 const LEGACY_SCORE_SET_KEY = "duskward:lb:scores";
 const LEGACY_RUN_HASH_KEY = "duskward:lb:runs";
 // Fresh balanced v2 board (compact arcade scoring + best-run-per-hunter ranking)
 const CURRENT_SCORE_SET_KEY = "duskward:lb:v2:scores";
 const CURRENT_RUN_HASH_KEY = "duskward:lb:v2:runs";
+// Strictly additive boards for 2P Co-op & Daily Seeded Trials
+const COOP_SCORE_SET_KEY = "duskward:lb:coop:scores";
+const COOP_RUN_HASH_KEY = "duskward:lb:coop:runs";
 const SCORE_SET_KEY = LEGACY_SCORE_SET_KEY;
 const RUN_HASH_KEY = LEGACY_RUN_HASH_KEY;
 const CURRENT_SCORE_VERSION = 2;
 const MAX_STORED = 200;
 
-function getBoardKeys(board) {
+function getUtcDateKey(date = new Date()) {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function sanitizeDateKey(raw) {
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    return raw.trim();
+  }
+  return getUtcDateKey();
+}
+
+function getBoardKeys(board, dateKey = "") {
   if (board === "legacy") {
     return { board: "legacy", scoreKey: LEGACY_SCORE_SET_KEY, hashKey: LEGACY_RUN_HASH_KEY };
+  }
+  if (board === "coop") {
+    return { board: "coop", scoreKey: COOP_SCORE_SET_KEY, hashKey: COOP_RUN_HASH_KEY };
+  }
+  if (board === "daily") {
+    const dk = sanitizeDateKey(dateKey);
+    return {
+      board: "daily",
+      dateKey: dk,
+      scoreKey: `duskward:lb:daily:${dk}:scores`,
+      hashKey: `duskward:lb:daily:${dk}:runs`,
+    };
   }
   return { board: "current", scoreKey: CURRENT_SCORE_SET_KEY, hashKey: CURRENT_RUN_HASH_KEY };
 }
@@ -62,14 +93,14 @@ async function redisCmd(cfg, cmdArgs) {
   return data.result;
 }
 
-function sanitizeName(raw) {
+function sanitizeName(raw, maxLen = 16) {
   if (typeof raw !== "string") return "Unnamed Hunter";
   const stripped = raw
     .replace(/<[^>]*>/g, "")
-    .replace(/[^a-zA-Z0-9 _\-'.]/g, "")
+    .replace(/[^a-zA-Z0-9 _\-'.&]/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 16);
+    .slice(0, maxLen);
   return stripped.length >= 2 ? stripped : "Unnamed Hunter";
 }
 
@@ -120,11 +151,25 @@ function validateSubmission(body) {
   const clientRunId = sanitizeClientRunId(body.clientRunId);
   const id = clientRunId ? `run_${clientRunId}` : `run_${crypto.randomUUID()}`;
 
+  const rawBoard = typeof body.board === "string" ? body.board.trim().toLowerCase() : "";
+  let board = scoreVersion >= CURRENT_SCORE_VERSION ? "current" : "legacy";
+  if (rawBoard === "coop") board = "coop";
+  else if (rawBoard === "daily") board = "daily";
+
+  const hunter = VALID_HUNTERS.has(String(body.hunter || "")) ? String(body.hunter) : undefined;
+  const p2Hunter = VALID_HUNTERS.has(String(body.p2Hunter || "")) ? String(body.p2Hunter) : undefined;
+  const dailyDate = board === "daily" ? sanitizeDateKey(body.dailyDate) : undefined;
+  let mutators = undefined;
+  if (Array.isArray(body.mutators)) {
+    const cleanMuts = body.mutators.map((m) => String(m)).filter((m) => VALID_MUTATORS.has(m)).slice(0, 4);
+    if (cleanMuts.length) mutators = cleanMuts;
+  }
+
   const entry = {
     id,
     ...(clientRunId ? { clientRunId } : {}),
     scoreVersion,
-    name: sanitizeName(body.name),
+    name: sanitizeName(body.name, board === "coop" ? 24 : 16),
     score: Math.round(score),
     stage,
     difficulty,
@@ -135,9 +180,13 @@ function validateSubmission(body) {
     peakStyle,
     weapons,
     relicCount: Math.round(relicCount),
+    ...(hunter ? { hunter } : {}),
+    ...(p2Hunter ? { p2Hunter } : {}),
+    ...(dailyDate ? { dailyDate } : {}),
+    ...(mutators ? { mutators } : {}),
     createdAt: Date.now(),
   };
-  return { ok: true, entry, clientRunId, board: scoreVersion >= CURRENT_SCORE_VERSION ? "current" : "legacy" };
+  return { ok: true, entry, clientRunId, board, dateKey: dailyDate || "" };
 }
 
 function filterAndRank(entries, { stage = "all", difficulty = "all", limit = 50, uniqueHunters = false } = {}) {
@@ -166,8 +215,8 @@ function filterAndRank(entries, { stage = "all", difficulty = "all", limit = 50,
   return rankedSource.slice(0, lim).map((e, idx) => ({ ...e, rank: idx + 1 }));
 }
 
-async function fetchAllFromRedis(cfg, board = "current") {
-  const { scoreKey, hashKey } = getBoardKeys(board);
+async function fetchAllFromRedis(cfg, board = "current", dateKey = "") {
+  const { scoreKey, hashKey } = getBoardKeys(board, dateKey);
   const ids = await redisCmd(cfg, ["ZREVRANGE", scoreKey, 0, MAX_STORED - 1]);
   if (!Array.isArray(ids) || ids.length === 0) return [];
   const rawList = await redisCmd(cfg, ["HMGET", hashKey, ...ids]);
@@ -224,25 +273,27 @@ async function handler(req, res) {
 
   if (method === "GET") {
     const u = new URL(req.url || "/api/leaderboard", "http://localhost");
-    const board = u.searchParams.get("board") === "legacy" ? "legacy" : "current";
+    const rawBoard = (u.searchParams.get("board") || "current").toLowerCase();
+    const board = rawBoard === "legacy" ? "legacy" : rawBoard === "coop" ? "coop" : rawBoard === "daily" ? "daily" : "current";
+    const dateKey = board === "daily" ? sanitizeDateKey(u.searchParams.get("date")) : "";
     const stage = u.searchParams.get("stage") || "all";
     const difficulty = u.searchParams.get("difficulty") || "all";
     const limit = Number(u.searchParams.get("limit") || 50);
 
     if (!cfg) {
-      return sendJson(res, 200, { mode: "local", persistent: false, board, entries: [] });
+      return sendJson(res, 200, { mode: "local", persistent: false, board, ...(dateKey ? { dateKey } : {}), entries: [] });
     }
     try {
-      const all = await fetchAllFromRedis(cfg, board);
+      const all = await fetchAllFromRedis(cfg, board, dateKey);
       const entries = filterAndRank(all, {
         stage,
         difficulty,
         limit,
-        uniqueHunters: board === "current",
+        uniqueHunters: board !== "legacy",
       });
-      return sendJson(res, 200, { mode: "global", persistent: true, board, entries });
+      return sendJson(res, 200, { mode: "global", persistent: true, board, ...(dateKey ? { dateKey } : {}), entries });
     } catch (err) {
-      return sendJson(res, 200, { mode: "local", persistent: false, board, entries: [], note: "storage_unavailable" });
+      return sendJson(res, 200, { mode: "local", persistent: false, board, ...(dateKey ? { dateKey } : {}), entries: [], note: "storage_unavailable" });
     }
   }
 
@@ -254,7 +305,8 @@ async function handler(req, res) {
     }
 
     const targetBoard = v.board || "legacy";
-    const { scoreKey, hashKey } = getBoardKeys(targetBoard);
+    const dateKey = v.dateKey || "";
+    const { scoreKey, hashKey } = getBoardKeys(targetBoard, dateKey);
     const now = Date.now();
     const fp = `${targetBoard}|${v.entry.name}|${v.entry.score}|${v.entry.kills}|${v.entry.timeSec}|${v.entry.stage}|${v.entry.difficulty}|${v.clientRunId || ""}`;
     const prevFp = recentFingerprints.get(fp);
@@ -313,8 +365,8 @@ async function handler(req, res) {
         }
       }
 
-      const all = await fetchAllFromRedis(cfg, targetBoard);
-      const uniqueHunters = targetBoard === "current";
+      const all = await fetchAllFromRedis(cfg, targetBoard, dateKey);
+      const uniqueHunters = targetBoard !== "legacy";
       const rankedAll = filterAndRank(all, { stage: "all", difficulty: "all", limit: MAX_STORED, uniqueHunters });
       const normName = String(entryToStore.name || "").trim().toLowerCase();
       const foundExact = rankedAll.find((r) => r.id === entryToStore.id);
@@ -351,6 +403,8 @@ handler._internal = {
   LEGACY_RUN_HASH_KEY,
   CURRENT_SCORE_SET_KEY,
   CURRENT_RUN_HASH_KEY,
+  COOP_SCORE_SET_KEY,
+  COOP_RUN_HASH_KEY,
   CURRENT_SCORE_VERSION,
   MAX_STORED,
   getBoardKeys,

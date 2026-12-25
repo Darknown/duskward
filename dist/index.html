@@ -137,6 +137,7 @@
             <span id="hudSouls">0</span>
           </span>
         </div>
+        <div id="worldEventStrip" class="world-event-strip" aria-live="polite"></div>
         <!-- Borderless Souls/Hades Floating Boss & Mini-Boss Health Bars -->
         <div id="bossHud" class="boss-hud-stack" aria-label="Boss health"></div>
       </div>
@@ -300,9 +301,24 @@
 
         <div id="stageGrid" class="chapter-list" role="radiogroup" aria-label="Choose chapter"></div>
 
+        <div id="hunterPickerBlock" class="hunter-picker-block">
+          <div class="hunter-rows">
+            <div class="hunter-row-group">
+              <span id="hunterP1Label" class="hunter-row-label">HUNTER</span>
+              <div id="hunterStrip" class="hunter-strip" role="radiogroup" aria-label="Choose Hunter class"></div>
+            </div>
+            <div id="hunterP2Group" class="hunter-row-group p2" style="display:none">
+              <span class="hunter-row-label p2">P2</span>
+              <div id="hunterStripP2" class="hunter-strip" role="radiogroup" aria-label="Choose Hunter II class"></div>
+            </div>
+          </div>
+          <div id="hunterDesc" class="hunter-desc-line"></div>
+        </div>
+
         <div class="seal-block">
           <div id="modeRow" class="seal-row mode-seal-row" role="radiogroup" aria-label="Choose player mode"></div>
           <div id="coopPadStatus" class="coop-pad-status" aria-live="polite"></div>
+          <div id="dailyBrief" class="daily-brief" style="display:none"></div>
           <div id="diffRow" class="seal-row" role="radiogroup" aria-label="Choose difficulty"></div>
           <div id="diffHint" class="seal-stats"></div>
         </div>
@@ -356,7 +372,9 @@
 
         <div class="lb-filters">
           <div id="lbBoardTabs" class="lb-tab-group lb-board-group" role="tablist" aria-label="Leaderboard era">
-            <button class="lb-tab active" type="button" data-board="current">CURRENT</button>
+            <button class="lb-tab active" type="button" data-board="current">SOLO</button>
+            <button class="lb-tab" type="button" data-board="coop">2P CO-OP</button>
+            <button class="lb-tab" type="button" data-board="daily">DAILY</button>
             <button class="lb-tab" type="button" data-board="legacy">LEGACY</button>
           </div>
           <span class="lb-filter-sep" aria-hidden="true"></span>
@@ -421,9 +439,11 @@
         <div class="codex-tabs" role="tablist">
           <button id="tabTrophies" class="codex-tab active" type="button" role="tab">TROPHIES</button>
           <button id="tabRelics" class="codex-tab" type="button" role="tab">RELIC CODEX</button>
+          <button id="tabBestiary" class="codex-tab" type="button" role="tab">BESTIARY</button>
         </div>
         <div id="trophiesList" class="trophies-grid"></div>
         <div id="relicCodexList" class="trophies-grid" style="display:none"></div>
+        <div id="bestiaryList" class="trophies-grid" style="display:none"></div>
         <div class="modal-actions cols-1">
           <button id="btnTrophiesClose" class="gothic-btn primary" type="button">CLOSE</button>
         </div>
@@ -441,6 +461,9 @@
         <div id="grimoireRerollWrap" class="grimoire-reroll-wrap">
           <button id="btnLevelReroll" class="gothic-btn reroll-btn" type="button">
             REROLL [R] (<span id="rerollCount">1</span>)
+          </button>
+          <button id="btnLevelBanish" class="gothic-btn banish-btn" type="button">
+            BANISH [B] (<span id="banishCount">1</span>)
           </button>
         </div>
       </div>
@@ -614,7 +637,7 @@
               <button id="btnPauseSfx" class="pause-audio-btn" type="button">AUDIO: ON</button>
               <button id="btnPauseMusic" class="pause-audio-btn" type="button">MUSIC: ON</button>
             </div>
-            <div class="pause-keycaps" aria-label="Controls">
+            <div id="pauseKeycaps" class="pause-keycaps" aria-label="Controls">
               <span><kbd class="keycap-mini">WASD</kbd> Move</span>
               <span><kbd class="keycap-mini">SPACE</kbd> Dash</span>
               <span><kbd class="keycap-mini">E</kbd> Open</span>
@@ -640,6 +663,11 @@
           <div class="pause-section">
             <div class="pause-sec-label">CHARMS</div>
             <div id="pausePassives" class="pause-item-grid"></div>
+          </div>
+
+          <div id="pausePactsSection" class="pause-section" style="display:none">
+            <div class="pause-sec-label">DUSK PACTS</div>
+            <div id="pausePacts" class="pause-pacts-row"></div>
           </div>
 
           <div class="pause-section">

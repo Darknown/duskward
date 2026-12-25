@@ -49,22 +49,23 @@
 
 ## Highlights
 
-- **3 Procedural Realms + Endless Descent** — Whisperwood, Bone Crypt, and Frost Tundra with projectile-blocking cover walls and escalating Night difficulty.
-- **39 Weapons, 21 Charms & Infinite Relics** — In-game starter weapon draft, Lv.10 evolutions, hitscan weakpoint sniper lance, Terraria-style Whip tagging, gravity singularities, Cursed offerings, and Boss-exclusive Mythics with hyperbolic stacking.
-- **Soul-Paid Exploration & Hollow Market** — Spend Souls mid-run on Coffers, Multishops, and Shrines of Chance, or save them for the Peddler between realms.
-- **Multi-Phase Bosses & Style Rank (`D`–`SSS`)** — Articulated Wave 5/8 Mini-Bosses and 4 Main Bosses, paired with a combat Style Meter that drives the adaptive gothic soundtrack.
-- **Hall of Dusk Leaderboard** — Global Hard & Nightmare rankings backed by serverless Upstash Redis with automatic run recording and local fallback.
+- **4 Playable Hunter Classes** — Choose between **Lanternward**, **Plague Doctor**, **Blood Knight**, and **Astral Arcanist**, each with animated pixel sprites, unique passives, and bespoke dashes (Shadowstep, Miasma Dash, Iron Bull-Rush Wall-Slam, and Phase Warp through cover walls).
+- **2P Local Co-op & Dynamic Split-Screen** — Full Xbox controller & split-keyboard support with smooth merge-and-split cameras, independent class picks, Twin-Lantern Resonance, and Heroic Revive Surge.
+- **39 Weapons, 8 Dusk Pacts, 21 Charms & Infinite Relics** — Floating living arsenal, Lv.10 evolutions, 8 cross-weapon **Dusk Pact** synergies, Level-Up **Banish**, hitscan weakpoint sniper lance, Terraria-style Whip tagging, Cursed offerings, and Boss-exclusive Mythics with hyperbolic stacking.
+- **Dynamic World Events & Daily Seeded Trials** — Survive Blood Moon Eclipses, fleeing Gilded Mimics, and Blood Obelisk Sieges, or compete on deterministic UTC Daily Trials with rotating Mutators.
+- **3 Procedural Realms, Multi-Phase Bosses & Stage Soundtracks** — Whisperwood, Bone Crypt, and Frost Tundra with projectile-blocking cover walls, articulated Wave 5/8 Mini-Bosses and 4 Main Bosses, Style Rank (`D`–`SSS`), Codex Bestiary, and bespoke stage-specific procedural music.
+- **Hall of Dusk Leaderboard** — Dedicated **Solo**, **2P Co-op**, **Daily**, and **Legacy** rankings backed by serverless Upstash Redis with automatic run recording and local fallback.
 
 ## Controls
 
-| Action | Desktop | Mobile |
-|---|---|---|
-| Move | `W A S D` / Arrows | Floating joystick |
-| Shadowstep Dash | `Space` / `Shift` | Dash button |
-| Open Chest / Shrine | `E` | Context button |
-| Draft / Blessing | `1`, `2`, `3` / Click | Tap card |
-| Shuffle / Reroll | `R` | Tap button |
-| Minimap / Pause / Mute | `Tab` / `Esc` (`P`) / `M` | HUD buttons |
+| Action | Desktop (P1 / P2) | Xbox Controller | Mobile |
+|---|---|---|---|
+| Move | `W A S D` / `Arrows` | `Left Stick` | Floating joystick |
+| Class Dash | `Space` / `Right Shift` | `A` / `LB` | Dash button |
+| Open Chest / Shrine | `E` / `Enter` | `X` | Context button |
+| Draft / Blessing | `1`–`3` / `7`–`9` / Click | `D-Pad` + `A` | Tap card |
+| Reroll / Banish | `R` / `B` | `Y` / `X` | Tap button |
+| Minimap / Pause / Mute | `Tab` / `Esc` (`P`) / `M` | `View` / `Start` | HUD buttons |
 
 <details>
 <summary><strong>Run Locally &amp; Leaderboard Setup</strong></summary>

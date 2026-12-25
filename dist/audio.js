@@ -240,13 +240,61 @@ export class GothicAudio {
     }
 
     const intensity = bossAlive ? 3 : gameTime >= 120 ? 2 : gameTime >= 60 ? 1 : 0;
-    const seq = bossAlive ? GOTHIC_ARP_BOSS : intensity >= 1 ? GOTHIC_ARP_TENSE : GOTHIC_ARP_CALM;
+    const stageId = this.musicState.stageId || "forest";
+    // Stage-specific adaptive dark-fantasy soundtracks:
+    // - Whisperwood: D Minor dark baroque harpsichord
+    // - Bone Crypt: C Phrygian haunting cathedral pipe-organ
+    // - Frost Tundra: F# Minor crystalline glacial celesta
+    const stageProfiles = {
+      forest: {
+        calm: GOTHIC_ARP_CALM,
+        tense: GOTHIC_ARP_TENSE,
+        boss: GOTHIC_ARP_BOSS,
+        droneA: 73.42, droneB: 110.0,
+        wave: "triangle", cutoff: 880, dur: 0.34,
+        bass: [73.42, 73.42, 87.31, 82.41, 73.42, 110.0, 98.0, 87.31],
+      },
+      crypt: {
+        calm: [130.81, 138.59, 155.56, 196.0, 155.56, 138.59, 130.81, 116.54],
+        tense: [261.63, 277.18, 311.13, 392.0, 415.30, 392.0, 311.13, 277.18],
+        boss: [261.63, 311.13, 392.0, 415.30, 523.25, 415.30, 392.0, 277.18],
+        droneA: 65.41, droneB: 98.0,
+        wave: "sawtooth", cutoff: 540, dur: 0.44,
+        bass: [65.41, 65.41, 69.30, 77.78, 65.41, 98.0, 92.50, 69.30],
+      },
+      tundra: {
+        calm: [369.99, 440.0, 554.37, 659.25, 554.37, 440.0, 493.88, 369.99],
+        tense: [369.99, 440.0, 554.37, 739.99, 659.25, 554.37, 493.88, 440.0],
+        boss: [369.99, 493.88, 554.37, 739.99, 880.0, 739.99, 659.25, 554.37],
+        droneA: 92.50, droneB: 138.59,
+        wave: "sine", cutoff: 1950, dur: 0.46,
+        bass: [92.50, 92.50, 110.0, 103.83, 92.50, 138.59, 123.47, 110.0],
+      },
+    };
+    const prof = stageProfiles[stageId] || stageProfiles.forest;
+    if (this.droneOscA && this.droneOscB) {
+      this.droneOscA.frequency.setTargetAtTime(prof.droneA, t, 0.35);
+      this.droneOscB.frequency.setTargetAtTime(prof.droneB, t, 0.35);
+    }
+    const seq = bossAlive ? prof.boss : intensity >= 1 ? prof.tense : prof.calm;
 
     // Arpeggio cadence accelerates smoothly as night escalates
     if (intensity >= 2 || step % 2 === 0) {
       const idx = (intensity >= 2 ? step : step >> 1) % seq.length;
       const hz = seq[idx];
-      this._musicPluck(t, hz, bossAlive ? 0.24 : 0.34, bossAlive ? 0.11 : 0.08, bossAlive ? 1200 : 880, bossAlive ? "sawtooth" : "triangle");
+      this._musicPluck(
+        t, hz,
+        bossAlive ? 0.24 : prof.dur,
+        bossAlive ? 0.11 : (stageId === "crypt" ? 0.065 : 0.085),
+        bossAlive ? 1280 : prof.cutoff,
+        bossAlive ? "sawtooth" : prof.wave,
+      );
+      if (stageId === "crypt" && step % 4 === 0) {
+        this._musicPluck(t, hz * 1.498, 0.48, 0.045, 520, "triangle");
+      }
+      if (stageId === "tundra" && step % 6 === 0) {
+        this._musicPluck(t, hz * 2, 0.38, 0.04, 2400, "sine");
+      }
     }
 
     // Subtle deep gothic heartbeat pulse past 1:00, pounding boss motif, OR DMC Style Rank S/SS/SSS driving groove!
@@ -266,13 +314,11 @@ export class GothicAudio {
       osc.stop(t + 0.18);
       osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch {} };
     }
-    // Driving dark gothic bassline + off-beat hi-hat pulse at S / SS / SSS Style Rank!
-    if (stylish && !ducked) {
-      const bassNotes = [73.42, 73.42, 87.31, 82.41, 73.42, 110.0, 98.0, 87.31];
-      this._musicPluck(t, bassNotes[step % bassNotes.length], 0.2, styleRankIdx >= 6 ? 0.14 : 0.1, styleRankIdx >= 6 ? 720 : 480, "sawtooth");
+    if ((stylish || bossAlive) && !ducked) {
+      this._musicPluck(t, prof.bass[step % prof.bass.length], 0.2, (bossAlive || styleRankIdx >= 6) ? 0.14 : 0.1, (bossAlive || styleRankIdx >= 6) ? 740 : 480, "sawtooth");
       if (step % 2 === 1 && this.noiseBuffer) {
         this._playFilteredNoise({
-          startTime: t, duration: 0.032, gainPeak: styleRankIdx >= 5 ? 0.06 : 0.04,
+          startTime: t, duration: 0.032, gainPeak: (bossAlive || styleRankIdx >= 5) ? 0.06 : 0.04,
           filterType: "highpass", freqStart: 5600, q: 1.5,
         });
       }
@@ -1164,5 +1210,63 @@ export class GothicAudio {
       startTime: t + 0.135, duration: 0.24, type: "triangle",
       freqStart: this._jitter(1479.98), gainPeak: 0.1, lpFreq: 3400,
     });
+  }
+
+  playPactUnlock() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.005;
+    [293.66, 369.99, 440.0, 587.33, 880.0].forEach((hz, i) => {
+      this._playTone({ startTime: t + i * 0.055, duration: 0.36, type: i >= 3 ? "triangle" : "sawtooth", freqStart: hz, gainPeak: 0.14, lpFreq: 2400 });
+    });
+  }
+
+  playBloodMoonHorn() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.005;
+    this._playTone({ startTime: t, duration: 0.85, type: "sawtooth", freqStart: 110, freqEnd: 82.41, gainPeak: 0.24, lpFreq: 480 });
+    this._playTone({ startTime: t + 0.08, duration: 0.78, type: "triangle", freqStart: 164.81, freqEnd: 123.47, gainPeak: 0.18, lpFreq: 680 });
+  }
+
+  playMimicLaugh() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.004;
+    [620, 740, 580, 790].forEach((hz, i) => {
+      this._playTone({ startTime: t + i * 0.075, duration: 0.07, type: "square", freqStart: hz, freqEnd: hz * 1.12, gainPeak: 0.1, lpFreq: 2200 });
+    });
+  }
+
+  playObeliskBreak() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.004;
+    this._playTone({ startTime: t, duration: 0.28, type: "sawtooth", freqStart: 220, freqEnd: 58, gainPeak: 0.24, lpFreq: 900 });
+    this._playFilteredNoise({ startTime: t, duration: 0.22, gainPeak: 0.2, filterType: "bandpass", freqStart: 1200, freqEnd: 380, q: 1.4 });
+  }
+
+  playBanish() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.004;
+    this._playTone({ startTime: t, duration: 0.22, type: "sawtooth", freqStart: 360, freqEnd: 110, gainPeak: 0.16, lpFreq: 1400 });
+    this._playFilteredNoise({ startTime: t, duration: 0.14, gainPeak: 0.12, filterType: "highpass", freqStart: 1800, q: 1.5 });
+  }
+
+  playBullRush() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.004;
+    this._playTone({ startTime: t, duration: 0.24, type: "sawtooth", freqStart: 150, freqEnd: 68, gainPeak: 0.22, lpFreq: 720 });
+    this._playFilteredNoise({ startTime: t, duration: 0.18, gainPeak: 0.16, filterType: "lowpass", freqStart: 950, q: 1.1 });
+  }
+
+  playPhaseWarp() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.004;
+    this._playTone({ startTime: t, duration: 0.18, type: "sine", freqStart: 320, freqEnd: 1180, gainPeak: 0.16 });
+    this._playTone({ startTime: t + 0.04, duration: 0.16, type: "triangle", freqStart: 880, freqEnd: 440, gainPeak: 0.12 });
+  }
+
+  playResonanceChime() {
+    if (this.unavailable || !this.ctx || this.ctx.state !== "running" || this.muted || this.hidden) return;
+    const t = this.ctx.currentTime + 0.004;
+    this._playTone({ startTime: t, duration: 0.25, type: "sine", freqStart: 587.33, gainPeak: 0.09 });
+    this._playTone({ startTime: t + 0.05, duration: 0.3, type: "sine", freqStart: 880.0, gainPeak: 0.08 });
   }
 }

@@ -401,6 +401,209 @@ function buildWitchHunterFrame(mode, step) {
   return c;
 }
 
+function buildPlagueDoctorFrame(mode, step) {
+  const c = document.createElement("canvas");
+  c.width = 28; c.height = 28;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const isRun = mode === "run";
+  const bob = isRun ? (step === 1 || step === 3 ? -1 : 0) : (step === 1 ? 1 : 0);
+  const censerBob = isRun ? (step === 0 ? 0 : step === 1 ? -1 : step === 2 ? 1 : 0) : (step === 1 ? 1 : 0);
+  const sway = isRun ? (step === 0 ? -1 : step === 2 ? 1 : 0) : 0;
+
+  // Wide low-crowned apothecary hat
+  px(8, 3 + bob, 11, 5, "#090C12");
+  px(9, 4 + bob, 9, 4, "#162A24");
+  px(10, 4 + bob, 4, 2, "#24473D");
+  px(9, 7 + bob, 9, 1, "#34D399"); // emerald hatband
+  px(5, 8 + bob, 17, 2, "#090C12");
+  px(6, 8 + bob, 15, 1, "#1F3C34");
+
+  // Hood + iconic curved ivory plague mask & glowing emerald lens
+  px(9, 10 + bob, 8, 5, "#090C12");
+  px(10, 10 + bob, 6, 4, "#12211D");
+  px(14, 11 + bob, 4, 3, "#F2EAD8"); // ivory mask cheek
+  px(18, 12 + bob, 3, 2, "#D8CEBC"); // curved beak tip
+  px(20, 13 + bob, 2, 1, "#090C12");
+  px(15, 11 + bob, 2, 2, "#090C12");
+  px(15, 11 + bob, 2, 1, "#34D399"); // glowing green goggle
+
+  // Emerald scarf collar
+  px(9, 14 + bob, 9, 2, "#090C12");
+  px(10, 14 + bob, 7, 2, "#10B981");
+
+  // Layered viridian apothecary coat + leather cross-strap
+  px(7, 15 + bob, 13, 4, "#090C12");
+  px(8, 15 + bob, 11, 3, "#1D3B32");
+  px(9, 15 + bob, 9, 1, "#346355");
+  px(8, 17 + bob, 11, 1, "#A7F3D0");
+  px(7 + sway, 18 + bob, 13, 6, "#090C12");
+  px(8 + sway, 18 + bob, 11, 5, "#122621");
+  px(10 + sway, 19 + bob, 2, 4, "#1F3F36");
+  // Brass potion vials on belt
+  px(12, 19 + bob, 5, 2, "#5C4028");
+  px(13, 19 + bob, 1, 2, "#34D399");
+  px(15, 19 + bob, 1, 2, "#F5C451");
+
+  // Boots
+  let lx = 11, ly = 23, rx = 15, ry = 23;
+  if (isRun) {
+    if (step === 0) { lx = 9; ly = 23; rx = 16; ry = 22; }
+    else if (step === 1) { lx = 11; ly = 22; rx = 14; ry = 23; }
+    else if (step === 2) { lx = 16; ly = 23; rx = 10; ry = 22; }
+    else { lx = 14; ly = 22; rx = 11; ry = 23; }
+  }
+  px(lx, ly, 3, 4, "#090C12"); px(lx + 1, ly + 1, 2, 2, "#1F352E");
+  px(rx, ry, 3, 4, "#090C12"); px(rx + 1, ry + 1, 2, 2, "#2D4B42");
+
+  // Outstretched hand with emerald plague censer
+  const cx = 21, cy = 15 + censerBob;
+  px(18, 16 + bob, 4, 2, "#090C12");
+  px(18, 16 + bob, 3, 1, "#24473D");
+  px(cx, cy - 1, 4, 1, "#F5C451");
+  px(cx - 1, cy, 6, 7, "#090C12");
+  px(cx, cy, 4, 1, "#D4AF37");
+  px(cx, cy + 1, 4, 4, "#10B981");
+  px(cx + 1, cy + 1, 2, 3, "#A7F3D0");
+  px(cx + 1, cy + 2, 2, 1, "#FFFFFF");
+  px(cx, cy + 5, 4, 1, "#9E7422");
+  return c;
+}
+
+function buildBloodKnightFrame(mode, step) {
+  const c = document.createElement("canvas");
+  c.width = 28; c.height = 28;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const isRun = mode === "run";
+  const bob = isRun ? (step === 1 || step === 3 ? -1 : 0) : (step === 1 ? 1 : 0);
+  const lb = isRun ? (step === 0 ? 0 : step === 1 ? -1 : step === 2 ? 1 : 0) : (step === 1 ? 1 : 0);
+  const sway = isRun ? (step === 0 ? -1 : step === 2 ? 1 : 0) : 0;
+
+  // Twin curved wrought-iron helm horns
+  px(8, 2 + bob, 2, 4, "#090C12"); px(9, 3 + bob, 1, 3, "#C9BFB0");
+  px(18, 2 + bob, 2, 4, "#090C12"); px(18, 3 + bob, 1, 3, "#F2EAD8");
+  // Greathelm dome
+  px(9, 5 + bob, 10, 9, "#090C12");
+  px(10, 6 + bob, 8, 7, "#2E3847");
+  px(11, 6 + bob, 5, 2, "#55647B");
+  px(13, 6 + bob, 2, 7, "#475569"); // vertical face ridge
+  // Blazing crimson visor slit
+  px(11, 10 + bob, 7, 2, "#090C12");
+  px(12, 10 + bob, 5, 1, "#FF4D6D");
+  px(14, 10 + bob, 2, 1, "#FFFFFF");
+
+  // Spiked Iron Pauldrons & Scarlet Mantle
+  px(6, 13 + bob, 16, 5, "#090C12");
+  px(7, 14 + bob, 4, 3, "#4A5A70"); px(7, 14 + bob, 4, 1, "#9AA7B8");
+  px(17, 14 + bob, 4, 3, "#4A5A70"); px(17, 14 + bob, 4, 1, "#F2EAD8");
+  px(11, 14 + bob, 6, 3, "#B91C1C"); // scarlet surcoat collar
+
+  // Armored Breastplate + Tattered Crimson Tabard
+  px(7 + sway, 17 + bob, 14, 7, "#090C12");
+  px(8 + sway, 17 + bob, 12, 6, "#1E2633");
+  px(11 + sway, 17 + bob, 6, 6, "#991B1B");
+  px(12 + sway, 18 + bob, 4, 4, "#E03E4F");
+  px(13 + sway, 19 + bob, 2, 2, "#F5C451"); // gold blood crest
+
+  // Heavy Iron Greaves
+  let lx = 10, ly = 23, rx = 15, ry = 23;
+  if (isRun) {
+    if (step === 0) { lx = 8; ly = 23; rx = 16; ry = 22; }
+    else if (step === 1) { lx = 10; ly = 22; rx = 14; ry = 23; }
+    else if (step === 2) { lx = 16; ly = 23; rx = 9; ry = 22; }
+    else { lx = 14; ly = 22; rx = 10; ry = 23; }
+  }
+  px(lx, ly, 4, 4, "#090C12"); px(lx + 1, ly + 1, 2, 2, "#4A5A70");
+  px(rx, ry, 4, 4, "#090C12"); px(rx + 1, ry + 1, 2, 2, "#6B7C93");
+
+  // Blood Brazier Lantern held in gauntlet
+  const cx = 21, cy = 15 + lb;
+  px(18, 16 + bob, 4, 2, "#090C12");
+  px(cx - 1, cy, 6, 7, "#090C12");
+  px(cx, cy, 4, 1, "#9AA7B8");
+  px(cx, cy + 1, 4, 4, "#E03E4F");
+  px(cx + 1, cy + 1, 2, 3, "#FF8C98");
+  px(cx + 1, cy + 2, 2, 1, "#FFFFFF");
+  px(cx, cy + 5, 4, 1, "#4A5A70");
+  return c;
+}
+
+function buildAstralArcanistFrame(mode, step) {
+  const c = document.createElement("canvas");
+  c.width = 28; c.height = 28;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const isRun = mode === "run";
+  const bob = isRun ? (step === 1 || step === 3 ? -1 : 0) : (step === 1 ? 1 : 0);
+  const orbBob = Math.round(Math.sin((step + 1) * 1.4));
+  const sway = isRun ? (step === 0 ? -1 : step === 2 ? 1 : 0) : 0;
+
+  // Floating Antique-Gold Crescent Crown above hood
+  px(11, 2 + bob, 6, 2, "#090C12");
+  px(11, 2 + bob, 2, 2, "#F5C451");
+  px(15, 2 + bob, 2, 2, "#F5C451");
+  px(12, 3 + bob, 4, 1, "#FFF2C2");
+
+  // Tall Void Hood
+  px(9, 5 + bob, 10, 9, "#090C12");
+  px(10, 6 + bob, 8, 7, "#241B4B");
+  px(11, 6 + bob, 4, 3, "#3D2E7A");
+  px(11, 9 + bob, 6, 4, "#0B081A");
+  // Luminous cyan star-eyes
+  px(13, 10 + bob, 2, 1, "#5EEAD4");
+  px(16, 10 + bob, 1, 1, "#FFFFFF");
+
+  // Celestial cyan scarf & starry mantle
+  px(9, 13 + bob, 10, 2, "#090C12");
+  px(10, 13 + bob, 8, 2, "#38BDF8");
+  px(7, 15 + bob, 14, 4, "#090C12");
+  px(8, 15 + bob, 12, 3, "#2B2058");
+  px(9, 15 + bob, 10, 1, "#6D56B8");
+  px(8, 17 + bob, 12, 1, "#5EEAD4");
+
+  // Floating arcane robes (subtle hover hem)
+  px(7 + sway, 18 + bob, 13, 7, "#090C12");
+  px(8 + sway, 18 + bob, 11, 6, "#1B143B");
+  px(10 + sway, 19 + bob, 2, 4, "#312466");
+  px(14, 19 + bob, 1, 1, "#F5C451");
+  px(15, 21 + bob, 1, 1, "#5EEAD4");
+  px(11 + sway, 22 + bob, 1, 1, "#7DD3FC");
+
+  // Hovering glowing Astral Orb in off-hand
+  const ox = 22, oy = 16 + orbBob;
+  px(18, 16 + bob, 3, 2, "#090C12");
+  px(ox - 2, oy - 2, 6, 6, "#090C12");
+  px(ox - 1, oy - 1, 4, 4, "#38BDF8");
+  px(ox, oy - 1, 2, 3, "#A5F3FC");
+  px(ox, oy, 2, 1, "#FFFFFF");
+  return c;
+}
+
+function buildHunterClassSprite(classId) {
+  if (classId === "lanternward") return buildWitchHunterSprite("p1");
+  const fn = classId === "plague_doctor" ? buildPlagueDoctorFrame
+    : classId === "blood_knight" ? buildBloodKnightFrame
+    : buildAstralArcanistFrame;
+  const idleFrames = [fn("idle", 0), fn("idle", 1)];
+  const runFrames = [fn("run", 0), fn("run", 1), fn("run", 2), fn("run", 3)];
+  const tintA = classId === "plague_doctor" ? "#34D399" : classId === "blood_knight" ? "#FF4D6D" : "#5EEAD4";
+  const tintB = classId === "plague_doctor" ? "#065F46" : classId === "blood_knight" ? "#8A1C2A" : "#38BDF8";
+  const ghostIdle = idleFrames.map((f) => bakeSolidMask(f, tintA));
+  const ghostRun = runFrames.map((f) => bakeSolidMask(f, tintA));
+  const crimsonGhostRun = runFrames.map((f) => bakeSolidMask(f, tintB));
+  return {
+    idleFrames, runFrames, ghostIdle, ghostRun, crimsonGhostRun,
+    previewUrl: idleFrames[0].toDataURL(),
+    w: 28, h: 28,
+    lanternOffsetX: 9, lanternOffsetY: 3,
+    scarfOffsetX: -3, scarfOffsetY: 1,
+  };
+}
+
 function buildWitchHunterSprite(variant = "p1") {
   const isP2 = variant === "p2";
   const remapP2 = (src) => {
@@ -3919,7 +4122,15 @@ export function getSpriteAtlas() {
   if (cachedAtlas) return cachedAtlas;
 
   const player = buildWitchHunterSprite("p1");
+  player.previewUrl = player.idleFrames[0].toDataURL();
   const playerP2 = buildWitchHunterSprite("p2");
+  playerP2.previewUrl = playerP2.idleFrames[0].toDataURL();
+  const hunters = {
+    lanternward: player,
+    plague_doctor: buildHunterClassSprite("plague_doctor"),
+    blood_knight: buildHunterClassSprite("blood_knight"),
+    astral_arcanist: buildHunterClassSprite("astral_arcanist"),
+  };
 
   // 4 New Tactical Enemy 16x16 2-Frame Sprites (Marksman, Hex Warden, Cinder Lobber, Volatile Rusher)
   const MARKSMAN_F0 = [
@@ -4541,11 +4752,77 @@ export function getSpriteAtlas() {
     s.fillRect(6, 7, 16, 1);
     return c;
   };
+  // --- Event Sprites: Gilded Mimic (chomping treasure chest with legs) & Blood Obelisk ---
+  const MIMIC_F0 = [
+    "....kkkkkkkk....",
+    "...kggggggggk...",
+    "..kgGGGGGGGGgk..",
+    "..kggkkkkkkggk..",
+    "..kgkrrkkrrkgk..",
+    "..kggkkkkkkggk..",
+    "..kbbkwkkwkbbk..",
+    "..krrrrrrrrrrk..",
+    "..kggwggggwggk..",
+    "..kgGGGGGGGGgk..",
+    "..kggggggkgggk..",
+    "...kkkkkkkkkk...",
+    "....kk....kk....",
+    "...kk......kk...",
+    "................",
+    "................",
+  ];
+  const MIMIC_F1 = [
+    "...kkkkkkkkkk...",
+    "..kggggggggggk..",
+    ".kgGGGGGGGGGGgk.",
+    ".kggkkkkkkkkggk.",
+    ".kgkrrkkkkrrkgk.",
+    ".kbbkwkkkkwkbbk.",
+    ".krrrrrrrrrrrrk.",
+    ".krrrrrrrrrrrrk.",
+    ".kggwggggggwggk.",
+    "..kgGGGGGGGGgk..",
+    "..kggggggggggk..",
+    "...kkkkkkkkkk...",
+    "...kk......kk...",
+    "..kk........kk..",
+    "................",
+    "................",
+  ];
+  enemies.gilded_mimic = makeAnimatedPair(MIMIC_F0, MIMIC_F1, P);
+
+  const buildBloodObelisk = () => {
+    const c = document.createElement("canvas");
+    c.width = 24; c.height = 36;
+    const s = c.getContext("2d");
+    s.imageSmoothingEnabled = false;
+    s.fillStyle = "rgba(0,0,0,0.48)"; s.fillRect(3, 30, 18, 5);
+    s.fillStyle = "#090C12";
+    s.beginPath();
+    s.moveTo(12, 1); s.lineTo(19, 10); s.lineTo(18, 32); s.lineTo(6, 32); s.lineTo(5, 10); s.closePath(); s.fill();
+    s.fillStyle = "#1E2534";
+    s.beginPath();
+    s.moveTo(12, 3); s.lineTo(17, 10); s.lineTo(16, 30); s.lineTo(8, 30); s.lineTo(7, 10); s.closePath(); s.fill();
+    s.fillStyle = "#3B475E"; s.fillRect(8, 10, 3, 19);
+    // Glowing crimson blood-rune veins
+    s.fillStyle = "#E03E4F"; s.fillRect(11, 7, 2, 19); s.fillRect(9, 13, 6, 2); s.fillRect(9, 20, 6, 2);
+    s.fillStyle = "#FFF0C2"; s.fillRect(11, 13, 2, 2); s.fillRect(11, 20, 2, 2);
+    return c;
+  };
   const interactables = {
     chanceActive: buildChanceShrine(false),
     chanceDormant: buildChanceShrine(true),
     pedestal: buildPedestal(),
+    bloodObelisk: buildBloodObelisk(),
   };
+
+  // Bestiary enemy portrait URLs (all regular, tactical, event, mini-boss, and sovereign foes!)
+  const enemyPreviewUrls = {};
+  for (const eid of Object.keys(enemies)) {
+    if (enemies[eid]?.frames?.[0]) {
+      enemyPreviewUrls[eid] = enemies[eid].frames[0].toDataURL();
+    }
+  }
 
   // --- Upgrade ALL 39 Weapon Icons to Handcrafted 24x24 Gothic Pixel Art (Base + Lv.10 Evolved!) ---
   const weaponArt = bakeAllWeaponSprites();
@@ -4559,7 +4836,7 @@ export function getSpriteAtlas() {
   Object.assign(projSprites, bakeUpgradedProjSprites(glows));
 
   cachedAtlas = {
-    player, playerP2, enemies, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems,
+    player, playerP2, hunters, enemies, enemyPreviewUrls, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems,
     icons, iconUrls, weaponEvoIcons, weaponEvoUrls, weaponHaloMeta,
     floorTiles, props, glows, projSprites, interactables,
   };

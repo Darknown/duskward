@@ -2,9 +2,18 @@
 
 const LOCAL_LEGACY_LB_KEY = "duskward_hall_of_dusk_v1";
 const LOCAL_CURRENT_LB_KEY = "duskward_hall_of_dusk_v2";
+const LOCAL_COOP_LB_KEY = "duskward_hall_of_dusk_coop_v1";
+const LOCAL_DAILY_LB_PREFIX = "duskward_hall_of_dusk_daily_";
 const NAME_STORAGE_KEY = "duskward_hunter_name_v1";
 const OWN_RUNS_KEY = "duskward_own_runs_v1";
 const PENDING_RUN_KEY = "duskward_pending_run";
+
+function localBoardStoreKey(board, dateKey = "") {
+  if (board === "legacy") return LOCAL_LEGACY_LB_KEY;
+  if (board === "coop") return LOCAL_COOP_LB_KEY;
+  if (board === "daily") return `${LOCAL_DAILY_LB_PREFIX}${dateKey || new Date().toISOString().slice(0, 10)}`;
+  return LOCAL_CURRENT_LB_KEY;
+}
 
 export const SCORE_VERSION = 2;
 
@@ -42,14 +51,14 @@ export function generateClientRunId() {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function sanitizeHunterName(raw) {
+export function sanitizeHunterName(raw, maxLen = 16) {
   if (typeof raw !== "string") return "";
   return raw
     .replace(/<[^>]*>/g, "")
-    .replace(/[^a-zA-Z0-9 _\-'.]/g, "")
+    .replace(/[^a-zA-Z0-9 _\-'.&]/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 16);
+    .slice(0, maxLen);
 }
 
 function loadJson(key, fallback) {
@@ -139,8 +148,8 @@ function filterAndRankLocal(entries, { stage = "all", difficulty = "all", limit 
   return src.slice(0, limit).map((e, idx) => ({ ...e, rank: idx + 1 }));
 }
 
-function saveLocalEntry(entry, board = "current") {
-  const storeKey = board === "legacy" ? LOCAL_LEGACY_LB_KEY : LOCAL_CURRENT_LB_KEY;
+function saveLocalEntry(entry, board = "current", dateKey = "") {
+  const storeKey = localBoardStoreKey(board, dateKey);
   const arr = loadJson(storeKey, []);
   const existingIdx = arr.findIndex((x) =>
     x.id === entry.id || (entry.clientRunId && x.clientRunId === entry.clientRunId)
@@ -153,10 +162,11 @@ function saveLocalEntry(entry, board = "current") {
   arr.sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
   const trimmed = arr.slice(0, 200);
   saveJson(storeKey, trimmed);
-  const ranked = filterAndRankLocal(trimmed, { stage: "all", difficulty: "all", limit: 200, uniqueHunters: board === "current" });
+  const uniqueHunters = board !== "legacy";
+  const ranked = filterAndRankLocal(trimmed, { stage: "all", difficulty: "all", limit: 200, uniqueHunters });
   const norm = String(entry.name || "").trim().toLowerCase();
   const exact = ranked.find((x) => x.id === entry.id || (entry.clientRunId && x.clientRunId === entry.clientRunId));
-  const byName = (!exact && board === "current" && norm && norm !== "unnamed hunter")
+  const byName = (!exact && uniqueHunters && norm && norm !== "unnamed hunter")
     ? ranked.find((x) => String(x.name || "").trim().toLowerCase() === norm)
     : null;
   return {
@@ -165,9 +175,10 @@ function saveLocalEntry(entry, board = "current") {
   };
 }
 
-export async function fetchLeaderboard({ board = "current", stage = "all", difficulty = "all", limit = 50 } = {}) {
-  const safeBoard = board === "legacy" ? "legacy" : "current";
+export async function fetchLeaderboard({ board = "current", date = "", stage = "all", difficulty = "all", limit = 50 } = {}) {
+  const safeBoard = board === "legacy" ? "legacy" : board === "coop" ? "coop" : board === "daily" ? "daily" : "current";
   const qs = new URLSearchParams({ board: safeBoard, stage, difficulty, limit: String(limit) });
+  if (safeBoard === "daily" && date) qs.set("date", date);
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3500);
@@ -176,29 +187,32 @@ export async function fetchLeaderboard({ board = "current", stage = "all", diffi
     if (resp.ok) {
       const data = await resp.json();
       if (data && data.mode === "global" && Array.isArray(data.entries)) {
-        return { mode: "global", board: data.board || safeBoard, entries: data.entries };
+        return { mode: "global", board: data.board || safeBoard, dateKey: data.dateKey || date, entries: data.entries };
       }
     }
   } catch { /* fallback cleanly to local archive */ }
 
-  const storeKey = safeBoard === "legacy" ? LOCAL_LEGACY_LB_KEY : LOCAL_CURRENT_LB_KEY;
+  const storeKey = localBoardStoreKey(safeBoard, date);
   const localEntries = loadJson(storeKey, []);
   return {
     mode: "local",
     board: safeBoard,
-    entries: filterAndRankLocal(localEntries, { stage, difficulty, limit, uniqueHunters: safeBoard === "current" }),
+    dateKey: date,
+    entries: filterAndRankLocal(localEntries, { stage, difficulty, limit, uniqueHunters: safeBoard !== "legacy" }),
   };
 }
 
 export async function submitLeaderboardRun(payload, { keepalive = false } = {}) {
-  const cleaned = sanitizeHunterName(String(payload.name || ""));
+  const explicitBoard = payload.board === "coop" ? "coop" : payload.board === "daily" ? "daily" : "";
+  const cleaned = sanitizeHunterName(String(payload.name || ""), explicitBoard === "coop" ? 24 : 16);
   const cleanName = cleaned.length >= 2 ? cleaned : "Unnamed Hunter";
-  if (cleaned.length >= 2) saveHunterName(cleanName);
+  if (cleaned.length >= 2 && explicitBoard !== "coop") saveHunterName(cleanName);
 
   // Preserve explicit scoreVersion if buffered from before v2; default new runs to SCORE_VERSION (2)
   const scoreVersion = payload.scoreVersion !== undefined ? Number(payload.scoreVersion) : SCORE_VERSION;
-  const targetBoard = scoreVersion >= SCORE_VERSION ? "current" : "legacy";
-  const reqPayload = { ...payload, scoreVersion, name: cleanName };
+  const targetBoard = explicitBoard || (scoreVersion >= SCORE_VERSION ? "current" : "legacy");
+  const dateKey = payload.dailyDate || "";
+  const reqPayload = { ...payload, scoreVersion, board: targetBoard, name: cleanName };
   try {
     const fetchOpts = {
       method: "POST",
@@ -231,7 +245,7 @@ export async function submitLeaderboardRun(payload, { keepalive = false } = {}) 
             isPersonalBest: data.isPersonalBest !== false,
           };
         }
-        const localRes = saveLocalEntry(data.entry, targetBoard);
+        const localRes = saveLocalEntry(data.entry, targetBoard, dateKey);
         return {
           ok: true,
           mode: "local",
@@ -263,11 +277,14 @@ export async function submitLeaderboardRun(payload, { keepalive = false } = {}) 
     peakStyle: payload.peakStyle || "D",
     weapons: Array.isArray(payload.weapons) ? payload.weapons.slice(0, 6) : [],
     relicCount: Math.max(0, Math.round(Number(payload.relicCount) || 0)),
+    ...(payload.hunter ? { hunter: payload.hunter } : {}),
+    ...(payload.p2Hunter ? { p2Hunter: payload.p2Hunter } : {}),
+    ...(dateKey ? { dailyDate: dateKey } : {}),
     createdAt: Date.now(),
   };
   markOwnRunId(localEntry.id);
   clearPendingRun(payload.clientRunId || "");
-  const localRes = saveLocalEntry(localEntry, targetBoard);
+  const localRes = saveLocalEntry(localEntry, targetBoard, dateKey);
   return {
     ok: true,
     mode: "local",

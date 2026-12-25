@@ -1224,3 +1224,289 @@ export const PEDDLER_QUIPS = Object.freeze([
   "Touch the Cursed Offering only if you welcome a sharper edge.",
   "Mythic relics must be pried from dead Sovereigns.",
 ]);
+
+// ============================================================================
+// PILLAR 1: 4 PLAYABLE HUNTER CLASSES (Strictly under { extended: true })
+// ============================================================================
+export const HUNTER_ORDER = Object.freeze(["lanternward", "plague_doctor", "blood_knight", "astral_arcanist"]);
+
+export const HUNTER_CLASSES = Object.freeze([
+  Object.freeze({
+    id: "lanternward",
+    name: "Lanternward",
+    epithet: "Keeper of the Dusk",
+    accent: "#F5C451",
+    scarfMain: "#E03E4F",
+    scarfDark: "#8A1C2A",
+    lanternGlow: "lanternWarm",
+    lanternSparkle: "rgba(255, 240, 180, 0.36)",
+    hpBonus: 0,
+    armorBonus: 0,
+    speedMult: 1.0,
+    cdMult: 1.0,
+    statusDmgMult: 1.0,
+    meleeAreaMult: 1.0,
+    lanternMult: 1.15,
+    dodgeWindowBonus: 0.05,
+    dashKind: "shadowstep",
+    passiveShort: "+15% Lantern · Wider Perfect Dodge",
+    dashShort: "Shadowstep: Blink + blinding flare on Perfect Dodge",
+  }),
+  Object.freeze({
+    id: "plague_doctor",
+    name: "Plague Doctor",
+    epithet: "Apothecary of Ruin",
+    accent: "#34D399",
+    scarfMain: "#10B981",
+    scarfDark: "#065F46",
+    lanternGlow: "emerald",
+    lanternSparkle: "rgba(110, 231, 183, 0.42)",
+    hpBonus: 0,
+    armorBonus: 0,
+    speedMult: 1.04,
+    cdMult: 1.0,
+    statusDmgMult: 1.28,
+    meleeAreaMult: 1.0,
+    lanternMult: 1.0,
+    dodgeWindowBonus: 0,
+    dashKind: "miasma",
+    passiveShort: "+28% Blight & Burn DMG · +4% Speed",
+    dashShort: "Miasma Dash: Leaves corrosive slowing smoke vial",
+  }),
+  Object.freeze({
+    id: "blood_knight",
+    name: "Blood Knight",
+    epithet: "Iron Vanguard",
+    accent: "#FF4D6D",
+    scarfMain: "#DC2626",
+    scarfDark: "#7F1D1D",
+    lanternGlow: "crimson",
+    lanternSparkle: "rgba(255, 110, 130, 0.44)",
+    hpBonus: 40,
+    armorBonus: 2,
+    speedMult: 0.98,
+    cdMult: 1.0,
+    statusDmgMult: 1.0,
+    meleeAreaMult: 1.18,
+    lanternMult: 0.96,
+    dodgeWindowBonus: 0,
+    dashKind: "bull_rush",
+    passiveShort: "+40 Max HP · +2 Armor · +18% Melee Area",
+    dashShort: "Iron Bull-Rush: Slams foes into walls for bonus DMG",
+  }),
+  Object.freeze({
+    id: "astral_arcanist",
+    name: "Astral Arcanist",
+    epithet: "Weaver of the Void",
+    accent: "#5EEAD4",
+    scarfMain: "#38BDF8",
+    scarfDark: "#0C4A6E",
+    lanternGlow: "cyan",
+    lanternSparkle: "rgba(125, 232, 248, 0.46)",
+    hpBonus: -20,
+    armorBonus: 0,
+    speedMult: 1.05,
+    cdMult: 0.85,
+    statusDmgMult: 1.0,
+    meleeAreaMult: 1.0,
+    lanternMult: 1.06,
+    dodgeWindowBonus: 0,
+    bonusProjAtLv5: 1,
+    dashKind: "phase_warp",
+    passiveShort: "+15% Haste · +1 Proj at Lv.5 · -20 Max HP",
+    dashShort: "Phase Warp: Teleports straight through cover walls",
+  }),
+]);
+
+export const HUNTER_BY_ID = Object.freeze(Object.fromEntries(HUNTER_CLASSES.map((h) => [h.id, h])));
+
+// ============================================================================
+// PILLAR 2: 8 WEAPON SYNERGIES ("DUSK PACTS" — Hades Duo-Boon Payoffs)
+// ============================================================================
+export const DUSK_PACTS = Object.freeze([
+  Object.freeze({
+    id: "refracted_judgment",
+    name: "Refracted Judgment",
+    groupA: ["railgun"],
+    groupB: ["mirror"],
+    color: "#F5C451",
+    hook: "Railgun beams passing through Mirrors split into twin lances (+35% DMG)",
+  }),
+  Object.freeze({
+    id: "frostfire_cataclysm",
+    name: "Frostfire Cataclysm",
+    groupA: ["frost_nova", "frostwalker"],
+    groupB: ["flamewalker", "censer", "mortar"],
+    color: "#FF7A3D",
+    hook: "Igniting chilled foes detonates a Thermal Shatter blast (+45% AoE DMG)",
+  }),
+  Object.freeze({
+    id: "executioners_choir",
+    name: "Executioner's Choir",
+    groupA: ["guillotine"],
+    groupB: ["bell"],
+    color: "#E03E4F",
+    hook: "Bell tolls auto-drop Guillotines on foes below 30% HP",
+  }),
+  Object.freeze({
+    id: "voltaic_conduit",
+    name: "Voltaic Conduit",
+    groupA: ["lightning"],
+    groupB: ["totem", "turret", "nanobomb"],
+    color: "#5EEAD4",
+    hook: "Stormcall arcs through every active Conduit & Turret (+50% range)",
+  }),
+  Object.freeze({
+    id: "sanguine_tether",
+    name: "Sanguine Tether",
+    groupA: ["whip"],
+    groupB: ["soul_drain", "chains"],
+    color: "#FF4D6D",
+    hook: "Whip-Tag bursts ripple across chained foes & restore +2 HP",
+  }),
+  Object.freeze({
+    id: "astral_singularity",
+    name: "Astral Singularity",
+    groupA: ["blackhole"],
+    groupB: ["starfall"],
+    color: "#C056FF",
+    hook: "Black Holes call down accelerated Starfall meteors (+55% radius)",
+  }),
+  Object.freeze({
+    id: "blade_tempest",
+    name: "Blade Tempest",
+    groupA: ["katana"],
+    groupB: ["knife", "orbit", "daggers"],
+    color: "#7DD3FC",
+    hook: "Every Katana blink-slash sprays 4 piercing spectral daggers",
+  }),
+  Object.freeze({
+    id: "blighted_swarm",
+    name: "Blighted Swarm",
+    groupA: ["plague", "epidemic"],
+    groupB: ["familiar"],
+    color: "#34D399",
+    hook: "Shadow Ravens spread Blight on swoops & burst dying infected foes",
+  }),
+]);
+
+export const DUSK_PACT_BY_ID = Object.freeze(Object.fromEntries(DUSK_PACTS.map((p) => [p.id, p])));
+
+export function getActivePacts(weapons = []) {
+  const owned = new Set(weapons.map((w) => w.id));
+  const out = [];
+  for (let i = 0; i < DUSK_PACTS.length; i++) {
+    const p = DUSK_PACTS[i];
+    if (p.groupA.some((id) => owned.has(id)) && p.groupB.some((id) => owned.has(id))) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+export function getCompletablePacts(weapons = [], candidateWeaponId) {
+  if (!candidateWeaponId) return [];
+  const owned = new Set(weapons.map((w) => w.id));
+  if (owned.has(candidateWeaponId)) return [];
+  const out = [];
+  for (let i = 0; i < DUSK_PACTS.length; i++) {
+    const p = DUSK_PACTS[i];
+    const inA = p.groupA.includes(candidateWeaponId);
+    const inB = p.groupB.includes(candidateWeaponId);
+    if ((inA && p.groupB.some((id) => owned.has(id))) || (inB && p.groupA.some((id) => owned.has(id)))) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+// ============================================================================
+// PILLAR 5: DAILY SEEDED TRIALS & MUTATORS
+// ============================================================================
+export const DAILY_MUTATORS = Object.freeze([
+  Object.freeze({ id: "glass_cannon", name: "Glass Cannon", short: "+55% DMG · -35% Max HP", color: "#E03E4F" }),
+  Object.freeze({ id: "gilded_night", name: "Gilded Night", short: "2× Souls · +3 Arena Chests", color: "#F5C451" }),
+  Object.freeze({ id: "blood_frenzy", name: "Swift Dusk", short: "+22% Move & Enemy Speed", color: "#FF7A3D" }),
+  Object.freeze({ id: "cursed_oath", name: "Cursed Oath", short: "Start with 1 Cursed Relic", color: "#C056FF" }),
+  Object.freeze({ id: "elite_tide", name: "Champion Tide", short: "2× Champions · +35% XP", color: "#5EEAD4" }),
+  Object.freeze({ id: "short_fuses", name: "Overclocked", short: "-20% Cooldowns · +25% Swarm", color: "#7DD3FC" }),
+]);
+
+export const DAILY_MUTATOR_BY_ID = Object.freeze(Object.fromEntries(DAILY_MUTATORS.map((m) => [m.id, m])));
+
+export function hashSeedString(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h || 1;
+}
+
+export function createSeededRng(seedInput) {
+  let a = typeof seedInput === "number" ? (seedInput >>> 0) : hashSeedString(String(seedInput));
+  if (a === 0) a = 0x6D2B79F5;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function getUtcDateKey(date = new Date()) {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function getDailyTrialConfig(dateKey = getUtcDateKey()) {
+  const rng = createSeededRng(`duskward-daily-${dateKey}`);
+  const stage = STAGE_ORDER[Math.floor(rng() * STAGE_ORDER.length)];
+  const difficulty = rng() < 0.45 ? "nightmare" : "hard";
+  const pool = DAILY_MUTATORS.slice();
+  const mutators = [];
+  for (let i = 0; i < 2 && pool.length; i++) {
+    const idx = Math.floor(rng() * pool.length);
+    mutators.push(pool.splice(idx, 1)[0]);
+  }
+  return {
+    dateKey,
+    seed: `daily:${dateKey}`,
+    stage,
+    difficulty,
+    mutators,
+  };
+}
+
+// ============================================================================
+// PILLAR 6: CODEX BESTIARY ENTRIES
+// ============================================================================
+export const BESTIARY_ENTRIES = Object.freeze([
+  Object.freeze({ id: "bat", name: "Dusk Bat", tier: "Horde", tip: "Fast fragile flanker; swarms early waves." }),
+  Object.freeze({ id: "zombie", name: "Ash Ghoul", tier: "Horde", tip: "Relentless shambler with sturdy body block." }),
+  Object.freeze({ id: "skeleton", name: "Bone Stalker", tier: "Horde", tip: "Agile skeletal raider that closes gaps quickly." }),
+  Object.freeze({ id: "wolf", name: "Shadow Hound", tier: "Elite", tip: "Crouches with a red gleam before a predictive flank lunge." }),
+  Object.freeze({ id: "mage", name: "Blood Cultist", tier: "Elite", tip: "Holds distance to fire crimson bolts—use cover walls." }),
+  Object.freeze({ id: "ghost", name: "Wraith", tier: "Elite", tip: "Phases effortlessly through walls to ambush behind cover." }),
+  Object.freeze({ id: "golem", name: "Obsidian Brute", tier: "Elite", tip: "Armored juggernaut protected by a breakable spectral ward." }),
+  Object.freeze({ id: "slime", name: "Ichor Slime", tier: "Elite", tip: "Splits into fast slimelings upon death." }),
+  Object.freeze({ id: "bomber", name: "Lantern Fiend", tier: "Elite", tip: "Arms a lethal fuse when near—dash out of its crimson ring." }),
+  Object.freeze({ id: "illusionist", name: "Twin Phantom", tier: "Elite", tip: "Spawns flickering decoys to obscure its true body." }),
+  Object.freeze({ id: "marksman", name: "Dusk Marksman", tier: "Tactical", tip: "Freezes its red laser sight for 0.23s before firing—duck behind walls!" }),
+  Object.freeze({ id: "warden", name: "Hex Warden", tier: "Tactical", tip: "Tethers nearby allies with a 45% shield—slay the Warden first." }),
+  Object.freeze({ id: "lobber", name: "Cinder Lobber", tier: "Tactical", tip: "Arches burning flasks over walls that leave scorched ground." }),
+  Object.freeze({ id: "rusher", name: "Volatile Rusher", tier: "Tactical", tip: "Sprints wildly when wounded, detonating in a blast on death." }),
+  Object.freeze({ id: "gilded_mimic", name: "Gilded Mimic", tier: "Event", tip: "Fleeing treasure fiend—slay it before it escapes for a free Rare Chest!" }),
+  Object.freeze({ id: "briar_warden", name: "Briar Warden", tier: "Mini-Boss", tip: "Whisperwood Wave 5 guardian; unleashes thorny lane slams." }),
+  Object.freeze({ id: "blood_inquisitor", name: "Blood Inquisitor", tier: "Mini-Boss", tip: "Whisperwood Wave 8 zealot; swings wide crimson censer arcs." }),
+  Object.freeze({ id: "bone_colossus", name: "Bone Colossus", tier: "Mini-Boss", tip: "Bone Crypt Wave 5 titan; telegraphs shattering lane charges." }),
+  Object.freeze({ id: "cinder_archon", name: "Cinder Archon", tier: "Mini-Boss", tip: "Bone Crypt Wave 8 pyromancer; rains burning mortar zones." }),
+  Object.freeze({ id: "rime_stalker", name: "Rime Stalker", tier: "Mini-Boss", tip: "Frost Tundra Wave 5 hunter; blinks aggressively with ice trails." }),
+  Object.freeze({ id: "glacial_juggernaut", name: "Glacial Juggernaut", tier: "Mini-Boss", tip: "Frost Tundra Wave 8 armored brute; fires freezing shockwaves." }),
+  Object.freeze({ id: "reaper", name: "The Reaper", tier: "Sovereign", tip: "Whisperwood Boss: Crescent rush corridors & returning boomerang scythes." }),
+  Object.freeze({ id: "necromancer", name: "The Necromancer", tier: "Sovereign", tip: "Bone Crypt Boss: Breakable Bone Ward & Grave Cages with a 75° escape gap." }),
+  Object.freeze({ id: "void_lord", name: "Void Lord", tier: "Sovereign", tip: "Frost Tundra Boss: Reversing Abyssal Beams & collapsing void singularities." }),
+  Object.freeze({ id: "chrono_lich", name: "Chrono Lich", tier: "Sovereign", tip: "Endless Sovereign: Frozen pendulum bullets & True Echoes (strike the gold-masked one!)." }),
+]);
