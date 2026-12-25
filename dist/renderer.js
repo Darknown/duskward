@@ -72,6 +72,9 @@ export class GothicRenderer {
     this._lightPickBuf = [];
     this.floorCacheByStage = {};
     this._propLightsBuf = [];
+    // Living Arsenal Halo: per-weapon floating animation state (recoil, flash, live aim angle, swing polarity)
+    this.haloState = new Map();
+    this._haloPrevCd = new Map();
 
     // Pre-scattered environmental landmark props per stage
     this.worldPropsByStage = {
@@ -617,8 +620,23 @@ export class GothicRenderer {
     }
   }
 
+  kickWeaponHalo(weaponId, angle = null, evolved = false) {
+    if (!weaponId) return;
+    let hs = this.haloState.get(weaponId);
+    if (!hs) {
+      hs = { recoil: 0, flash: 0, angle: 0, swingSign: 1, evolved: false };
+      this.haloState.set(weaponId, hs);
+    }
+    hs.recoil = 1.0;
+    hs.flash = 1.0;
+    hs.evolved = Boolean(evolved);
+    hs.swingSign = -hs.swingSign;
+    if (typeof angle === "number" && Number.isFinite(angle)) hs.angle = angle;
+  }
+
   onWeaponFire(ev) {
     const { weaponId, x, y, range = 90, evolved = false, angle = 0, bolts = null, targets = null, echo = false } = ev;
+    this.kickWeaponHalo(weaponId, typeof ev.angle === "number" ? angle : null, evolved);
 
     if (weaponId === "whip") {
       this.whipFlip = ev.flip || -this.whipFlip;
@@ -784,6 +802,7 @@ export class GothicRenderer {
   }
 
   onBellToll(x, y, radius, evolved, cleared) {
+    this.kickWeaponHalo("bell", null, evolved);
     this.shakeAmount = Math.min(1, this.shakeAmount + (evolved ? 0.35 : 0.22));
     this._spawnWeaponFx({ kind: "bell_wave", x, y, range: radius, evolved, life: 0.42 });
     this._spawnLight(x, y, radius * 1.4, 0.35, "rgba(245, 196, 81, 0.42)");
@@ -791,6 +810,7 @@ export class GothicRenderer {
   }
 
   onMortarBlast(x, y, radius, evolved) {
+    this.kickWeaponHalo("mortar", null, evolved);
     this.shakeAmount = Math.min(1, this.shakeAmount + 0.42);
     this._spawnDecal(x, y, radius * 0.58, "scorch", 15);
     this._spawnWeaponFx({ kind: "mine_blast", x, y, range: radius, evolved, life: 0.36 });
@@ -847,6 +867,7 @@ export class GothicRenderer {
   }
 
   onGuillotineSlam(x, y, radius, evolved, executed) {
+    this.kickWeaponHalo("guillotine", null, evolved);
     this.shakeAmount = Math.min(1.1, this.shakeAmount + (executed ? 0.55 : 0.35));
     this._spawnDecal(x, y + 6, radius * 0.52, "blood", 12);
     this._spawnWeaponFx({ kind: "guillotine_slam", x, y, range: radius, evolved, life: 0.34 });
@@ -926,6 +947,7 @@ export class GothicRenderer {
   }
 
   onRailgunFire(sx, sy, ex, ey, angle, evolved = false, weakpoint = null, wallHits = null) {
+    this.kickWeaponHalo("railgun", angle, evolved);
     this._spawnWeaponFx({
       kind: "railgun", x: sx, y: sy, range: Math.hypot(ex - sx, ey - sy), angle,
       evolved, life: 0.32, extra: { ex, ey, weakpoint, wallHits },
@@ -1119,7 +1141,11 @@ export class GothicRenderer {
     this.titleParallaxX += (this.titleTargetPX - this.titleParallaxX) * Math.min(1, 5 * dt);
     this.titleParallaxY += (this.titleTargetPY - this.titleParallaxY) * Math.min(1, 5 * dt);
 
-    // Decay enemy visual recoil
+    // Decay enemy visual recoil & Living Arsenal Halo fire kicks
+    for (const hs of this.haloState.values()) {
+      if (hs.recoil > 0) hs.recoil = Math.max(0, hs.recoil - dt * 5.2);
+      if (hs.flash > 0) hs.flash = Math.max(0, hs.flash - dt * 4.4);
+    }
     for (const [uid, rec] of this.enemyRecoil) {
       rec.ox *= Math.pow(0.001, dt);
       rec.oy *= Math.pow(0.001, dt);
@@ -1327,7 +1353,7 @@ export class GothicRenderer {
 
       // 6. Warding Ring (garlic) rotating gothic magic circle under hunter
       const garlic = sim.player.weapons.find((w) => w.id === "garlic");
-      if (garlic) this._drawGarlicCircle(ctx, sim.player, core.getWeaponRange(garlic));
+      if (garlic) this._drawGarlicCircle(ctx, sim.player, core.getWeaponRange(garlic), core.isWeaponEvolved(garlic) || garlic.level >= 10);
 
       // 7. Boss Entrance Summoning Circle (during Boss Cinematic)
       if (bossSummon) this._drawBossSummonCircle(ctx, bossSummon);
@@ -1366,8 +1392,18 @@ export class GothicRenderer {
       this._drawAfterimages(ctx);
     }
 
+    // 13b. Living Arsenal Halo (Back Arc — floating weapons hovering behind Witch-Hunter)
+    if (!isTitle && !deathCinematic) {
+      this._drawFloatingArsenal(ctx, sim, core, "back");
+    }
+
     // 14. 28x28 Animated Witch-Hunter + 7-Segment Physics Crimson Scarf + Diegetic Dash Arc + Relics
     this._drawPlayer(ctx, sim.player, ext, isTitle, lanternFactor, deathCinematic);
+
+    // 14a. Living Arsenal Halo (Front Arc — floating weapons hovering in front of Witch-Hunter)
+    if (!isTitle && !deathCinematic) {
+      this._drawFloatingArsenal(ctx, sim, core, "front");
+    }
 
     if (!isTitle) {
       // 14b. Aerial Ghostly Cathedral Bells, Parabolic Mortars, Plague Flasks, Hanging Guillotines & Railgun Sightlines
@@ -1869,14 +1905,30 @@ export class GothicRenderer {
       const ft = trails[i];
       if (ft.x < camX - 90 || ft.x > camX + viewW + 90 || ft.y < camY - 90 || ft.y > camY + viewH + 90) continue;
       const a = Math.max(0, Math.min(1, ft.life / ft.maxLife));
-      const r = ft.radius * (0.85 + Math.sin(this.elapsedSec * 9 + ft.uid) * 0.08);
-      ctx.globalAlpha = a * 0.55;
-      ctx.drawImage(ft.evolved ? glows.gold : glows.crimson, ft.x - r, ft.y - r, r * 2, r * 2);
-      ctx.globalAlpha = a * 0.72;
+      const flick = Math.sin(this.elapsedSec * 14 + ft.uid * 1.7);
+      const r = ft.radius * (0.86 + flick * 0.09);
+      ctx.globalAlpha = a * 0.42;
+      ctx.drawImage(ft.evolved ? glows.gold : glows.amber, ft.x - r, ft.y - r, r * 2, r * 2);
+      // Molten ringed ground ember + dancing flame tongues!
+      ctx.globalAlpha = a * 0.78;
+      ctx.strokeStyle = ft.evolved ? "#F5C451" : "#FF5A36";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ft.x, ft.y, r * 0.68, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = ft.dashBoost ? "#FF7A3D" : (ft.evolved ? "#F5C451" : "#E03E4F");
-      ctx.beginPath(); ctx.arc(ft.x, ft.y, r * 0.42, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = ft.evolved ? "#FFFFFF" : "#5EEAD4";
-      ctx.beginPath(); ctx.arc(ft.x, ft.y, r * 0.16, 0, Math.PI * 2); ctx.fill();
+      for (let t = 0; t < 3; t++) {
+        const ang = (t / 3) * Math.PI * 2 + ft.uid;
+        const ox = Math.cos(ang) * r * 0.28;
+        const oy = Math.sin(ang) * r * 0.22;
+        const fh = (10 + (t % 2) * 5 + flick * 3) * a;
+        ctx.beginPath();
+        ctx.moveTo(ft.x + ox - 4, ft.y + oy + 2);
+        ctx.lineTo(ft.x + ox, ft.y + oy - fh);
+        ctx.lineTo(ft.x + ox + 4, ft.y + oy + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = ft.evolved ? "#FFFFFF" : "#FFF0B8";
+      ctx.beginPath(); ctx.arc(ft.x, ft.y, r * 0.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -1885,33 +1937,58 @@ export class GothicRenderer {
     ctx.save();
     for (let i = 0; i < starfalls.length; i++) {
       const sf = starfalls[i];
-      if (!sf.landed) {
-        const p = 1 - Math.max(0, sf.timer / sf.maxTimer);
-        const col = sf.evolved ? "#F5C451" : "#E03E4F";
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.35 + p * 0.55;
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(sf.x, sf.y, sf.radius, 0, Math.PI * 2); ctx.stroke();
-        // Shrinking countdown ring
-        ctx.strokeStyle = "#FFFFFF";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(sf.x, sf.y, Math.max(6, sf.radius * (1 - p)), 0, Math.PI * 2); ctx.stroke();
-        // Rotating inscribed hexagram ticks
+      const landed = Boolean(sf.landed || sf.impacted);
+      if (!landed) {
+        const maxT = sf.maxTimer || sf.maxFuse || 0.85;
+        const curT = sf.timer !== undefined ? sf.timer : (sf.fuse ?? 0);
+        const p = 1 - Math.max(0, curT / maxT);
+        const col = sf.evolved ? "#F5C451" : "#FF4D6D";
         ctx.save();
         ctx.translate(sf.x, sf.y);
-        ctx.rotate(this.elapsedSec * 1.4 + sf.uid);
+        // Celestial Astrolabe targeting ring + cardinal degree ticks
+        ctx.fillStyle = sf.evolved ? `rgba(245, 196, 81, ${(0.08 + p * 0.12).toFixed(3)})` : `rgba(224, 62, 79, ${(0.08 + p * 0.12).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(0, 0, sf.radius, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.25 + p * 0.45;
-        ctx.lineWidth = 1.2;
-        const rr = sf.radius * 0.72;
+        ctx.globalAlpha = 0.48 + p * 0.48;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, sf.radius, 0, Math.PI * 2); ctx.stroke();
+        // Shrinking white-hot lock ring
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(6, sf.radius * (1 - p)), 0, Math.PI * 2); ctx.stroke();
+        // Counter-rotating inscribed gothic 8-point celestial star!
+        ctx.rotate(this.elapsedSec * 1.8 + sf.uid);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.4;
+        const rr = sf.radius * 0.78;
         ctx.beginPath();
-        ctx.moveTo(0, -rr); ctx.lineTo(rr, 0); ctx.lineTo(0, rr); ctx.lineTo(-rr, 0);
-        ctx.closePath(); ctx.stroke();
+        ctx.moveTo(0, -rr); ctx.lineTo(rr, 0); ctx.lineTo(0, rr); ctx.lineTo(-rr, 0); ctx.closePath();
+        ctx.stroke();
+        ctx.rotate(Math.PI * 0.25);
+        ctx.strokeStyle = "#FFF2C2";
+        ctx.globalAlpha = 0.32 + p * 0.52;
+        ctx.beginPath();
+        ctx.moveTo(0, -rr * 0.84); ctx.lineTo(rr * 0.84, 0); ctx.lineTo(0, rr * 0.84); ctx.lineTo(-rr * 0.84, 0); ctx.closePath();
+        ctx.stroke();
+        // 12 outer astrolabe clock ticks
+        for (let k = 0; k < 12; k++) {
+          const ka = (k / 12) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ka) * (sf.radius - 7), Math.sin(ka) * (sf.radius - 7));
+          ctx.lineTo(Math.cos(ka) * (sf.radius + 4), Math.sin(ka) * (sf.radius + 4));
+          ctx.stroke();
+        }
         ctx.restore();
       } else {
-        // Scorched burning crater awaiting Lv.5 aftershocks
-        ctx.globalAlpha = 0.5;
+        // Blazing scorched impact crater awaiting Lv.10 aftershocks
+        ctx.globalAlpha = 0.46;
         ctx.drawImage(this.atlas.glows.crimson, sf.x - sf.radius, sf.y - sf.radius, sf.radius * 2, sf.radius * 2);
+        ctx.strokeStyle = "#F5C451";
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath(); ctx.arc(sf.x, sf.y, sf.radius * 0.82, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
     ctx.restore();
@@ -1924,28 +2001,65 @@ export class GothicRenderer {
       const bh = blackholes[i];
       const a = Math.min(1, bh.life * 2.5);
       const r = bh.radius;
-      ctx.globalAlpha = a * 0.42;
-      ctx.drawImage(bh.evolved ? glows.gold : glows.crimson, bh.x - r * 0.72, bh.y - r * 0.72, r * 1.44, r * 1.44);
-      // Swirling accretion rings
+      ctx.globalAlpha = a * 0.36;
+      ctx.drawImage(bh.evolved ? glows.gold : glows.violet, bh.x - r * 0.78, bh.y - r * 0.78, r * 1.56, r * 1.56);
+
       ctx.save();
       ctx.translate(bh.x, bh.y);
-      ctx.rotate(this.elapsedSec * 4.5 + bh.uid);
-      ctx.strokeStyle = bh.evolved ? "#F5C451" : "#C056FF";
-      ctx.globalAlpha = a * 0.78;
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([16, 10]);
-      ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = "#E03E4F";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
-      // Dark singularity core
-      ctx.globalAlpha = a;
-      ctx.fillStyle = "#06080E";
-      ctx.beginPath(); ctx.arc(0, 0, bh.evolved ? 20 : 16, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#FFFFFF";
+      // Faint outer gravitational pull ring
+      ctx.strokeStyle = bh.evolved ? "rgba(245, 196, 81, 0.25)" : "rgba(192, 86, 255, 0.25)";
       ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(0, 0, bh.evolved ? 20 : 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.85, -this.elapsedSec * 1.2, -this.elapsedSec * 1.2 + Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4 Spiraling inflowing plasma accretion arms!
+      const spin = this.elapsedSec * (bh.evolved ? 5.6 : 4.2) + bh.uid;
+      ctx.lineCap = "round";
+      for (let arm = 0; arm < 4; arm++) {
+        const baseA = spin + (arm / 4) * Math.PI * 2;
+        ctx.strokeStyle = arm % 2 === 0 ? (bh.evolved ? "#F5C451" : "#D87CFF") : (bh.evolved ? "#FF4D6D" : "#9333EA");
+        ctx.globalAlpha = a * 0.78;
+        ctx.lineWidth = bh.evolved ? 3.2 : 2.4;
+        ctx.beginPath();
+        for (let s = 0; s <= 7; s++) {
+          const f = s / 7;
+          const rad = (bh.evolved ? 22 : 17) + f * (r * 0.56);
+          const ang = baseA + f * 1.65;
+          const px = Math.cos(ang) * rad, py = Math.sin(ang) * rad * 0.82;
+          if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // Tilted glowing event-horizon accretion disk ellipse
+      ctx.save();
+      ctx.rotate(-0.32);
+      ctx.strokeStyle = bh.evolved ? "#FFF2C2" : "#F5D0FE";
+      ctx.globalAlpha = a * 0.85;
+      ctx.lineWidth = bh.evolved ? 3 : 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, bh.evolved ? 42 : 34, bh.evolved ? 13 : 10, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      // Orbiting starlight debris specks sucked into the void
+      for (let d = 0; d < 8; d++) {
+        const da = -spin * 1.4 + (d / 8) * Math.PI * 2;
+        const dr = 28 + ((d * 17 + this.elapsedSec * 40) % 44);
+        ctx.fillStyle = d % 2 === 0 ? "#FFFFFF" : (bh.evolved ? "#F5C451" : "#D87CFF");
+        ctx.globalAlpha = a * 0.82;
+        ctx.fillRect(Math.round(Math.cos(da) * dr - 1.5), Math.round(Math.sin(da) * dr - 1.5), 3, 3);
+      }
+
+      // Pitch-black singularity core + blinding photon-sphere rim
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#05070D";
+      ctx.beginPath(); ctx.arc(0, 0, bh.evolved ? 21 : 17, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = bh.evolved ? "#F5C451" : "#D87CFF";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, bh.evolved ? 22 : 18, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(0, 0, bh.evolved ? 20.5 : 16.5, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
@@ -2041,23 +2155,42 @@ export class GothicRenderer {
     ctx.lineCap = "round";
     for (let i = 0; i < slashes.length; i++) {
       const ks = slashes[i];
-      const p = 1 - Math.max(0, ks.timer / ks.maxTimer);
-      const len = (ks.evolved ? 42 : 30) * (0.7 + p * 0.5);
-      const dx = Math.cos(ks.angle) * len;
-      const dy = Math.sin(ks.angle) * len;
-      ctx.globalAlpha = 0.45 + p * 0.55;
-      ctx.strokeStyle = ks.evolved ? "#F5C451" : "#E03E4F";
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(ks.x - dx, ks.y - dy); ctx.lineTo(ks.x + dx, ks.y + dy); ctx.stroke();
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(ks.x - dx * 0.85, ks.y - dy * 0.85); ctx.lineTo(ks.x + dx * 0.85, ks.y + dy * 0.85); ctx.stroke();
+      const maxT = ks.maxTimer || ks.maxFuse || 0.25;
+      const curT = ks.timer !== undefined ? ks.timer : (ks.fuse ?? 0);
+      const p = 1 - Math.max(0, curT / maxT);
+      const r = (ks.evolved ? 64 : 44) * (0.72 + p * 0.42);
+      ctx.save();
+      ctx.translate(ks.x, ks.y);
+      ctx.rotate(ks.angle);
+      // Anime Judgment Cut dimensional crescent smear + crisscrossing razor light cuts!
+      ctx.globalAlpha = 0.35 + p * 0.55;
+      ctx.strokeStyle = ks.evolved ? "#F5C451" : "#7DD3FC";
+      ctx.lineWidth = ks.evolved ? 12 : 8;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.76, -1.05, 1.05); ctx.stroke();
+      ctx.strokeStyle = ks.evolved ? "#FF4D6D" : "#FFFFFF";
+      ctx.lineWidth = ks.evolved ? 4.5 : 3;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.8, -1.12, 1.12); ctx.stroke();
+      // Razor straight spatial cut bisecting the crescent
+      const dx = r * 1.15;
+      ctx.strokeStyle = ks.evolved ? "#FFF5D6" : "#FFFFFF";
+      ctx.globalAlpha = 0.88;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(-dx, 0); ctx.lineTo(dx, 0); ctx.stroke();
+      if (ks.evolved) {
+        ctx.strokeStyle = "#7DD3FC";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-dx * 0.65, -dx * 0.42); ctx.lineTo(dx * 0.65, dx * 0.42);
+        ctx.moveTo(-dx * 0.65, dx * 0.42); ctx.lineTo(dx * 0.65, -dx * 0.42);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
 
   _drawDaggers(ctx, daggers) {
-    const st = this.atlas.projSprites.dagger_proj;
+    const st = this.atlas.projSprites.knife_proj_evo || this.atlas.projSprites.dagger_proj;
     ctx.save();
     for (let i = 0; i < daggers.length; i++) {
       const dg = daggers[i];
@@ -2076,16 +2209,30 @@ export class GothicRenderer {
     for (let i = 0; i < nanobombs.length; i++) {
       const nb = nanobombs[i];
       const r = nb.evolved ? 34 : 24;
-      ctx.globalAlpha = 0.72;
-      ctx.drawImage(nb.evolved ? glows.gold : glows.cyan, nb.x - r * 1.8, nb.y - r * 1.8, r * 3.6, r * 3.6);
-      ctx.globalAlpha = 0.95;
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(nb.evolved ? glows.gold : glows.cyan, nb.x - r * 1.6, nb.y - r * 1.6, r * 3.2, r * 3.2);
+      ctx.save();
+      ctx.translate(nb.x, nb.y);
+      // Rotating jagged Tesla lightning tendrils around plasma orb!
+      ctx.strokeStyle = nb.evolved ? "#F5C451" : "#7DD3FC";
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 2;
+      const arcs = nb.evolved ? 5 : 3;
+      for (let k = 0; k < arcs; k++) {
+        const a0 = this.elapsedSec * 7 + k * (Math.PI * 2 / arcs) + nb.uid;
+        const a1 = a0 + 0.72;
+        const rm = r * 0.94 + Math.sin(this.elapsedSec * 24 + k * 5) * 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a0) * r * 0.72, Math.sin(a0) * r * 0.72);
+        ctx.lineTo(Math.cos((a0 + a1) * 0.5) * rm, Math.sin((a0 + a1) * 0.5) * rm);
+        ctx.lineTo(Math.cos(a1) * r * 0.72, Math.sin(a1) * r * 0.72);
+        ctx.stroke();
+      }
       ctx.fillStyle = nb.evolved ? "#F5C451" : "#5EEAD4";
-      ctx.beginPath(); ctx.arc(nb.x, nb.y, r * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.46, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.beginPath(); ctx.arc(nb.x, nb.y, r * 0.28, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = nb.evolved ? "#FFFFFF" : "#C084FC";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(nb.x, nb.y, r * (0.78 + Math.sin(this.elapsedSec * 14 + nb.uid) * 0.14), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3148,43 +3295,228 @@ export class GothicRenderer {
     }
   }
 
-  _drawGarlicCircle(ctx, player, range) {
+  _drawGarlicCircle(ctx, player, range, evolved = false) {
     ctx.save();
     ctx.translate(player.x, player.y);
-    const rot = this.elapsedSec * 0.65;
-    const pulse = 0.22 + Math.sin(this.elapsedSec * 3.8) * 0.06;
+    const rot = this.elapsedSec * (evolved ? 0.9 : 0.65);
+    const pulse = 0.28 + Math.sin(this.elapsedSec * 4.2) * 0.08;
+    const col = evolved ? "#F5C451" : "#5EEAD4";
+    const subCol = evolved ? "#FF4D6D" : "#5EEAD4";
 
-    // Subtle pulsing dark-teal mist edge (zero per-frame radial gradient!)
-    ctx.fillStyle = "rgba(94, 234, 212, 0.06)";
-    ctx.beginPath();
-    ctx.arc(0, 0, range, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = evolved ? "rgba(245, 196, 81, 0.07)" : "rgba(94, 234, 212, 0.06)";
+    ctx.beginPath(); ctx.arc(0, 0, range, 0, Math.PI * 2); ctx.fill();
 
-    // Fine concentric geometric rings
-    ctx.strokeStyle = "#5EEAD4";
-    ctx.globalAlpha = pulse;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, range, 0, Math.PI * 2);
-    ctx.stroke();
+    // Outer gothic cathedral ward perimeter + dashed counter-rotating inner rune ring
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = pulse * 1.15;
+    ctx.lineWidth = evolved ? 2.0 : 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, range, 0, Math.PI * 2); ctx.stroke();
 
-    ctx.globalAlpha = pulse * 0.7;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([7, 9]);
-    ctx.beginPath();
-    ctx.arc(0, 0, range - 7, rot, rot + Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeStyle = subCol;
+    ctx.globalAlpha = pulse * 0.78;
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.arc(0, 0, range - 8, -rot, -rot + Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
 
-    // Rotating small compass runes
-    ctx.fillStyle = "#5EEAD4";
-    ctx.globalAlpha = pulse * 1.4;
+    // Inscribed subtle rotating gothic 4-point cathedral diamond frame
+    ctx.save();
+    ctx.rotate(rot * 0.6);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = pulse * 0.5;
+    ctx.lineWidth = 1;
+    const r2 = range * 0.92;
+    ctx.beginPath();
+    ctx.moveTo(0, -r2); ctx.lineTo(r2, 0); ctx.lineTo(0, r2); ctx.lineTo(-r2, 0); ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    // 8 rotating cardinal diamond sigils along rim
+    ctx.fillStyle = col;
+    ctx.globalAlpha = pulse * 1.6;
     for (let i = 0; i < 8; i++) {
       const a = rot + (i / 8) * Math.PI * 2;
-      const rx = Math.cos(a) * (range - 3.5);
-      const ry = Math.sin(a) * (range - 3.5);
-      ctx.fillRect(Math.round(rx - 1.5), Math.round(ry - 1.5), 3, 3);
+      const rx = Math.cos(a) * (range - 4);
+      const ry = Math.sin(a) * (range - 4);
+      const sz = i % 2 === 0 ? 3.5 : 2.2;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry - sz); ctx.lineTo(rx + sz, ry); ctx.lineTo(rx, ry + sz); ctx.lineTo(rx - sz, ry);
+      ctx.closePath();
+      ctx.fill();
     }
+    ctx.restore();
+  }
+
+  // --- Living Arsenal Halo: Equipped Weapons Float, Bob, Aim, Recoil & Evolve Around the Witch-Hunter! ---
+  _drawFloatingArsenal(ctx, sim, core, pass) {
+    const weapons = sim.player.weapons;
+    if (!weapons || !weapons.length) return;
+    const p = sim.player;
+    const n = weapons.length;
+    const metaMap = this.atlas.weaponHaloMeta || {};
+    const glows = this.atlas.glows;
+
+    // Fast nearest on-screen enemy scan for live weapon aiming (only once on "back" pass)
+    if (pass === "back") {
+      let bestE = null;
+      let bestD2 = 460 * 460;
+      for (let i = 0; i < sim.enemies.length; i++) {
+        const e = sim.enemies[i];
+        const dx = e.x - p.x, dy = e.y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; bestE = e; }
+      }
+      this._haloAimTarget = bestE;
+
+      // Auto-detect cooldown resets so ALL 39 weapons kick & flare cleanly in the Living Arsenal Halo!
+      for (let i = 0; i < n; i++) {
+        const w = weapons[i];
+        const prevCd = this._haloPrevCd.get(w.id);
+        if (prevCd !== undefined && w.cooldown > prevCd + 0.08) {
+          const ang = bestE ? Math.atan2(bestE.y - p.y, bestE.x - p.x) : (this.playerFacingRight ? 0 : Math.PI);
+          this.kickWeaponHalo(w.id, ang, core.isWeaponEvolved(w) || w.level >= 10);
+        }
+        this._haloPrevCd.set(w.id, w.cooldown);
+      }
+    }
+
+    const aimTarget = this._haloAimTarget;
+    const defaultAim = this.playerFacingRight ? 0 : Math.PI;
+    // Graceful elliptical Living Arsenal Halo around the Witch-Hunter (wider as more armaments join)
+    const rx = n <= 2 ? 38 : n <= 4 ? 44 : 49;
+    const ry = n <= 2 ? 26 : n <= 4 ? 32 : 36;
+    const baseRot = -Math.PI * 0.5 + Math.sin(this.elapsedSec * 0.55) * 0.14;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    for (let i = 0; i < n; i++) {
+      const w = weapons[i];
+      // Evenly distributed around the hunter, shifted so 1 weapon floats proudly over the hunter's shoulder
+      const slotAng = n === 1
+        ? (this.playerFacingRight ? -Math.PI * 0.72 : -Math.PI * 0.28)
+        : baseRot + (i / n) * Math.PI * 2;
+      const isFront = Math.sin(slotAng) >= 0;
+      if ((pass === "front") !== isFront) continue;
+
+      const meta = metaMap[w.id] || { aimMode: "bob", fireAnim: "pulse", restAngle: 0, accent: "#5EEAD4", evoAccent: "#F5C451" };
+      const evolved = core.isWeaponEvolved(w) || w.level >= 10;
+      const hs = this.haloState.get(w.id) || { recoil: 0, flash: 0, angle: defaultAim, swingSign: 1 };
+
+      // Smooth levitation bob & 2.5D elliptical anchor position
+      const bob = Math.sin(this.elapsedSec * 3.4 + i * 1.45) * 3.8;
+      let wx = p.x + Math.cos(slotAng) * rx;
+      let wy = (p.y - 6) + Math.sin(slotAng) * ry + bob;
+
+      // Determine live orientation angle
+      let aimAng = aimTarget
+        ? Math.atan2(aimTarget.y - wy, aimTarget.x - wx)
+        : (hs.flash > 0.1 ? hs.angle : defaultAim);
+
+      // Apply tactile fire animation (recoil kick, thrust lunge, melee swing, or arcane pulse)
+      const rk = hs.recoil || 0;
+      const fl = hs.flash || 0;
+      let extraRot = 0;
+      let scalePop = 1;
+      if (meta.fireAnim === "recoil" && rk > 0) {
+        wx -= Math.cos(aimAng) * rk * 9;
+        wy -= Math.sin(aimAng) * rk * 9;
+      } else if (meta.fireAnim === "thrust" && rk > 0) {
+        wx += Math.cos(aimAng) * rk * 12;
+        wy += Math.sin(aimAng) * rk * 12;
+      } else if (meta.fireAnim === "swing" && rk > 0) {
+        extraRot = (rk - 0.35) * 1.9 * (hs.swingSign || 1);
+        wx += Math.cos(aimAng) * rk * 6;
+        wy += Math.sin(aimAng) * rk * 6;
+      } else if (fl > 0) {
+        scalePop = 1 + fl * 0.24;
+      }
+
+      const accent = evolved ? meta.evoAccent : meta.accent;
+
+      // 1. Subtle floating arcane shadow & glowing levitation rune dot underneath the weapon
+      ctx.fillStyle = "rgba(6, 9, 15, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(wx, wy + 16 - bob * 0.4, evolved ? 10 : 8, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (glows) {
+        ctx.globalAlpha = evolved ? (0.32 + fl * 0.35) : (0.18 + fl * 0.28);
+        const gStamp = evolved ? glows.gold : (accent === "#E03E4F" || accent === "#FF4D6D" ? glows.crimson : accent === "#C056FF" ? glows.violet : glows.teal);
+        const gr = evolved ? 24 : 18;
+        ctx.drawImage(gStamp, Math.round(wx - gr), Math.round(wy - gr), gr * 2, gr * 2);
+        ctx.globalAlpha = 1;
+      }
+
+      // 2. Lv.10 Evolved rotating antique-gold diamond halo behind the levitating weapon!
+      if (evolved) {
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(this.elapsedSec * 1.4 + i);
+        ctx.strokeStyle = "rgba(245, 196, 81, 0.62)";
+        ctx.lineWidth = 1.2;
+        const dr = 17 + fl * 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -dr); ctx.lineTo(dr, 0); ctx.lineTo(0, dr); ctx.lineTo(-dr, 0);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Expanding arcane activation ring on pulse fire
+      if (fl > 0.15 && meta.fireAnim === "pulse") {
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = fl * 0.85;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 12 + (1 - fl) * 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // 4. Crisp 24x24 Handcrafted Floating Weapon Sprite (Base or Lv.10 Evolved!)
+      const sprite = (evolved && this.atlas.weaponEvoIcons?.[w.id]) || this.atlas.icons[w.id];
+      if (sprite) {
+        const drawSz = Math.round((evolved ? 32 : 26) * scalePop);
+        ctx.save();
+        ctx.translate(Math.round(wx), Math.round(wy));
+        if (meta.aimMode === "spin") {
+          ctx.rotate(this.elapsedSec * (evolved ? 4.4 : 2.8) + i * 1.1 + extraRot);
+        } else if (meta.aimMode === "target") {
+          const facingLeft = Math.cos(aimAng) < 0;
+          if (facingLeft) {
+            ctx.rotate(aimAng + Math.PI - meta.restAngle - extraRot);
+            ctx.scale(-1, 1);
+          } else {
+            ctx.rotate(aimAng + meta.restAngle + extraRot);
+          }
+        } else {
+          ctx.rotate(Math.sin(this.elapsedSec * 2.2 + i) * 0.09 + extraRot * 0.4);
+        }
+        ctx.drawImage(sprite, -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz);
+        ctx.restore();
+      }
+
+      // 5. Crisp 4-point muzzle/cast starburst flare at weapon tip on fire!
+      if (fl > 0.25 && meta.aimMode === "target") {
+        const tipX = wx + Math.cos(aimAng) * 16;
+        const tipY = wy + Math.sin(aimAng) * 16;
+        const sr = (evolved ? 13 : 9) * fl;
+        ctx.save();
+        ctx.translate(tipX, tipY);
+        ctx.globalAlpha = fl;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-sr, 0); ctx.lineTo(sr, 0);
+        ctx.moveTo(0, -sr); ctx.lineTo(0, sr);
+        ctx.stroke();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
+      }
+    }
+
     ctx.restore();
   }
 
@@ -4359,44 +4691,51 @@ export class GothicRenderer {
       tr.push({ x: pr.x, y: pr.y });
       while (tr.length > maxTrail) tr.shift();
 
-      // 1. Fast zero-gradient kinetic trails
+      // 1. Rich multi-layered zero-gradient kinetic trails (outer ribbon + bright inner core)
       if (tr.length > 1) {
         const tail = tr[0];
-        if (pr.id === "atg_missile") {
-          ctx.strokeStyle = "rgba(224, 62, 79, 0.65)";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(pr.x, pr.y);
-          ctx.lineTo(tail.x, tail.y);
+        ctx.lineCap = "round";
+        if (pr.id === "atg_missile" || pr.id === "rocket" || pr.id === "rocket_bomblet") {
+          ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.55)" : "rgba(255, 110, 58, 0.58)";
+          ctx.lineWidth = evolved ? 7 : 5;
+          ctx.beginPath(); ctx.moveTo(tr[0].x, tr[0].y);
+          for (let t = 1; t < tr.length; t++) ctx.lineTo(tr[t].x, tr[t].y);
           ctx.stroke();
+          ctx.strokeStyle = "#FFF2C2";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y); ctx.lineTo(tail.x, tail.y); ctx.stroke();
         } else if (pr.id === "tome") {
-          ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.62)" : "rgba(192, 86, 255, 0.58)";
-          ctx.lineWidth = evolved ? 4 : 3;
-          ctx.beginPath();
-          ctx.moveTo(pr.x, pr.y);
-          ctx.lineTo(tail.x, tail.y);
+          ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.58)" : "rgba(192, 86, 255, 0.58)";
+          ctx.lineWidth = evolved ? 5.5 : 4;
+          ctx.beginPath(); ctx.moveTo(tr[0].x, tr[0].y);
+          for (let t = 1; t < tr.length; t++) ctx.lineTo(tr[t].x, tr[t].y);
           ctx.stroke();
         } else if (pr.homing) {
-          ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.62)" : "rgba(94, 234, 212, 0.58)";
-          ctx.lineWidth = evolved ? 5 : 3.5;
+          ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.56)" : "rgba(94, 234, 212, 0.56)";
+          ctx.lineWidth = evolved ? 6.5 : 4.5;
           ctx.beginPath();
           ctx.moveTo(tr[0].x, tr[0].y);
           for (let t = 1; t < tr.length; t++) ctx.lineTo(tr[t].x, tr[t].y);
           ctx.stroke();
-        } else if (pr.id === "knife" || pr.id === "crossbow" || pr.id === "retro_blaster") {
-          ctx.strokeStyle = pr.id === "crossbow"
-            ? (evolved ? "rgba(224, 62, 79, 0.78)" : "rgba(154, 230, 255, 0.72)")
-            : pr.id === "retro_blaster"
-            ? (evolved ? "rgba(245, 196, 81, 0.8)" : "rgba(253, 230, 138, 0.7)")
-            : (evolved ? "rgba(255, 77, 109, 0.78)" : "rgba(242, 234, 216, 0.68)");
-          ctx.lineWidth = evolved ? 4 : 2.6;
-          ctx.beginPath();
-          ctx.moveTo(pr.x, pr.y);
-          ctx.lineTo(tail.x, tail.y);
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 1.6;
           ctx.stroke();
-        } else if (pr.boomerang) {
-          ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.42)" : "rgba(224, 62, 79, 0.36)";
-          ctx.lineWidth = evolved ? 8 : 5;
+        } else if (pr.id === "knife" || pr.id === "crossbow" || pr.id === "retro_blaster" || pr.id === "ossuary_arc" || pr.id === "turret") {
+          ctx.strokeStyle = pr.id === "crossbow"
+            ? (evolved ? "rgba(224, 62, 79, 0.72)" : "rgba(94, 234, 212, 0.7)")
+            : pr.id === "retro_blaster" || pr.id === "turret"
+            ? (evolved ? "rgba(255, 77, 109, 0.72)" : "rgba(245, 196, 81, 0.7)")
+            : (evolved ? "rgba(255, 77, 109, 0.74)" : "rgba(242, 234, 216, 0.64)");
+          ctx.lineWidth = evolved ? 4.8 : 3.2;
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y); ctx.lineTo(tail.x, tail.y); ctx.stroke();
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(pr.x, pr.y); ctx.lineTo((pr.x + tail.x) * 0.5, (pr.y + tail.y) * 0.5); ctx.stroke();
+        } else if (pr.boomerang || pr.id === "sawblade" || pr.id === "glaive") {
+          ctx.strokeStyle = pr.id === "glaive"
+            ? (evolved ? "rgba(245, 196, 81, 0.5)" : "rgba(94, 234, 212, 0.45)")
+            : (evolved ? "rgba(245, 196, 81, 0.46)" : "rgba(224, 62, 79, 0.42)");
+          ctx.lineWidth = evolved ? 9 : 6;
           ctx.beginPath();
           ctx.moveTo(tr[0].x, tr[0].y);
           for (let t = 1; t < tr.length; t++) ctx.lineTo(tr[t].x, tr[t].y);
@@ -4404,102 +4743,68 @@ export class GothicRenderer {
         }
       }
 
-      // 2. Fast sprite-stamped projectile cores (zero save/restore for non-rotated stamps!)
+      // 2. Crisp High-Craft Pixel Projectile Stamps (Base & Lv.10 Evolved!)
       if (pr.id === "tome") {
         const st = evolved ? pStamps.tome_skull_evo : pStamps.tome_skull;
-        ctx.drawImage(st, Math.round(pr.x - st.width * 0.5), Math.round(pr.y - st.height * 0.5));
-        continue;
-      }
-      if (pr.homing && pr.id !== "atg_missile") {
-        const st = evolved ? pStamps.magic_wand_evo : pStamps.magic_wand;
         ctx.drawImage(st, Math.round(pr.x - st.width * 0.5), Math.round(pr.y - st.height * 0.5));
         continue;
       }
 
       ctx.save();
       ctx.translate(pr.x, pr.y);
-      ctx.rotate(pr.boomerang || pr.id === "sawblade" || pr.id === "dice" || pr.id === "glaive" ? this.elapsedSec * 20 : pr.angle);
+      ctx.rotate(pr.boomerang || pr.id === "sawblade" || pr.id === "dice" || pr.id === "glaive" ? this.elapsedSec * 22 : pr.angle);
 
-      if (pr.id === "sawblade") {
+      if (pr.homing && pr.id !== "atg_missile") {
+        const st = evolved ? pStamps.magic_wand_evo : pStamps.magic_wand;
+        ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
+      } else if (pr.id === "sawblade") {
         const st = evolved ? pStamps.sawblade_evo : pStamps.sawblade;
-        const sz = pr.isMiniSaw ? 18 : st.width;
+        const sz = pr.isMiniSaw ? 20 : st.width;
         ctx.drawImage(st, -sz * 0.5, -sz * 0.5, sz, sz);
       } else if (pr.id === "dice") {
         const st = evolved ? pStamps.dice_evo : pStamps.dice;
         ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else if (pr.id === "ossuary_arc") {
-        const st = evolved ? pStamps.ossuary_arc_evo : pStamps.ossuary_arc;
+        const st = pStamps.ossuary_arrow || (evolved ? pStamps.ossuary_arc_evo : pStamps.ossuary_arc);
         ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else if (pr.id === "glaive") {
-        const st = evolved ? pStamps.glaive_evo : pStamps.glaive;
+        const st = (evolved ? pStamps.glaive_proj_evo : pStamps.glaive_proj) || (evolved ? pStamps.glaive_evo : pStamps.glaive);
         ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else if (pr.id === "epidemic") {
-        ctx.drawImage(pStamps.epidemic, -10, -10);
+        const st = (evolved ? pStamps.epidemic_proj_evo : pStamps.epidemic_proj) || pStamps.epidemic;
+        ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else if (pr.id === "rocket" || pr.id === "rocket_bomblet") {
-        const st = evolved ? pStamps.rocket_evo : pStamps.rocket;
+        const st = (evolved ? pStamps.rocket_proj_evo : pStamps.rocket_proj) || (evolved ? pStamps.rocket_evo : pStamps.rocket);
         const sc = pr.id === "rocket_bomblet" ? 0.65 : 1;
         ctx.drawImage(st, -st.width * 0.5 * sc, -st.height * 0.5 * sc, st.width * sc, st.height * sc);
       } else if (pr.id === "frost_splinter") {
         ctx.drawImage(pStamps.frost_splinter, -8, -4);
       } else if (pr.id === "aegis_bolt") {
-        ctx.fillStyle = "#F5C451"; ctx.fillRect(-10, -3, 20, 6);
+        ctx.fillStyle = "#F5C451"; ctx.fillRect(-11, -3.5, 22, 7);
         ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-7, -1.5, 16, 3);
-      } else if (pr.id === "turret") {
-        ctx.fillStyle = evolved ? "#E03E4F" : "#F5C451"; ctx.fillRect(-7, -2, 14, 4);
-        ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-4, -1, 10, 2);
+      } else if (pr.id === "turret" || pr.id === "retro_blaster") {
+        const st = evolved ? pStamps.revolver_slug_evo : pStamps.revolver_slug;
+        ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else if (pr.id === "atg_missile") {
         ctx.drawImage(pStamps.atg_missile, -11, -7);
       } else if (pr.id === "bone_needle") {
         ctx.drawImage(pStamps.bone_needle, -9, -4);
       } else if (pr.boomerang) {
-        ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.48)" : "rgba(242, 234, 216, 0.3)";
-        ctx.lineWidth = evolved ? 4 : 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, evolved ? 18 : 15, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let b = 0; b < 3; b++) {
-          ctx.save();
-          ctx.rotate((b / 3) * Math.PI * 2);
-          ctx.fillStyle = evolved ? "#F5C451" : "#F2EAD8";
-          ctx.beginPath();
-          ctx.moveTo(2, 0);
-          ctx.quadraticCurveTo(11, -7, 15, 1);
-          ctx.quadraticCurveTo(8, 1, 2, 0);
-          ctx.fill();
-          ctx.fillStyle = "#E03E4F";
-          ctx.fillRect(10, -4, 4, 2);
-          ctx.restore();
-        }
-        ctx.fillStyle = evolved ? "#F5C451" : "#E03E4F";
-        ctx.fillRect(-3, -3, 6, 6);
+        const st = evolved ? pStamps.boomerang_proj_evo : pStamps.boomerang_proj;
+        ctx.strokeStyle = evolved ? "rgba(245, 196, 81, 0.42)" : "rgba(242, 234, 216, 0.28)";
+        ctx.lineWidth = evolved ? 3 : 2;
+        ctx.beginPath(); ctx.arc(0, 0, evolved ? 18 : 15, 0, Math.PI * 2); ctx.stroke();
+        ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else if (pr.id === "mirror_lance") {
-        ctx.fillStyle = "#090C12";
-        ctx.fillRect(-18, -4.5, 36, 9);
-        ctx.fillStyle = "#5EEAD4";
-        ctx.fillRect(-16, -3, 32, 6);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(-8, -1.5, 22, 3);
+        ctx.fillStyle = "#090C12"; ctx.fillRect(-19, -4.5, 38, 9);
+        ctx.fillStyle = "#5EEAD4"; ctx.fillRect(-17, -3, 34, 6);
+        ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-9, -1.5, 24, 3);
       } else if (pr.id === "crossbow") {
-        ctx.fillStyle = "#090C12";
-        ctx.fillRect(-15, -3.5, 30, 7);
-        ctx.fillStyle = evolved ? "#E03E4F" : "#9AE6FF";
-        ctx.fillRect(-13, -2, 26, 4);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(-2, -1, 14, 2);
-      } else if (pr.id === "retro_blaster") {
-        ctx.fillStyle = "#090C12";
-        ctx.fillRect(-10, -3.5, 20, 7);
-        ctx.fillStyle = evolved ? "#F5C451" : "#FDE68A";
-        ctx.fillRect(-8, -2, 16, 4);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, -1, 8, 2);
+        const st = evolved ? pStamps.crossbow_proj_evo : pStamps.crossbow_proj;
+        ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       } else {
-        ctx.fillStyle = "#090C12";
-        ctx.fillRect(-9, -3.5, 21, 7);
-        ctx.fillStyle = evolved ? "#FF4D6D" : "#F2EAD8";
-        ctx.fillRect(-7, -2, 17, 4);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, -1, 9, 2);
+        const st = evolved ? pStamps.knife_proj_evo : pStamps.knife_proj;
+        ctx.drawImage(st, -st.width * 0.5, -st.height * 0.5);
       }
       ctx.restore();
     }
@@ -5000,44 +5305,96 @@ export class GothicRenderer {
         ctx.lineWidth = 4 * a;
         ctx.beginPath(); ctx.moveTo(fx.x, fx.y); ctx.lineTo(x2, y2); ctx.stroke();
       } else if (fx.kind === "starfall_pillar") {
-        // Cataclysmic orbital crimson/gold star-pillar descending from top of sky + ground shockwave!
-        const w = fx.range * (0.65 * a + 0.15);
-        ctx.globalAlpha = a * 0.45;
+        // Cataclysmic tapered orbital meteor spire + blazing meteor crown + 3 concentric ground shockwaves!
+        const w = fx.range * (0.58 * a + 0.14);
+        ctx.save();
+        // Tapered outer plasma cone (NO flat ugly rectangle!)
+        ctx.globalAlpha = a * 0.36;
         ctx.fillStyle = fx.evolved ? "#F5C451" : "#E03E4F";
-        ctx.fillRect(fx.x - w, fx.y - 680, w * 2, 680);
-        ctx.globalAlpha = a * 0.88;
+        ctx.beginPath();
+        ctx.moveTo(fx.x - w * 0.35, fx.y - 680);
+        ctx.lineTo(fx.x + w * 0.35, fx.y - 680);
+        ctx.lineTo(fx.x + w, fx.y + 8);
+        ctx.lineTo(fx.x - w, fx.y + 8);
+        ctx.closePath();
+        ctx.fill();
+        // Inner molten crimson/gold beam core
+        ctx.globalAlpha = a * 0.72;
+        ctx.fillStyle = fx.evolved ? "#FF5A36" : "#FF4D6D";
+        ctx.beginPath();
+        ctx.moveTo(fx.x - w * 0.18, fx.y - 680);
+        ctx.lineTo(fx.x + w * 0.18, fx.y - 680);
+        ctx.lineTo(fx.x + w * 0.48, fx.y + 4);
+        ctx.lineTo(fx.x - w * 0.48, fx.y + 4);
+        ctx.closePath();
+        ctx.fill();
+        // White-hot lance spine
+        ctx.globalAlpha = a * 0.94;
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(fx.x - w * 0.32, fx.y - 680, w * 0.64, 680);
+        ctx.fillRect(fx.x - w * 0.16, fx.y - 680, w * 0.32, 684);
+        // 3 Concentric ground shockwave rings + radial scorched flare spikes!
         ctx.strokeStyle = fx.evolved ? "#F5C451" : "#FF4D6D";
-        ctx.lineWidth = 4 * a;
-        ctx.beginPath(); ctx.arc(fx.x, fx.y, fx.range * (0.4 + p * 0.85), 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 4.5 * a;
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, fx.range * (0.38 + p * 0.92), 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 2.2 * a;
+        ctx.beginPath(); ctx.arc(fx.x, fx.y, fx.range * (0.22 + p * 0.64), 0, Math.PI * 2); ctx.stroke();
+        for (let sp = 0; sp < 8; sp++) {
+          const sa = (sp / 8) * Math.PI * 2 + p * 0.25;
+          const rIn = fx.range * 0.18;
+          const rOut = fx.range * (0.55 + p * 0.65);
+          ctx.beginPath();
+          ctx.moveTo(fx.x + Math.cos(sa) * rIn, fx.y + Math.sin(sa) * rIn);
+          ctx.lineTo(fx.x + Math.cos(sa) * rOut, fx.y + Math.sin(sa) * rOut);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else if (fx.kind === "gauntlet_cone") {
-        const r = fx.range * (0.45 + p * 0.65);
+        // Multi-ring kinetic pilebunker shockwave cone + radiating impact fractures!
+        const r = fx.range * (0.45 + p * 0.68);
         ctx.save();
         ctx.translate(fx.x, fx.y);
         ctx.rotate(fx.angle);
-        ctx.globalAlpha = a * 0.75;
-        ctx.fillStyle = fx.evolved ? "rgba(245, 196, 81, 0.34)" : "rgba(224, 62, 79, 0.32)";
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, r, -0.52, 0.52);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = "#FFFFFF";
-        ctx.lineWidth = 3.5 * a;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, -0.52, 0.52);
-        ctx.stroke();
+        ctx.globalAlpha = a * 0.68;
+        ctx.fillStyle = fx.evolved ? "rgba(245, 196, 81, 0.28)" : "rgba(224, 62, 79, 0.28)";
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, -0.56, 0.56); ctx.closePath(); ctx.fill();
+        // Triple concentric pressure-wave arcs
+        for (let k = 0; k < 3; k++) {
+          const rk = r * (0.52 + k * 0.24);
+          ctx.strokeStyle = k === 2 ? "#FFFFFF" : (fx.evolved ? "#F5C451" : "#FF4D6D");
+          ctx.lineWidth = (4 - k) * a + 0.8;
+          ctx.beginPath(); ctx.arc(0, 0, rk, -0.54, 0.54); ctx.stroke();
+        }
+        // Radiating fracture lines
+        ctx.strokeStyle = "#FFF2C2";
+        ctx.lineWidth = 1.6 * a;
+        for (let f = -2; f <= 2; f++) {
+          const fa = f * 0.22;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(fa) * 18, Math.sin(fa) * 18);
+          ctx.lineTo(Math.cos(fa) * r * 1.04, Math.sin(fa) * r * 1.04);
+          ctx.stroke();
+        }
         ctx.restore();
       } else if (fx.kind === "frost_ring") {
         const r = fx.range * (0.35 + p * 0.72);
-        ctx.globalAlpha = a * 0.85;
+        ctx.save();
+        ctx.translate(fx.x, fx.y);
+        ctx.globalAlpha = a * 0.88;
         ctx.strokeStyle = fx.evolved ? "#FFFFFF" : "#7DD3FC";
-        ctx.lineWidth = (fx.evolved ? 6 : 4) * a;
-        ctx.beginPath(); ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = "#5EEAD4";
-        ctx.lineWidth = 2 * a;
-        ctx.beginPath(); ctx.arc(fx.x, fx.y, r * 0.78, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = (fx.evolved ? 5.5 : 3.8) * a;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+        // 8 sharp crystalline icicle spikes bursting outward along the ring!
+        ctx.fillStyle = "#E0F7FF";
+        for (let k = 0; k < 8; k++) {
+          const ka = (k / 8) * Math.PI * 2 + p * 0.3;
+          const x0 = Math.cos(ka) * (r - 4), y0 = Math.sin(ka) * (r - 4);
+          const x1 = Math.cos(ka) * (r + 14 * a), y1 = Math.sin(ka) * (r + 14 * a);
+          ctx.strokeStyle = k % 2 === 0 ? "#FFFFFF" : "#5EEAD4";
+          ctx.lineWidth = 2.4 * a;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        }
+        ctx.restore();
       } else if (fx.kind === "lute_arc") {
         // Lute of Ruin / Pyre Conduit jagged chain-lightning polyline
         const pts = fx.extra || [];
@@ -5300,15 +5657,17 @@ export class GothicRenderer {
 
     if (!isTitle) {
       const picked = this._lightPickBuf;
-      const maxGlow = this.highIntensity ? Math.min(10, picked.length) : picked.length;
+      const maxGlow = this.highIntensity ? Math.min(8, picked.length) : Math.min(18, picked.length);
+      // Density-scaled additive glow alpha so stacked Lv.10 weapon flashes NEVER blow out into a white-yellow sun over the hunter!
+      const glowScale = maxGlow > 4 ? (4 / maxGlow) : 1;
       for (let i = 0; i < maxGlow; i++) {
         const l = picked[i];
         const frac = Math.max(0, l.life / l.maxLife);
         const cx = (l.x - camX + this.shakeX) * scale;
         const cy = (l.y - camY + this.shakeY) * scale;
-        const r = l.r * scale * 0.85;
+        const r = Math.min(165 * scale, l.r * scale * 0.68);
         if (cx + r < 0 || cx - r > this.width || cy + r < 0 || cy - r > this.height) continue;
-        ctx.globalAlpha = frac * 0.42;
+        ctx.globalAlpha = frac * 0.2 * glowScale;
         ctx.drawImage(this._pickGlowStamp(l.color), cx - r, cy - r, r * 2, r * 2);
       }
     }

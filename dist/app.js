@@ -2031,14 +2031,15 @@ function renderPauseModal() {
     for (const w of sim.player.weapons) {
       const def = ALL_WEAPON_BY_ID[w.id];
       const meta = GOTHIC_WEAPONS[w.id];
-      const evolved = core.isWeaponEvolved(w);
+      const evolved = core.isWeaponEvolved(w) || w.level >= EXT_MAX_WEAPON_LV;
       const progHtml = evolved
         ? `<span class="lv-evolved-tag">${statIcon("crown", { size: 11 })}EVOLVED</span>`
         : `<span class="lv-bar-wrap"><span class="lv-num-10">LV. ${w.level}/${EXT_MAX_WEAPON_LV}</span><span class="lv-bar-10">${Array.from({ length: EXT_MAX_WEAPON_LV }, (_, i) => `<span class="lv-seg${i < w.level ? " on" : ""}"></span>`).join("")}</span></span>`;
       const row = document.createElement("div");
       row.className = "pause-row";
+      const wepSrc = (evolved && atlas.weaponEvoUrls?.[w.id]) || atlas.iconUrls[w.id] || "";
       row.innerHTML = `
-        <div class="pause-row-ico"><img class="px-icon" src="${atlas.iconUrls[w.id] || ""}" alt="" /></div>
+        <div class="pause-row-ico"><img class="px-icon" src="${wepSrc}" alt="" /></div>
         <span class="pause-row-name">${evolved && meta?.evolveName ? meta.evolveName : (meta?.name || w.id)}</span>
         <span class="pause-row-pips">${progHtml}</span>
       `;
@@ -2227,7 +2228,7 @@ function buildTarotCard(choice, idx, onPick, { isStarter = false } = {}) {
     <span class="card-key-num">${idx + 1}</span>
     <div class="card-filigree" aria-hidden="true">${filigreeDivider(120)}</div>
     <div class="icon-halo ${haloClass}">
-      <img class="px-icon" src="${atlas.iconUrls[choice.id] || ""}" alt="" />
+      <img class="px-icon" src="${(pv.isEvolve && atlas.weaponEvoUrls?.[choice.id]) || atlas.iconUrls[choice.id] || ""}" alt="" />
     </div>
     <span class="card-kind-label ${kindClass}">${kindText}</span>
     <div class="card-name">${displayName}</div>
@@ -2648,11 +2649,12 @@ function updateHud(snap) {
     for (const w of p.weapons) {
       const def = ALL_WEAPON_BY_ID[w.id];
       const meta = GOTHIC_WEAPONS[w.id];
-      const evolved = core.isWeaponEvolved(w);
+      const evolved = core.isWeaponEvolved(w) || w.level >= EXT_MAX_WEAPON_LV;
       const slot = document.createElement("div");
       slot.className = evolved ? "item-slot evolved" : "item-slot";
+      const wepSrc = (evolved && atlas.weaponEvoUrls?.[w.id]) || atlas.iconUrls[w.id] || "";
       slot.innerHTML = `
-        <img class="px-icon" src="${atlas.iconUrls[w.id] || ""}" alt="" />
+        <img class="px-icon" src="${wepSrc}" alt="" />
         <span class="slot-lv">${evolved ? "★" : w.level}</span>
       `;
       bindTooltip(slot, () => {

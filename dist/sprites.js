@@ -2,6 +2,7 @@
 // Zero external image assets: every entity sprite, 28x28 Witch-Hunter, 64x64 multi-variant
 // floor tile, environmental prop, buff shrine, projectile, and UI icon is baked onto
 // offscreen canvases at startup and rendered with imageSmoothingEnabled = false.
+import { bakeAllWeaponSprites, bakeUpgradedProjSprites } from "./weapon-sprites.js";
 
 // ---------------------------------------------------------------------------
 // Unified Gothic Display Catalog (single source of truth for HUD, Cards, Pause)
@@ -4517,6 +4518,21 @@ export function getSpriteAtlas() {
     pedestal: buildPedestal(),
   };
 
-  cachedAtlas = { player, enemies, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems, icons, iconUrls, floorTiles, props, glows, projSprites, interactables };
+  // --- Upgrade ALL 39 Weapon Icons to Handcrafted 24x24 Gothic Pixel Art (Base + Lv.10 Evolved!) ---
+  const weaponArt = bakeAllWeaponSprites();
+  for (const wid of Object.keys(weaponArt.base)) {
+    icons[wid] = weaponArt.base[wid];
+    iconUrls[wid] = weaponArt.baseUrls[wid];
+  }
+  const weaponEvoIcons = weaponArt.evo;
+  const weaponEvoUrls = weaponArt.evoUrls;
+  const weaponHaloMeta = weaponArt.meta;
+  Object.assign(projSprites, bakeUpgradedProjSprites(glows));
+
+  cachedAtlas = {
+    player, enemies, bossParts, bossSilhouettes, altars, chests, chestUrls, ravens, gems,
+    icons, iconUrls, weaponEvoIcons, weaponEvoUrls, weaponHaloMeta,
+    floorTiles, props, glows, projSprites, interactables,
+  };
   return cachedAtlas;
 }
