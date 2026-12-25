@@ -429,23 +429,28 @@
       </div>
     </div>
 
-    <!-- Codex & Trophies Modal -->
-    <div id="trophiesOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="trophiesHeading">
-      <div class="gothic-modal trophies-modal">
-        <div class="modal-head">
-          <h2 id="trophiesHeading" class="modal-title">CODEX &amp; TROPHIES</h2>
-          <div id="trophiesSub" class="modal-sub">0 / 11 Trophies</div>
+    <!-- Borderless Full-Scrim Codex & Bestiary Overlay (Matches Hall of Dusk Craft) -->
+    <div id="trophiesOverlay" class="overlay scrim-overlay" role="dialog" aria-modal="true" aria-labelledby="trophiesHeading">
+      <div class="codex-shell">
+        <div class="codex-header">
+          <div class="codex-title-row">
+            <h2 id="trophiesHeading" class="grimoire-title">CODEX</h2>
+            <span id="trophiesSub" class="codex-progress">0 / 11 Unlocked</span>
+          </div>
+          <div id="codexFiligree" class="header-filigree" aria-hidden="true"></div>
         </div>
         <div class="codex-tabs" role="tablist">
           <button id="tabTrophies" class="codex-tab active" type="button" role="tab">TROPHIES</button>
-          <button id="tabRelics" class="codex-tab" type="button" role="tab">RELIC CODEX</button>
+          <button id="tabRelics" class="codex-tab" type="button" role="tab">RELICS</button>
           <button id="tabBestiary" class="codex-tab" type="button" role="tab">BESTIARY</button>
         </div>
-        <div id="trophiesList" class="trophies-grid"></div>
-        <div id="relicCodexList" class="trophies-grid" style="display:none"></div>
-        <div id="bestiaryList" class="trophies-grid" style="display:none"></div>
-        <div class="modal-actions cols-1">
-          <button id="btnTrophiesClose" class="gothic-btn primary" type="button">CLOSE</button>
+        <div class="codex-scroll">
+          <div id="trophiesList" class="trophies-grid"></div>
+          <div id="relicCodexList" class="trophies-grid" style="display:none"></div>
+          <div id="bestiaryList" class="trophies-grid" style="display:none"></div>
+        </div>
+        <div class="lb-footer">
+          <button id="btnTrophiesClose" class="codex-link" type="button">CLOSE [ESC]</button>
         </div>
       </div>
     </div>

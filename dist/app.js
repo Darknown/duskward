@@ -224,6 +224,8 @@ const shuffleIconWrapEl = document.getElementById("shuffleIconWrap");
 
 const trophiesOverlay = document.getElementById("trophiesOverlay");
 const trophiesSubEl = document.getElementById("trophiesSub");
+const codexFiligreeEl = document.getElementById("codexFiligree");
+if (codexFiligreeEl) codexFiligreeEl.innerHTML = filigreeDivider(180);
 const tabTrophies = document.getElementById("tabTrophies");
 const tabRelics = document.getElementById("tabRelics");
 const tabBestiary = document.getElementById("tabBestiary");
@@ -1013,6 +1015,7 @@ function syncTitleSelectors() {
   const activeStage = daily ? daily.stage : selectedStage;
   const activeDiff = daily ? daily.difficulty : selectedDifficulty;
 
+  stageGridEl.classList.toggle("daily-locked", Boolean(daily));
   stageGridEl.querySelectorAll(".chapter-item").forEach((el) => {
     el.classList.toggle("active", el.dataset.stage === activeStage);
   });
@@ -1040,17 +1043,32 @@ function syncTitleSelectors() {
   }
   if (hunterDescEl) {
     const h = HUNTER_BY_ID[selectedHunter] || HUNTER_BY_ID.lanternward;
-    hunterDescEl.innerHTML = `<strong style="color:${h.accent}">${h.name.toUpperCase()}</strong>${h.passiveShort}<span class="hd-sep">&middot;</span><span>${h.dashShort}</span>`;
+    const statsHtml = String(h.passiveShort || "")
+      .split("·")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => `<span class="hd-stat">${s}</span>`)
+      .join(`<span class="hd-dot">&middot;</span>`);
+    const dashParts = String(h.dashShort || "").split(":");
+    const dashLabel = (dashParts[0] || "Dash").trim();
+    const dashText = dashParts.slice(1).join(":").trim();
+    hunterDescEl.innerHTML = `
+      <div class="hd-line hd-primary"><strong class="hd-name" style="color:${h.accent}">${h.name.toUpperCase()}</strong><span class="hd-stats">${statsHtml}</span></div>
+      <div class="hd-line hd-dash"><span class="hd-dash-tag">${dashLabel}</span><span class="hd-dash-sep">&mdash;</span><span class="hd-dash-desc">${dashText}</span></div>
+    `;
   }
   if (dailyBriefEl) {
     if (daily) {
+      const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+      const parts = String(daily.dateKey || "").split("-");
+      const mon = MONTHS[Math.max(0, (Number(parts[1]) || 1) - 1)] || "DAY";
+      const dayNum = Number(parts[2]) || 1;
       const mutHtml = (daily.mutators || [])
         .map((m) => typeof m === "string" ? DAILY_MUTATOR_BY_ID[m] : m)
         .filter(Boolean)
-        .map((m) => `<span class="daily-mutator-chip"><span class="dm-name" style="color:${m.color || "#FF8C98"}">${m.name}</span><span class="dm-sub">${m.short}</span></span>`)
+        .map((m) => `<div class="daily-mutator-chip"><span class="dm-name" style="color:${m.color || "#FF8C98"}">${m.name}</span><span class="dm-sep">&mdash;</span><span class="dm-sub">${m.short}</span></div>`)
         .join("");
-      const stName = GOTHIC_STAGES[daily.stage]?.name || daily.stage;
-      dailyBriefEl.innerHTML = `<div class="daily-brief-head">DAILY SEED · ${daily.dateKey} · ${stName.toUpperCase()} (${String(daily.difficulty || "hard").toUpperCase()})</div><div class="daily-mutator-row">${mutHtml}</div>`;
+      dailyBriefEl.innerHTML = `<div class="daily-brief-head">${mon} ${dayNum} TRIAL &middot; ${String(daily.difficulty || "hard").toUpperCase()}</div><div class="daily-mutator-row">${mutHtml}</div>`;
       dailyBriefEl.style.display = "flex";
     } else {
       dailyBriefEl.style.display = "none";
