@@ -2314,6 +2314,15 @@ body.gameover-active #btnTouchInteract {
   color: var(--muted);
 }
 
+.lb-mode-badge.legacy {
+  color: var(--gold);
+  opacity: 0.92;
+}
+
+.lb-board-group .lb-tab[data-board="legacy"].active {
+  color: var(--gold);
+}
+
 .lb-filters {
   display: flex;
   flex-wrap: wrap;

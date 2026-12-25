@@ -49,6 +49,7 @@ import {
   sanitizeHunterName,
   saveHunterName,
   savePendingRun,
+  SCORE_VERSION,
   submitLeaderboardRun,
 } from "./leaderboard.js";
 
@@ -159,6 +160,7 @@ const lbPendingMetaEl = document.getElementById("lbPendingMeta");
 const lbPendingNameInputEl = document.getElementById("lbPendingNameInput");
 const btnLbPendingClaim = document.getElementById("btnLbPendingClaim");
 const btnLbPendingDismiss = document.getElementById("btnLbPendingDismiss");
+const lbBoardTabsEl = document.getElementById("lbBoardTabs");
 const lbStageTabsEl = document.getElementById("lbStageTabs");
 const lbDiffTabsEl = document.getElementById("lbDiffTabs");
 const lbRowsEl = document.getElementById("lbRows");
@@ -337,6 +339,7 @@ if (endIcoSoulEl) endIcoSoulEl.innerHTML = statIcon("soul", { size: 12 });
 if (hallCrownIconEl) hallCrownIconEl.innerHTML = statIcon("crown", { size: 12 });
 if (shuffleIconWrapEl) shuffleIconWrapEl.innerHTML = statIcon("shuffle", { size: 13 });
 
+let lbBoardFilter = "current";
 let lbStageFilter = "all";
 let lbDiffFilter = "all";
 let currentRunScorePayload = null;
@@ -510,7 +513,7 @@ function getLiveHunterScore(sim) {
 // --- Hall of Dusk Global Leaderboard ---
 async function refreshReigningHunter() {
   if (!reigningHunterEl) return;
-  const res = await fetchLeaderboard({ stage: "all", difficulty: "all", limit: 1 });
+  const res = await fetchLeaderboard({ board: "current", stage: "all", difficulty: "all", limit: 1 });
   const top = res.entries && res.entries[0];
   if (top) {
     reigningHunterEl.innerHTML = `${statIcon("crown", { size: 12 })}<span>#1 ${top.name.toUpperCase()}</span><span class="reigning-score">${top.score.toLocaleString()}</span>`;
@@ -522,14 +525,24 @@ async function refreshReigningHunter() {
 
 async function refreshLeaderboard() {
   lbRowsEl.innerHTML = `<div class="lb-empty">Consulting the archives...</div>`;
-  const res = await fetchLeaderboard({ stage: lbStageFilter, difficulty: lbDiffFilter, limit: 50 });
+  const res = await fetchLeaderboard({ board: lbBoardFilter, stage: lbStageFilter, difficulty: lbDiffFilter, limit: 50 });
   const ownIds = getOwnRunIds();
+  const isLegacy = lbBoardFilter === "legacy";
 
-  lbModeBadgeEl.textContent = res.mode === "global" ? "GLOBAL" : "LOCAL ARCHIVE";
-  lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
+  if (isLegacy) {
+    lbModeBadgeEl.textContent = res.mode === "global" ? "LEGACY · PRE-REBALANCE" : "LOCAL LEGACY";
+    lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
+    lbModeBadgeEl.classList.add("legacy");
+  } else {
+    lbModeBadgeEl.textContent = res.mode === "global" ? "GLOBAL" : "LOCAL ARCHIVE";
+    lbModeBadgeEl.classList.toggle("local", res.mode !== "global");
+    lbModeBadgeEl.classList.remove("legacy");
+  }
 
   if (!res.entries.length) {
-    lbRowsEl.innerHTML = `<div class="lb-empty">No hunts recorded for this chapter yet. Descend and claim the first crown.</div>`;
+    lbRowsEl.innerHTML = isLegacy
+      ? `<div class="lb-empty">No archived pre-rebalance hunts found for this filter.</div>`
+      : `<div class="lb-empty">No hunts recorded on the new board yet. Descend and claim the first crown — or check Legacy for pre-rebalance records.</div>`;
     return;
   }
 
@@ -1875,6 +1888,7 @@ function showEndRunModal({ retired = false } = {}) {
   currentRunScorePayload = qualifiesForBoard
     ? {
         clientRunId: generateClientRunId(),
+        scoreVersion: SCORE_VERSION,
         score: hunterScore,
         stage: sim.stageId,
         difficulty: sim.difficultyId === "nightmare" ? "nightmare" : "hard",
@@ -1924,7 +1938,8 @@ function showEndRunModal({ retired = false } = {}) {
         if (currentRunScorePayload?.clientRunId !== runIdRef) return;
         if (res && res.ok) {
           const dispName = res.entry?.name || savedName;
-          scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · #${res.rank || 1}`;
+          const rankLabel = res.isPersonalBest === false ? `Best #${res.rank || 1}` : `#${res.rank || 1}`;
+          scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · ${rankLabel}`;
           refreshReigningHunter();
         }
       });
@@ -3412,6 +3427,17 @@ if (lbPendingBannerEl) {
   });
 }
 
+if (lbBoardTabsEl) {
+  lbBoardTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      audio.playUiTick();
+      lbBoardFilter = tab.dataset.board === "legacy" ? "legacy" : "current";
+      lbBoardTabsEl.querySelectorAll(".lb-tab").forEach((t) => t.classList.toggle("active", t === tab));
+      refreshLeaderboard();
+    });
+  });
+}
+
 lbStageTabsEl.querySelectorAll(".lb-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     audio.playUiTick();
@@ -3464,7 +3490,8 @@ scoreSubmitFormEl.addEventListener("submit", async (e) => {
     audio.playShopBuy();
     scoreSubmitFormEl.style.display = "none";
     const dispName = res.entry?.name || typed;
-    scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · #${res.rank || 1}`;
+    const rankLabel = res.isPersonalBest === false ? `Best #${res.rank || 1}` : `#${res.rank || 1}`;
+    scoreRecordedMsgEl.textContent = `✦ Recorded as ${dispName} · ${rankLabel}`;
     scoreRecordedRowEl.style.display = "flex";
     syncPendingRunUI();
     refreshReigningHunter();

@@ -16,10 +16,23 @@ const VALID_WEAPONS = new Set([
   "daggers", "glaive", "starfall", "epidemic", "rocket", "gauntlet", "turret", "nanobomb",
 ]);
 
-// Live Production Redis keys — DO NOT rename!
-const SCORE_SET_KEY = "duskward:lb:scores";
-const RUN_HASH_KEY = "duskward:lb:runs";
+// Live Production Redis keys — DO NOT rename Legacy keys!
+const LEGACY_SCORE_SET_KEY = "duskward:lb:scores";
+const LEGACY_RUN_HASH_KEY = "duskward:lb:runs";
+// Fresh balanced v2 board (compact arcade scoring + best-run-per-hunter ranking)
+const CURRENT_SCORE_SET_KEY = "duskward:lb:v2:scores";
+const CURRENT_RUN_HASH_KEY = "duskward:lb:v2:runs";
+const SCORE_SET_KEY = LEGACY_SCORE_SET_KEY;
+const RUN_HASH_KEY = LEGACY_RUN_HASH_KEY;
+const CURRENT_SCORE_VERSION = 2;
 const MAX_STORED = 200;
+
+function getBoardKeys(board) {
+  if (board === "legacy") {
+    return { board: "legacy", scoreKey: LEGACY_SCORE_SET_KEY, hashKey: LEGACY_RUN_HASH_KEY };
+  }
+  return { board: "current", scoreKey: CURRENT_SCORE_SET_KEY, hashKey: CURRENT_RUN_HASH_KEY };
+}
 
 // Lightweight per-instance anti-spam & legacy fingerprint dedupe
 const recentByIp = new Map();
@@ -76,7 +89,11 @@ function validateSubmission(body) {
   const descent = Number(body.descent ?? 1);
   const relicCount = Number(body.relicCount ?? 0);
 
-  if (!Number.isFinite(score) || score < 0 || score > 5_000_000) return { ok: false, error: "Invalid score" };
+  // Optional scoreVersion routes new compact clients to CURRENT (v2) while older open tabs safely route to LEGACY
+  const scoreVersion = Number(body.scoreVersion) >= CURRENT_SCORE_VERSION ? CURRENT_SCORE_VERSION : 1;
+  const maxAllowedScore = scoreVersion >= CURRENT_SCORE_VERSION ? 250_000 : 5_000_000;
+
+  if (!Number.isFinite(score) || score < 0 || score > maxAllowedScore) return { ok: false, error: "Invalid score" };
   if (!Number.isFinite(timeSec) || timeSec < 0 || timeSec > 86_400) return { ok: false, error: "Invalid timeSec" };
   if (!Number.isFinite(kills) || kills < 0 || kills > 200_000) return { ok: false, error: "Invalid kills" };
   if (!Number.isFinite(level) || level < 1 || level > 500) return { ok: false, error: "Invalid level" };
@@ -106,6 +123,7 @@ function validateSubmission(body) {
   const entry = {
     id,
     ...(clientRunId ? { clientRunId } : {}),
+    scoreVersion,
     name: sanitizeName(body.name),
     score: Math.round(score),
     stage,
@@ -119,10 +137,10 @@ function validateSubmission(body) {
     relicCount: Math.round(relicCount),
     createdAt: Date.now(),
   };
-  return { ok: true, entry, clientRunId };
+  return { ok: true, entry, clientRunId, board: scoreVersion >= CURRENT_SCORE_VERSION ? "current" : "legacy" };
 }
 
-function filterAndRank(entries, { stage = "all", difficulty = "all", limit = 50 } = {}) {
+function filterAndRank(entries, { stage = "all", difficulty = "all", limit = 50, uniqueHunters = false } = {}) {
   const lim = Math.min(50, Math.max(1, Number(limit) || 50));
   const filtered = entries.filter((e) => {
     if (!e || typeof e !== "object") return false;
@@ -131,13 +149,28 @@ function filterAndRank(entries, { stage = "all", difficulty = "all", limit = 50 
     return true;
   });
   filtered.sort((a, b) => (b.score - a.score) || (b.kills - a.kills) || (b.timeSec - a.timeSec));
-  return filtered.slice(0, lim).map((e, idx) => ({ ...e, rank: idx + 1 }));
+
+  let rankedSource = filtered;
+  if (uniqueHunters) {
+    const seen = new Set();
+    rankedSource = [];
+    for (let i = 0; i < filtered.length; i++) {
+      const e = filtered[i];
+      const norm = String(e.name || "").trim().toLowerCase();
+      const key = (!norm || norm === "unnamed hunter") ? `anon:${e.id}` : `name:${norm}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rankedSource.push(e);
+    }
+  }
+  return rankedSource.slice(0, lim).map((e, idx) => ({ ...e, rank: idx + 1 }));
 }
 
-async function fetchAllFromRedis(cfg) {
-  const ids = await redisCmd(cfg, ["ZREVRANGE", SCORE_SET_KEY, 0, MAX_STORED - 1]);
+async function fetchAllFromRedis(cfg, board = "current") {
+  const { scoreKey, hashKey } = getBoardKeys(board);
+  const ids = await redisCmd(cfg, ["ZREVRANGE", scoreKey, 0, MAX_STORED - 1]);
   if (!Array.isArray(ids) || ids.length === 0) return [];
-  const rawList = await redisCmd(cfg, ["HMGET", RUN_HASH_KEY, ...ids]);
+  const rawList = await redisCmd(cfg, ["HMGET", hashKey, ...ids]);
   if (!Array.isArray(rawList)) return [];
   const entries = [];
   for (let i = 0; i < rawList.length; i++) {
@@ -191,19 +224,25 @@ async function handler(req, res) {
 
   if (method === "GET") {
     const u = new URL(req.url || "/api/leaderboard", "http://localhost");
+    const board = u.searchParams.get("board") === "legacy" ? "legacy" : "current";
     const stage = u.searchParams.get("stage") || "all";
     const difficulty = u.searchParams.get("difficulty") || "all";
     const limit = Number(u.searchParams.get("limit") || 50);
 
     if (!cfg) {
-      return sendJson(res, 200, { mode: "local", persistent: false, entries: [] });
+      return sendJson(res, 200, { mode: "local", persistent: false, board, entries: [] });
     }
     try {
-      const all = await fetchAllFromRedis(cfg);
-      const entries = filterAndRank(all, { stage, difficulty, limit });
-      return sendJson(res, 200, { mode: "global", persistent: true, entries });
+      const all = await fetchAllFromRedis(cfg, board);
+      const entries = filterAndRank(all, {
+        stage,
+        difficulty,
+        limit,
+        uniqueHunters: board === "current",
+      });
+      return sendJson(res, 200, { mode: "global", persistent: true, board, entries });
     } catch (err) {
-      return sendJson(res, 200, { mode: "local", persistent: false, entries: [], note: "storage_unavailable" });
+      return sendJson(res, 200, { mode: "local", persistent: false, board, entries: [], note: "storage_unavailable" });
     }
   }
 
@@ -214,14 +253,17 @@ async function handler(req, res) {
       return sendJson(res, 400, { ok: false, error: v.error });
     }
 
+    const targetBoard = v.board || "legacy";
+    const { scoreKey, hashKey } = getBoardKeys(targetBoard);
     const now = Date.now();
-    const fp = `${v.entry.name}|${v.entry.score}|${v.entry.kills}|${v.entry.timeSec}|${v.entry.stage}|${v.entry.difficulty}|${v.clientRunId || ""}`;
+    const fp = `${targetBoard}|${v.entry.name}|${v.entry.score}|${v.entry.kills}|${v.entry.timeSec}|${v.entry.stage}|${v.entry.difficulty}|${v.clientRunId || ""}`;
     const prevFp = recentFingerprints.get(fp);
     if (prevFp && now - prevFp.ts < 60_000) {
       return sendJson(res, 200, {
         ok: true,
         mode: cfg ? "global" : "local",
         persistent: Boolean(cfg),
+        board: targetBoard,
         deduped: true,
         entry: prevFp.entry,
         rank: prevFp.rank || 1,
@@ -230,14 +272,14 @@ async function handler(req, res) {
 
     if (!cfg) {
       recentFingerprints.set(fp, { ts: now, entry: v.entry, rank: 1 });
-      return sendJson(res, 200, { ok: true, mode: "local", persistent: false, entry: v.entry });
+      return sendJson(res, 200, { ok: true, mode: "local", persistent: false, board: targetBoard, entry: v.entry });
     }
 
     try {
       // Check whether this clientRunId already exists in Redis (allows instant rename without duplicate row or 429)
       let existingEntry = null;
       if (v.clientRunId) {
-        const rawExisting = await redisCmd(cfg, ["HGET", RUN_HASH_KEY, v.entry.id]);
+        const rawExisting = await redisCmd(cfg, ["HGET", hashKey, v.entry.id]);
         if (rawExisting) {
           try {
             existingEntry = typeof rawExisting === "string" ? JSON.parse(rawExisting) : rawExisting;
@@ -257,37 +299,45 @@ async function handler(req, res) {
         ? { ...existingEntry, name: v.entry.name, updatedAt: now }
         : v.entry;
 
-      await redisCmd(cfg, ["HSET", RUN_HASH_KEY, entryToStore.id, JSON.stringify(entryToStore)]);
-      await redisCmd(cfg, ["ZADD", SCORE_SET_KEY, entryToStore.score, entryToStore.id]);
+      await redisCmd(cfg, ["HSET", hashKey, entryToStore.id, JSON.stringify(entryToStore)]);
+      await redisCmd(cfg, ["ZADD", scoreKey, entryToStore.score, entryToStore.id]);
 
       // Safe Top-200 trim: check ZCARD first, fetch ONLY lowest-scoring excess IDs via ZRANGE 0 (total - 201), remove by exact ID
-      const total = Number(await redisCmd(cfg, ["ZCARD", SCORE_SET_KEY])) || 0;
+      const total = Number(await redisCmd(cfg, ["ZCARD", scoreKey])) || 0;
       if (total > MAX_STORED) {
         const excess = total - MAX_STORED;
-        const staleIds = await redisCmd(cfg, ["ZRANGE", SCORE_SET_KEY, 0, excess - 1]);
+        const staleIds = await redisCmd(cfg, ["ZRANGE", scoreKey, 0, excess - 1]);
         if (Array.isArray(staleIds) && staleIds.length) {
-          await redisCmd(cfg, ["ZREM", SCORE_SET_KEY, ...staleIds]);
-          await redisCmd(cfg, ["HDEL", RUN_HASH_KEY, ...staleIds]);
+          await redisCmd(cfg, ["ZREM", scoreKey, ...staleIds]);
+          await redisCmd(cfg, ["HDEL", hashKey, ...staleIds]);
         }
       }
 
-      const all = await fetchAllFromRedis(cfg);
-      const rankedAll = filterAndRank(all, { stage: "all", difficulty: "all", limit: MAX_STORED });
-      const found = rankedAll.find((r) => r.id === entryToStore.id);
-      const rank = found ? found.rank : rankedAll.length + 1;
+      const all = await fetchAllFromRedis(cfg, targetBoard);
+      const uniqueHunters = targetBoard === "current";
+      const rankedAll = filterAndRank(all, { stage: "all", difficulty: "all", limit: MAX_STORED, uniqueHunters });
+      const normName = String(entryToStore.name || "").trim().toLowerCase();
+      const foundExact = rankedAll.find((r) => r.id === entryToStore.id);
+      const foundHunter = (!foundExact && uniqueHunters && normName && normName !== "unnamed hunter")
+        ? rankedAll.find((r) => String(r.name || "").trim().toLowerCase() === normName)
+        : null;
+      const rank = foundExact ? foundExact.rank : (foundHunter ? foundHunter.rank : rankedAll.length + 1);
+      const isPersonalBest = Boolean(foundExact) || !foundHunter;
       recentFingerprints.set(fp, { ts: now, entry: entryToStore, rank });
 
       return sendJson(res, 200, {
         ok: true,
         mode: "global",
         persistent: true,
+        board: targetBoard,
         updated: Boolean(existingEntry),
+        isPersonalBest,
         entry: entryToStore,
         rank,
         top: rankedAll.slice(0, 50),
       });
     } catch (err) {
-      return sendJson(res, 200, { ok: true, mode: "local", persistent: false, entry: v.entry, note: "storage_unavailable" });
+      return sendJson(res, 200, { ok: true, mode: "local", persistent: false, board: targetBoard, entry: v.entry, note: "storage_unavailable" });
     }
   }
 
@@ -297,7 +347,13 @@ async function handler(req, res) {
 handler._internal = {
   SCORE_SET_KEY,
   RUN_HASH_KEY,
+  LEGACY_SCORE_SET_KEY,
+  LEGACY_RUN_HASH_KEY,
+  CURRENT_SCORE_SET_KEY,
+  CURRENT_RUN_HASH_KEY,
+  CURRENT_SCORE_VERSION,
   MAX_STORED,
+  getBoardKeys,
   sanitizeName,
   sanitizeClientRunId,
   validateSubmission,
